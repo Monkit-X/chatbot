@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Domain Management</title>
+    <link rel="stylesheet" href="/admin/css/admin.css">
+</head>
+<body>
+
+<div class="admin-container">
+
+    <header class="admin-header">
+        <div>
+            <h1>Domain Management</h1>
+            <p>Manage authorized domains for each chatbot.</p>
+        </div>
+
+        <div class="admin-header-actions">
+            <a href="/admin/index.html" class="admin-button secondary">
+                Dashboard
+            </a>
+
+            <a href="/admin/bots.html" class="admin-button secondary">
+                Bot Management
+            </a>
+        </div>
+    </header>
+
+    <section class="admin-card">
+
+        <div class="form-group">
+            <label for="botSelect">Select Bot</label>
+
+            <select
+                id="botSelect"
+                class="form-control"
+            >
+                <option value="">
+                    Select a bot
+                </option>
+            </select>
+        </div>
+
+    </section>
+
+    <section class="admin-card">
+
+        <div class="section-header">
+            <div>
+                <h2>Authorized Domains</h2>
+                <p>Add domains that are allowed to use this chatbot.</p>
+            </div>
+        </div>
+
+        <form id="domainForm">
+
+            <div class="upload-row">
+
+                <input
+                    type="text"
+                    id="domainInput"
+                    class="form-control"
+                    placeholder="example.com"
+                    autocomplete="off"
+                >
+
+                <button
+                    type="submit"
+                    id="addDomainButton"
+                    class="admin-button"
+                >
+                    Add Domain
+                </button>
+
+            </div>
+
+        </form>
+
+        <div
+            id="domainStatus"
+            class="form-status"
+            hidden
+        ></div>
+
+    </section>
+
+    <section class="admin-card">
+
+        <div class="table-wrapper">
+
+            <table
+                id="domainsTable"
+                class="admin-table"
+                hidden
+            >
+                <thead>
+                    <tr>
+                        <th>Domain</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody id="domainsTableBody"></tbody>
+
+            </table>
+
+            <div
+                id="domainsEmpty"
+                class="empty-state"
+            >
+                Select a bot to view authorized domains.
+            </div>
+
+        </div>
+
+    </section>
+
+</div>
+
+<script src="/admin/js/domains.js"></script>
+
+</body>
+</html>

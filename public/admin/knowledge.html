@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Knowledge Base</title>
+
+    <link rel="stylesheet" href="/admin/css/admin.css">
+</head>
+
+<body>
+
+    <div class="admin-shell">
+
+        <header class="admin-header">
+            <div>
+                <h1>Knowledge Base</h1>
+                <p>Upload and manage documents for each AI bot.</p>
+            </div>
+
+            <div class="admin-header-actions">
+                <a href="/admin/index.html" class="secondary-button">
+                    Dashboard
+                </a>
+
+                <a href="/admin/bots.html" class="secondary-button">
+                    Bot Management
+                </a>
+            </div>
+        </header>
+
+
+        <main class="admin-main">
+
+            <section class="admin-card">
+
+                <div class="section-header">
+                    <div>
+                        <h2>Select Bot</h2>
+                        <p>Choose which bot should use this knowledge.</p>
+                    </div>
+                </div>
+
+                <select id="botSelect" class="form-control">
+                    <option value="">Loading bots...</option>
+                </select>
+
+            </section>
+
+
+            <section class="admin-card">
+
+                <div class="section-header">
+                    <div>
+                        <h2>Upload Document</h2>
+                        <p>Supported formats: PDF, TXT, MD. Maximum size: 10 MB.</p>
+                    </div>
+                </div>
+
+                <form id="uploadForm">
+
+                    <div class="upload-row">
+
+                        <input
+                            type="file"
+                            id="documentFile"
+                            name="document"
+                            accept=".pdf,.txt,.md"
+                            required
+                        >
+
+                        <button
+                            type="submit"
+                            id="uploadButton"
+                            class="primary-button"
+                        >
+                            Upload & Index
+                        </button>
+
+                    </div>
+
+                    <div id="uploadStatus" class="form-status" hidden></div>
+
+                </form>
+
+            </section>
+
+
+            <section class="admin-card">
+
+                <div class="section-header">
+
+                    <div>
+                        <h2>Documents</h2>
+                        <p>Documents currently indexed for the selected bot.</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        id="refreshDocumentsButton"
+                        class="secondary-button"
+                    >
+                        Refresh
+                    </button>
+
+                </div>
+
+
+                <div id="documentsEmpty" class="empty-state" hidden>
+                    No documents uploaded for this bot yet.
+                </div>
+
+
+                <div class="table-wrapper">
+
+                    <table class="admin-table" id="documentsTable">
+
+                        <thead>
+                            <tr>
+                                <th>Document</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="documentsTableBody"></tbody>
+
+                    </table>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+
+    <script src="/admin/js/knowledge.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,187 @@
+<?php
+
+class QdrantService
+{
+    private string $baseUrl = 'http://127.0.0.1:6333';
+
+    private string $collection = 'chatbot_knowledge';
+
+    public function upsert(
+        string $pointId,
+        array $vector,
+        array $payload
+    ): void {
+        if (count($vector) !== 768) {
+            throw new InvalidArgumentException(
+                'Invalid vector dimensions. Expected 768.'
+            );
+        }
+
+        $body = [
+            'points' => [
+                [
+                    'id' => $this->normalizePointId($pointId),
+                    'vector' => $vector,
+                    'payload' => $payload
+                ]
+            ]
+        ];
+
+        $this->request(
+            'PUT',
+            '/collections/' . $this->collection . '/points',
+            $body
+        );
+    }
+
+    public function search(
+        array $vector,
+        int $botId,
+        int $limit = 5
+    ): array {
+        if (count($vector) !== 768) {
+            throw new InvalidArgumentException(
+                'Invalid vector dimensions. Expected 768.'
+            );
+        }
+
+        $body = [
+            'query' => $vector,
+            'limit' => $limit,
+            'with_payload' => true,
+            'filter' => [
+                'must' => [
+                    [
+                        'key' => 'bot_id',
+                        'match' => [
+                            'value' => $botId
+                        ]
+                    ]
+                ]
+            ]
+        ];
+
+        return $this->request(
+            'POST',
+            '/collections/' . $this->collection . '/points/query',
+            $body
+        );
+    }
+
+    public function deleteByDocument(
+        int $botId,
+        int $documentId
+    ): void {
+        $body = [
+            'filter' => [
+                'must' => [
+                    [
+                        'key' => 'bot_id',
+                        'match' => [
+                            'value' => $botId
+                        ]
+                    ],
+                    [
+                        'key' => 'document_id',
+                        'match' => [
+                            'value' => $documentId
+                        ]
+                    ]
+                ]
+            ]
+        ];
+
+        $this->request(
+            'POST',
+            '/collections/' . $this->collection . '/points/delete',
+            $body
+        );
+    }
+
+    private function normalizePointId(
+        string $pointId
+    ): int|string {
+        if (ctype_digit($pointId)) {
+            return (int) $pointId;
+        }
+
+        $hash = md5($pointId);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hash, 0, 8),
+            substr($hash, 8, 4),
+            substr($hash, 12, 4),
+            substr($hash, 16, 4),
+            substr($hash, 20, 12)
+        );
+    }
+
+    private function request(
+        string $method,
+        string $path,
+        array $body
+    ): array {
+        $ch = curl_init(
+            $this->baseUrl . $path
+        );
+
+        $json = json_encode($body);
+
+        if ($json === false) {
+            throw new Exception(
+                'Failed to encode Qdrant request.'
+            );
+        }
+
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_POSTFIELDS => $json,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json'
+            ],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 120
+        ]);
+
+        $response = curl_exec($ch);
+
+        if ($response === false) {
+            $error = curl_error($ch);
+            curl_close($ch);
+
+            throw new Exception(
+                'Qdrant request failed: ' . $error
+            );
+        }
+
+        $statusCode = curl_getinfo(
+            $ch,
+            CURLINFO_HTTP_CODE
+        );
+
+        curl_close($ch);
+
+        if ($statusCode < 200 || $statusCode >= 300) {
+            throw new Exception(
+                'Qdrant returned HTTP ' .
+                $statusCode .
+                ': ' .
+                $response
+            );
+        }
+
+        $data = json_decode(
+            $response,
+            true
+        );
+
+        if (!is_array($data)) {
+            throw new Exception(
+                'Invalid Qdrant response.'
+            );
+        }
+
+        return $data;
+    }
+}

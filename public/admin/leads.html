@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Chatbot AI — Leads</title>
+
+    <link rel="stylesheet" href="/admin/css/admin.css">
+</head>
+
+<body class="admin-dashboard-page">
+
+<header class="admin-header">
+
+    <div class="admin-brand">
+        <div class="brand-mark">M</div>
+
+        <div>
+            <h1>Chatbot AI</h1>
+            <p>Super Admin Panel</p>
+        </div>
+    </div>
+
+    <div class="admin-header-actions">
+        <a href="/admin/index.html" class="admin-nav-link">
+            Dashboard
+        </a>
+
+        <span id="adminName">Admin</span>
+
+        <button id="logoutButton" type="button">
+            Logout
+        </button>
+    </div>
+
+</header>
+
+<main class="admin-container">
+
+    <section class="dashboard-header">
+
+        <div>
+            <h2>Leads</h2>
+            <p>Manage leads generated through your AI chatbots.</p>
+        </div>
+
+    </section>
+
+    <section class="dashboard-card">
+
+        <div class="lead-filters">
+
+            <div class="filter-group">
+                <label for="botFilter">Bot</label>
+
+                <select id="botFilter">
+                    <option value="">All Bots</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label for="statusFilter">Status</label>
+
+                <select id="statusFilter">
+                    <option value="">All Statuses</option>
+                    <option value="NEW">New</option>
+                    <option value="CONTACTED">Contacted</option>
+                    <option value="QUALIFIED">Qualified</option>
+                    <option value="CONVERTED">Converted</option>
+                    <option value="LOST">Lost</option>
+                </select>
+            </div>
+
+            <div class="filter-actions">
+                <button
+                    id="applyFilters"
+                    type="button"
+                    class="primary-button"
+                >
+                    Apply
+                </button>
+
+                <button
+                    id="resetFilters"
+                    type="button"
+                    class="secondary-button"
+                >
+                    Reset
+                </button>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="dashboard-card">
+
+        <div class="card-header">
+
+            <div>
+                <h3>Lead List</h3>
+                <p id="leadCount">Loading leads...</p>
+            </div>
+
+            <button
+                id="refreshLeads"
+                type="button"
+                class="secondary-button"
+            >
+                Refresh
+            </button>
+
+        </div>
+
+        <div
+            id="leadsLoading"
+            class="loading-state"
+        >
+            Loading leads...
+        </div>
+
+        <div
+            id="leadsError"
+            class="error-state"
+            hidden
+        ></div>
+
+        <div
+            id="leadsEmpty"
+            class="empty-state"
+            hidden
+        >
+            No leads found.
+        </div>
+
+        <div class="table-wrapper">
+
+            <table id="leadsTable" hidden>
+
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Lead</th>
+                        <th>Contact</th>
+                        <th>Bot</th>
+                        <th>Requirement</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+
+                <tbody id="leadsTableBody"></tbody>
+
+            </table>
+
+        </div>
+
+        <div
+            id="pagination"
+            class="pagination"
+            hidden
+        >
+
+            <button
+                id="previousPage"
+                type="button"
+                class="secondary-button"
+            >
+                Previous
+            </button>
+
+            <span id="pageInfo">
+                Page 1
+            </span>
+
+            <button
+                id="nextPage"
+                type="button"
+                class="secondary-button"
+            >
+                Next
+            </button>
+
+        </div>
+
+    </section>
+
+</main>
+
+<script src="/admin/js/leads.js"></script>
+
+</body>
+</html>

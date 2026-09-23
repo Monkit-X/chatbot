@@ -1,0 +1,85 @@
+<?php
+
+class EmbeddingService
+{
+    private string $baseUrl =
+        'http://127.0.0.1:11434';
+
+    private string $model =
+        'nomic-embed-text';
+
+    /**
+     * Generate an embedding for a single text.
+     */
+    public function embed(string $text): array
+    {
+        $text = trim($text);
+
+        if ($text === '') {
+            throw new InvalidArgumentException(
+                'Cannot generate embedding for empty text.'
+            );
+        }
+
+        $payload = [
+            'model' => $this->model,
+            'input' => $text
+        ];
+
+        $ch = curl_init(
+            $this->baseUrl . '/api/embed'
+        );
+
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS =>
+                json_encode($payload),
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json'
+            ],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 120
+        ]);
+
+        $response = curl_exec($ch);
+
+        if ($response === false) {
+            $error = curl_error($ch);
+            curl_close($ch);
+
+            throw new Exception(
+                'Embedding request failed: ' . $error
+            );
+        }
+
+        $statusCode = curl_getinfo(
+            $ch,
+            CURLINFO_HTTP_CODE
+        );
+
+        curl_close($ch);
+
+        if ($statusCode !== 200) {
+            throw new Exception(
+                'Ollama embedding returned HTTP ' .
+                $statusCode
+            );
+        }
+
+        $data = json_decode(
+            $response,
+            true
+        );
+
+        if (
+            !isset($data['embeddings'][0]) ||
+            !is_array($data['embeddings'][0])
+        ) {
+            throw new Exception(
+                'Invalid embedding response from Ollama.'
+            );
+        }
+
+        return $data['embeddings'][0];
+    }
+}

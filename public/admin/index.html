@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Chatbot AI — Dashboard</title>
+
+    <link rel="stylesheet" href="/admin/css/admin.css">
+</head>
+
+<body class="admin-dashboard-page">
+
+    <header class="admin-header">
+        <div class="admin-brand">
+            <div class="brand-mark">M</div>
+
+            <div>
+                <h1>Chatbot AI</h1>
+                <p>Super Admin Panel</p>
+            </div>
+        </div>
+
+        <div class="admin-header-actions">
+            <span id="adminName">Admin</span>
+            <button id="logoutButton" type="button">Logout</button>
+        </div>
+    </header>
+
+    <main class="admin-container">
+
+        <section class="dashboard-header">
+            <div>
+                <h2>Dashboard</h2>
+                <p>Overview of your AI chatbot platform.</p>
+            </div>
+        </section>
+
+        <section class="stats-grid">
+
+            <div class="stat-card">
+                <span class="stat-label">Total Bots</span>
+                <strong id="totalBots">—</strong>
+            </div>
+
+            <div class="stat-card">
+                <span class="stat-label">Active Bots</span>
+                <strong id="activeBots">—</strong>
+            </div>
+
+            <div class="stat-card">
+                <span class="stat-label">Conversations</span>
+                <strong id="totalConversations">—</strong>
+            </div>
+
+            <div class="stat-card">
+                <span class="stat-label">Leads</span>
+                <strong id="totalLeads">—</strong>
+            </div>
+
+        </section>
+
+        <section class="dashboard-card">
+
+            <div class="card-header">
+                <div>
+                    <h3>Your Bots</h3>
+                    <p>Manage AI bots connected to your platform.</p>
+                </div>
+
+                <button id="refreshBots" type="button" class="secondary-button">
+                    Refresh
+                </button>
+            </div>
+
+            <div id="botsLoading" class="loading-state">
+                Loading bots...
+            </div>
+
+            <div id="botsError" class="error-state" hidden></div>
+
+            <div class="table-wrapper">
+                <table id="botsTable" hidden>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Slug</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="botsTableBody"></tbody>
+                </table>
+            </div>
+
+        </section>
+
+        <section class="dashboard-card">
+
+            <div class="card-header">
+                <div>
+                    <h3>Quick Actions</h3>
+                    <p>Platform management shortcuts.</p>
+                </div>
+            </div>
+
+            <div class="quick-actions">
+
+                <button type="button" class="action-card" disabled>
+                    <strong>Manage Bots</strong>
+                    <span>Create and configure AI bots</span>
+                </button>
+
+                <button type="button" class="action-card" disabled>
+                    <strong>Knowledge Base</strong>
+                    <span>Upload and manage documents</span>
+                </button>
+
+                <button type="button" class="action-card" disabled>
+                    <strong>Conversations</strong>
+                    <span>View customer conversations</span>
+                </button>
+
+                <button type="button" class="action-card" disabled>
+                    <strong>Analytics</strong>
+                    <span>View platform usage</span>
+                </button>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <script src="/admin/js/dashboard.js"></script>
+
+</body>
+</html>

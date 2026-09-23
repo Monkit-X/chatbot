@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Monk AI — Manage Bots</title>
+
+    <link rel="stylesheet" href="/admin/css/admin.css">
+</head>
+
+<body class="admin-dashboard-page">
+
+    <header class="admin-header">
+        <div class="admin-brand">
+            <div class="brand-mark">M</div>
+
+            <div>
+                <h1>Monk AI</h1>
+                <p>Super Admin Panel</p>
+            </div>
+        </div>
+
+        <div class="admin-header-actions">
+            <a href="/admin/index.html" class="admin-back-link">Dashboard</a>
+            <span id="adminName">Admin</span>
+            <button id="logoutButton" type="button">Logout</button>
+        </div>
+    </header>
+
+    <main class="admin-container">
+
+        <section class="dashboard-header bot-page-header">
+            <div>
+                <h2>Manage Bots</h2>
+                <p>Create, configure and manage your AI bots.</p>
+            </div>
+
+            <button id="createBotButton" type="button" class="primary-button">
+                + Create New Bot
+            </button>
+        </section>
+
+        <section class="dashboard-card">
+
+            <div class="card-header">
+                <div>
+                    <h3>All Bots</h3>
+                    <p>Manage your chatbot configurations.</p>
+                </div>
+
+                <button id="refreshBots" type="button" class="secondary-button">
+                    Refresh
+                </button>
+            </div>
+
+            <div id="botsLoading" class="loading-state">
+                Loading bots...
+            </div>
+
+            <div id="botsError" class="error-state" hidden></div>
+
+            <div class="table-wrapper">
+
+                <table id="botsTable" hidden>
+
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Slug</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="botsTableBody"></tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <div id="botModal" class="modal-overlay" hidden>
+
+        <div class="modal-card">
+
+            <div class="modal-header">
+                <div>
+                    <h3 id="modalTitle">Create New Bot</h3>
+                    <p>Configure your AI chatbot.</p>
+                </div>
+
+                <button id="closeModalButton" type="button" class="modal-close">
+                    ×
+                </button>
+            </div>
+
+            <form id="botForm">
+
+                <input type="hidden" id="botId">
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+                        <label for="botName">Bot Name</label>
+                        <input
+                            type="text"
+                            id="botName"
+                            placeholder="e.g. Sales AI Bot"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="botSlug">Slug</label>
+                        <input
+                            type="text"
+                            id="botSlug"
+                            placeholder="sales-ai-bot"
+                            required
+                        >
+                    </div>
+
+                </div>
+
+                <div class="form-group">
+                    <label for="botStatus">Status</label>
+
+                    <select id="botStatus">
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="systemPrompt">System Prompt</label>
+
+                    <textarea
+                        id="systemPrompt"
+                        rows="6"
+                        placeholder="Define how this AI bot should behave..."
+                    ></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="welcomeMessage">Welcome Message</label>
+
+                    <textarea
+                        id="welcomeMessage"
+                        rows="3"
+                        placeholder="Hello! How can I help you today?"
+                    ></textarea>
+                </div>
+
+                <div id="apiKeySection" class="api-key-section" hidden>
+
+                    <div class="api-key-header">
+                        <div>
+                            <label>Public API Key</label>
+                            <p>Use this key when connecting the bot to a website widget.</p>
+                        </div>
+                    </div>
+
+                    <div id="apiKeyEmpty" class="api-key-empty" hidden>
+                        <span>No API key generated for this bot.</span>
+
+                        <button
+                            type="button"
+                            id="generateApiKeyButton"
+                            class="secondary-button"
+                        >
+                            Generate API Key
+                        </button>
+                    </div>
+
+                    <div id="apiKeyDetails" class="api-key-details" hidden>
+
+                        <div class="api-key-value-row">
+                            <code id="apiKeyValue"></code>
+
+                            <button
+                                type="button"
+                                id="copyApiKeyButton"
+                                class="secondary-button"
+                            >
+                                Copy
+                            </button>
+                        </div>
+
+                        <div class="api-key-meta">
+                            <span id="apiKeyStatus"></span>
+
+                            <button
+                                type="button"
+                                id="regenerateApiKeyButton"
+                                class="table-action delete-action"
+                            >
+                                Regenerate
+                            </button>
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div id="embedCodeSection" class="api-key-section" hidden>
+
+                    <div class="api-key-header">
+                        <div>
+                            <label>Website Embed Code</label>
+                            <p>Copy this code and paste it before the closing &lt;/body&gt; tag on your website.</p>
+                        </div>
+                    </div>
+
+                    <div class="api-key-value-row">
+                        <code
+                            id="embedCodeValue"
+                            style="display:block; white-space:pre-wrap; word-break:break-word; flex:1;"
+                        ></code>
+
+                        <button
+                            type="button"
+                            id="copyEmbedCodeButton"
+                            class="secondary-button"
+                        >
+                            Copy
+                        </button>
+                    </div>
+
+                    <div class="api-key-meta">
+                        <span>
+                            Make sure the website domain is authorized for this bot.
+                        </span>
+
+                        <a
+                            href="/admin/domains.html"
+                            target="_blank"
+                            class="secondary-button"
+                        >
+                            Manage Domains
+                        </a>
+                    </div>
+
+                </div>
+
+                <div id="formError" class="error-state" hidden></div>
+
+                <div class="modal-footer">
+
+                    <button
+                        type="button"
+                        id="cancelButton"
+                        class="secondary-button"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="submit"
+                        id="saveBotButton"
+                        class="primary-button"
+                    >
+                        Save Bot
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <script src="/admin/js/bots.js"></script>
+
+</body>
+</html>

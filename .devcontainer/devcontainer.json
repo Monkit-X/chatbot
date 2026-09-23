@@ -1,0 +1,13 @@
+{
+  "name": "Monk AI",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": {
+      "label": "Monk AI",
+      "onAutoForward": "notify"
+    }
+  }
+}
