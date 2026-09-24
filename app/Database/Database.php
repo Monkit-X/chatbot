@@ -12,7 +12,7 @@ class Database
     {
         if (self::$connection === null) {
 
-            $host = '127.0.0.1';
+            $host = 'mysql';
             $port = 3306;
             $database = 'chatbot';
             $username = 'chatbot_user';

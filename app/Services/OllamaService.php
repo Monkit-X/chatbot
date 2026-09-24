@@ -2,7 +2,7 @@
 
 class OllamaService
 {
-    private string $baseUrl = 'http://127.0.0.1:11434';
+    private string $baseUrl = 'http://ollama:11434';
     private string $model = 'qwen3:1.7b';
 
     public function chat(array $messages): string
@@ -15,15 +15,19 @@ class OllamaService
             'keep_alive' => '10m'
         ];
 
-        $ch = curl_init($this->baseUrl . '/api/chat');
+        $ch = curl_init(
+            $this->baseUrl . '/api/chat'
+        );
 
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode($payload),
             CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json'
+                'Content-Type: application/json',
+                'Accept: application/x-ndjson'
             ],
             CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => 180
         ]);
 
@@ -38,7 +42,10 @@ class OllamaService
             );
         }
 
-        $statusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $statusCode = curl_getinfo(
+            $ch,
+            CURLINFO_HTTP_CODE
+        );
 
         curl_close($ch);
 
@@ -48,7 +55,10 @@ class OllamaService
             );
         }
 
-        $data = json_decode($response, true);
+        $data = json_decode(
+            $response,
+            true
+        );
 
         if (!isset($data['message']['content'])) {
             throw new Exception(
@@ -75,6 +85,15 @@ class OllamaService
             $this->baseUrl . '/api/chat'
         );
 
+        /*
+         * IMPORTANT:
+         * cURL can split one NDJSON line across
+         * multiple write callbacks.
+         *
+         * Therefore we keep a persistent buffer.
+         */
+        $buffer = '';
+
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
 
@@ -83,22 +102,44 @@ class OllamaService
             ),
 
             CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json'
+                'Content-Type: application/json',
+                'Accept: application/x-ndjson'
             ],
+
+            CURLOPT_CONNECTTIMEOUT => 10,
 
             CURLOPT_TIMEOUT => 180,
 
             CURLOPT_WRITEFUNCTION => function (
                 $ch,
                 $chunk
-            ) use ($onToken) {
+            ) use (
+                $onToken,
+                &$buffer
+            ) {
 
-                $lines = preg_split(
-                    "/\r\n|\n|\r/",
-                    $chunk
-                );
+                $buffer .= $chunk;
 
-                foreach ($lines as $line) {
+                /*
+                 * Process only complete lines.
+                 * Keep incomplete JSON in $buffer
+                 * for the next callback.
+                 */
+                while (($newlinePos = strpos(
+                    $buffer,
+                    "\n"
+                )) !== false) {
+
+                    $line = substr(
+                        $buffer,
+                        0,
+                        $newlinePos
+                    );
+
+                    $buffer = substr(
+                        $buffer,
+                        $newlinePos + 1
+                    );
 
                     $line = trim($line);
 
@@ -111,9 +152,17 @@ class OllamaService
                         true
                     );
 
+                    if (!is_array($data)) {
+                        continue;
+                    }
+
+                    /*
+                     * Ollama sends a final chunk with done=true.
+                     * We don't need to emit anything from it.
+                     */
                     if (
-                        !is_array($data) ||
-                        !isset($data['message'])
+                        isset($data['done']) &&
+                        $data['done'] === true
                     ) {
                         continue;
                     }
@@ -147,6 +196,31 @@ class OllamaService
             throw new Exception(
                 'Ollama streaming failed: ' . $error
             );
+        }
+
+        /*
+         * Process any final buffered line.
+         */
+        $buffer = trim($buffer);
+
+        if ($buffer !== '') {
+
+            $data = json_decode(
+                $buffer,
+                true
+            );
+
+            if (
+                is_array($data) &&
+                isset($data['message']['content'])
+            ) {
+                $content =
+                    $data['message']['content'];
+
+                if ($content !== '') {
+                    $onToken($content);
+                }
+            }
         }
 
         $statusCode = curl_getinfo(

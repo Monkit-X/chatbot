@@ -43,7 +43,7 @@ try {
     }
 
     $pdo = new PDO(
-        'mysql:host=127.0.0.1;port=3306;dbname=chatbot',
+        'mysql:host=mysql;port=3306;dbname=chatbot',
         'chatbot_user',
         'chatbot_password',
         [
@@ -55,16 +55,22 @@ try {
         ]
     );
 
-    $stmt = $pdo->prepare(
-        'SELECT id, bot_id, name, file_path
-         FROM documents
-         WHERE id = ?
-         LIMIT 1'
-    );
+    $adminId = AdminAuth::adminId();
 
-    $stmt->execute([
-        $documentId
-    ]);
+$stmt = $pdo->prepare(
+    'SELECT d.id, d.bot_id, d.name, d.file_path
+     FROM documents d
+     INNER JOIN admin_bots ab
+         ON ab.bot_id = d.bot_id
+     WHERE d.id = ?
+       AND ab.admin_id = ?
+     LIMIT 1'
+);
+
+$stmt->execute([
+    $documentId,
+    $adminId
+]);
 
     $document = $stmt->fetch();
 

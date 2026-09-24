@@ -2,7 +2,8 @@ services:
 
   nginx:
     image: nginx:alpine
-    network_mode: host
+    ports:
+      - "8080:8080"
     volumes:
       - ./public:/var/www/html/public
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
@@ -13,7 +14,6 @@ services:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
-    network_mode: host
     volumes:
       - .:/var/www/html
     depends_on:
@@ -23,7 +23,6 @@ services:
 
   mysql:
     image: mysql:8.0
-    network_mode: host
     environment:
       MYSQL_DATABASE: chatbot
       MYSQL_USER: chatbot_user
@@ -34,13 +33,15 @@ services:
 
   qdrant:
     image: qdrant/qdrant:latest
-    network_mode: host
+    ports:
+      - "6333:6333"
     volumes:
       - qdrant_data:/qdrant/storage
 
   ollama:
     image: ollama/ollama:latest
-    network_mode: host
+    ports:
+      - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
 

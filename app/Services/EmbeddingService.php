@@ -2,8 +2,7 @@
 
 class EmbeddingService
 {
-    private string $baseUrl =
-        'http://127.0.0.1:11434';
+    private string $baseUrl = 'http://ollama:11434';
 
     private string $model =
         'nomic-embed-text';

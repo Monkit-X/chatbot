@@ -2,7 +2,7 @@
 
 class QdrantService
 {
-    private string $baseUrl = 'http://127.0.0.1:6333';
+    private string $baseUrl = 'http://qdrant:6333';
 
     private string $collection = 'chatbot_knowledge';
 
@@ -91,10 +91,10 @@ class QdrantService
             ]
         ];
 
-        $this->request(
-            'POST',
-            '/collections/' . $this->collection . '/points/delete',
-            $body
+         $this->request(
+         'POST',
+          '/collections/' . $this->collection . '/points/delete?wait=true',
+         $body
         );
     }
 

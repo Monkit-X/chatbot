@@ -29,7 +29,7 @@ try {
 
     /*
      * ==========================================
-     * BASIC INPUT VALIDATION
+     * BOT ID
      * ==========================================
      */
 
@@ -71,6 +71,12 @@ try {
     }
 
     $file = $_FILES['document'];
+
+    /*
+     * ==========================================
+     * UPLOAD ERROR
+     * ==========================================
+     */
 
     if (
         !isset($file['error']) ||
@@ -116,8 +122,7 @@ try {
 
         echo json_encode([
             'success' => false,
-            'error' =>
-                'Maximum file size is 10 MB'
+            'error' => 'Maximum file size is 10 MB'
         ]);
 
         exit;
@@ -129,10 +134,9 @@ try {
      * ==========================================
      */
 
-    $originalName =
-        basename(
-            $file['name'] ?? ''
-        );
+    $originalName = basename(
+        $file['name'] ?? ''
+    );
 
     $extension = strtolower(
         pathinfo(
@@ -168,12 +172,12 @@ try {
 
     /*
      * ==========================================
-     * DATABASE
+     * DATABASE CONNECTION
      * ==========================================
      */
 
     $pdo = new PDO(
-        'mysql:host=127.0.0.1;port=3306;dbname=chatbot',
+        'mysql:host=mysql;port=3306;dbname=chatbot',
         'chatbot_user',
         'chatbot_password',
         [
@@ -187,32 +191,39 @@ try {
 
     /*
      * ==========================================
-     * VERIFY BOT
+     * VERIFY BOT + ADMIN ACCESS
      * ==========================================
+     *
+     * Admin can upload documents only to
+     * bots assigned to that admin.
      */
 
     $stmt = $pdo->prepare(
-        'SELECT id
-         FROM bots
-         WHERE id = ?
-         AND status = "active"
+        'SELECT b.id
+         FROM bots b
+         INNER JOIN admin_bots ab
+             ON ab.bot_id = b.id
+         WHERE b.id = ?
+           AND b.status = "active"
+           AND ab.admin_id = ?
          LIMIT 1'
     );
 
     $stmt->execute([
-        $botId
+        $botId,
+        AdminAuth::adminId()
     ]);
 
     $bot = $stmt->fetch();
 
     if (!$bot) {
 
-        http_response_code(404);
+        http_response_code(403);
 
         echo json_encode([
             'success' => false,
             'error' =>
-                'Bot not found or inactive'
+                'You do not have access to this bot.'
         ]);
 
         exit;
@@ -224,11 +235,10 @@ try {
      * ==========================================
      */
 
-    $fileHash =
-        hash_file(
-            'sha256',
-            $file['tmp_name']
-        );
+    $fileHash = hash_file(
+        'sha256',
+        $file['tmp_name']
+    );
 
     if (!$fileHash) {
 
@@ -238,15 +248,16 @@ try {
     }
 
     /*
-     * Prevent duplicate documents for the
-     * same bot.
+     * ==========================================
+     * DUPLICATE DOCUMENT CHECK
+     * ==========================================
      */
 
     $stmt = $pdo->prepare(
         'SELECT id
          FROM documents
          WHERE bot_id = ?
-         AND file_hash = ?
+           AND file_hash = ?
          LIMIT 1'
     );
 
@@ -255,8 +266,7 @@ try {
         $fileHash
     ]);
 
-    $existingDocument =
-        $stmt->fetch();
+    $existingDocument = $stmt->fetch();
 
     if ($existingDocument) {
 
@@ -283,18 +293,20 @@ try {
         '/var/www/html/storage/documents/' .
         $botId;
 
-    if (
-        !is_dir($storageDirectory) &&
-        !mkdir(
-            $storageDirectory,
-            0755,
-            true
-        )
-    ) {
+    if (!is_dir($storageDirectory)) {
 
-        throw new Exception(
-            'Unable to create storage directory.'
-        );
+        if (
+            !mkdir(
+                $storageDirectory,
+                0755,
+                true
+            )
+        ) {
+
+            throw new Exception(
+                'Unable to create storage directory.'
+            );
+        }
     }
 
     /*
@@ -317,7 +329,7 @@ try {
 
     /*
      * ==========================================
-     * MOVE FILE
+     * MOVE UPLOADED FILE
      * ==========================================
      */
 
@@ -335,7 +347,7 @@ try {
 
     /*
      * ==========================================
-     * CREATE DOCUMENT RECORD
+     * RELATIVE FILE PATH
      * ==========================================
      */
 
@@ -344,6 +356,12 @@ try {
         $botId .
         '/' .
         $safeName;
+
+    /*
+     * ==========================================
+     * CREATE DOCUMENT RECORD
+     * ==========================================
+     */
 
     $stmt = $pdo->prepare(
         'INSERT INTO documents
@@ -405,7 +423,7 @@ try {
     } catch (Throwable $ingestionError) {
 
         /*
-         * Mark failed.
+         * Mark document as failed.
          */
 
         $stmt = $pdo->prepare(
