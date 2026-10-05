@@ -98,6 +98,28 @@ class QdrantService
         );
     }
 
+    public function deleteByBot(
+        int $botId
+    ): void {
+        $body = [
+            'filter' => [
+                'must' => [
+                    [
+                        'key' => 'bot_id',
+                        'match' => [
+                            'value' => $botId
+                        ]
+                    ]
+                ]
+            ]
+        ];
+
+        $this->request(
+            'POST',
+            '/collections/' . $this->collection . '/points/delete?wait=true',
+            $body
+        );
+    }
     private function normalizePointId(
         string $pointId
     ): int|string {

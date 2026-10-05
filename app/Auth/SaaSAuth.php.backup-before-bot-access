@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Auth;
+
+use App\Database\Database;
+use PDO;
+
+class SaaSAuth
+{
+    private const SESSION_USER_ID = 'saas_user_id';
+    private const SESSION_ORGANIZATION_ID = 'saas_organization_id';
+    private const SESSION_ROLE_ID = 'saas_role_id';
+    private const SESSION_AUTHENTICATED = 'saas_authenticated';
+
+    public static function startSession(): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            session_set_cookie_params([
+                'httponly' => true,
+                'samesite' => 'Lax',
+                'secure' => false
+            ]);
+
+            session_start();
+        }
+    }
+
+    public static function login(
+        int $userId,
+        int $organizationId,
+        int $roleId
+    ): void {
+        self::startSession();
+
+        session_regenerate_id(true);
+
+        $_SESSION[self::SESSION_USER_ID] = $userId;
+        $_SESSION[self::SESSION_ORGANIZATION_ID] = $organizationId;
+        $_SESSION[self::SESSION_ROLE_ID] = $roleId;
+        $_SESSION[self::SESSION_AUTHENTICATED] = true;
+    }
+
+    public static function logout(): void
+    {
+        self::startSession();
+
+        unset(
+            $_SESSION[self::SESSION_USER_ID],
+            $_SESSION[self::SESSION_ORGANIZATION_ID],
+            $_SESSION[self::SESSION_ROLE_ID],
+            $_SESSION[self::SESSION_AUTHENTICATED]
+        );
+    }
+
+    public static function requireLogin(): void
+    {
+        self::startSession();
+
+        if (
+            empty($_SESSION[self::SESSION_AUTHENTICATED]) ||
+            empty($_SESSION[self::SESSION_USER_ID]) ||
+            empty($_SESSION[self::SESSION_ORGANIZATION_ID]) ||
+            empty($_SESSION[self::SESSION_ROLE_ID])
+        ) {
+            http_response_code(401);
+
+            header('Content-Type: application/json');
+
+            echo json_encode([
+                'success' => false,
+                'error' => 'Authentication required'
+            ]);
+
+            exit;
+        }
+    }
+
+    public static function userId(): int
+    {
+        self::requireLogin();
+
+        return (int) $_SESSION[self::SESSION_USER_ID];
+    }
+
+    public static function organizationId(): int
+    {
+        self::requireLogin();
+
+        return (int) $_SESSION[self::SESSION_ORGANIZATION_ID];
+    }
+
+    public static function roleId(): int
+    {
+        self::requireLogin();
+
+        return (int) $_SESSION[self::SESSION_ROLE_ID];
+    }
+
+    public static function hasPermission(string $permissionKey): bool
+    {
+        self::requireLogin();
+
+        $pdo = Database::getConnection();
+
+        $stmt = $pdo->prepare(
+            'SELECT 1
+             FROM organization_members om
+             INNER JOIN role_permissions rp
+                 ON rp.role_id = om.role_id
+             INNER JOIN permissions p
+                 ON p.id = rp.permission_id
+             WHERE om.user_id = ?
+               AND om.organization_id = ?
+               AND om.role_id = ?
+               AND p.permission_key = ?
+             LIMIT 1'
+        );
+
+        $stmt->execute([
+            self::userId(),
+            self::organizationId(),
+            self::roleId(),
+            $permissionKey
+        ]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+    public static function requirePermission(
+        string $permissionKey
+    ): void {
+        if (!self::hasPermission($permissionKey)) {
+            http_response_code(403);
+
+            header('Content-Type: application/json');
+
+            echo json_encode([
+                'success' => false,
+                'error' => 'Permission denied'
+            ]);
+
+            exit;
+        }
+    }
+}

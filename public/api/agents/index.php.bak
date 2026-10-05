@@ -1,0 +1,55 @@
+<?php
+
+require_once __DIR__ . '/../../../vendor/autoload.php';
+
+use App\Auth\SaaSAuth;
+use App\Database\Database;
+
+header('Content-Type: application/json');
+
+try {
+
+    SaaSAuth::requireLogin();
+    SaaSAuth::requirePermission('agents.view');
+
+    $pdo = Database::getConnection();
+
+    $stmt = $pdo->prepare(
+        'SELECT
+            id,
+            name,
+            slug,
+            status,
+            created_at,
+            updated_at
+         FROM bots
+         WHERE organization_id = ?
+         ORDER BY id ASC'
+    );
+
+    $stmt->execute([
+        SaaSAuth::organizationId()
+    ]);
+
+    $bots = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    echo json_encode([
+        'success' => true,
+        'bots' => $bots
+    ]);
+
+} catch (Throwable $e) {
+
+    if ($e instanceof PDOException) {
+        http_response_code(500);
+
+        echo json_encode([
+            'success' => false,
+            'error' => 'Failed to load agents.'
+        ]);
+
+        exit;
+    }
+
+    throw $e;
+}

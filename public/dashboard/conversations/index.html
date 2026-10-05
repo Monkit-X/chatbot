@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Conversations | Monk IT X</title>
+
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+    <link rel="stylesheet" href="/dashboard/conversations/conversations.css">
+</head>
+
+<body>
+
+<div id="app">
+
+    <!-- <aside id="sidebar"></aside> -->
+     <div id="sidebar-container"></div>
+
+    <main id="main">
+
+        <header id="topbar">
+
+            <div class="topbar-left">
+                <button
+                    id="sidebarToggle"
+                    type="button"
+                    aria-label="Toggle sidebar"
+                >
+                    ?
+                </button>
+
+                <div>
+                    <div class="breadcrumb">
+                        Dashboard / Conversations
+                    </div>
+
+                    <h1 id="pageTitle">
+                        Conversations
+                    </h1>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+
+                <div class="user-info">
+                    <div
+                        class="user-name"
+                        id="userName"
+                    >
+                        Loading...
+                    </div>
+                </div>
+
+                <button
+                    id="logoutButton"
+                    type="button"
+                >
+                    Logout
+                </button>
+
+            </div>
+
+        </header>
+
+        <section id="conversationsPageContent">
+
+            <div class="page-header">
+
+                <div>
+                    <h2>Conversations</h2>
+
+                    <p>
+                        View and manage conversations across your AI agents.
+                    </p>
+                </div>
+
+            </div>
+
+            <div class="conversations-layout">
+
+                <section class="conversations-list-panel">
+
+                    <div class="conversations-toolbar">
+
+                        <div class="conversation-search">
+                            <span class="conversation-search-icon">
+                                ?
+                            </span>
+
+                            <input
+                                type="search"
+                                id="conversationSearch"
+                                placeholder="Search conversations..."
+                                autocomplete="off"
+                            >
+                        </div>
+
+                    </div>
+
+                    <div
+                        id="conversationsList"
+                        class="conversations-list"
+                    >
+                        <div class="conversations-loading">
+                            Loading conversations...
+                        </div>
+                    </div>
+
+                </section>
+
+                <section
+                    id="conversationDetail"
+                    class="conversation-detail-panel"
+                >
+
+                    <div class="conversation-empty-state">
+
+                        <div class="conversation-empty-icon">
+                            ??
+                        </div>
+
+                        <h3>
+                            Select a conversation
+                        </h3>
+
+                        <p>
+                            Choose a conversation from the list
+                            to view its messages.
+                        </p>
+
+                    </div>
+
+                </section>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+<script src="/dashboard/components/sidebar.js"></script>
+<script src="/dashboard/js/dashboard.js"></script>
+<script src="/dashboard/conversations/js/conversations.js"></script>
+
+</body>
+</html>

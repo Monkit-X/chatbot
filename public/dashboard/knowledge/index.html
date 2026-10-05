@@ -1,0 +1,252 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Knowledge Base | Monk IT X</title>
+
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+    <link rel="stylesheet" href="/dashboard/knowledge/knowledge.css">
+</head>
+
+<body>
+
+    <div id="app">
+
+        <aside id="sidebar">
+
+            <div id="sidebar-brand">
+                <h2>Monk IT X</h2>
+            </div>
+
+            <nav id="sidebar-nav">
+
+                <a href="/dashboard/" data-page="dashboard">
+                    Dashboard
+                </a>
+
+                <a href="/dashboard/agents.html" data-page="agents">
+                    AI Agents
+                </a>
+
+                <a href="/dashboard/knowledge/" data-page="knowledge">
+                    Knowledge Base
+                </a>
+
+                <a href="/dashboard/conversations.html" data-page="conversations">
+                    Conversations
+                </a>
+
+                <a href="/dashboard/leads.html" data-page="leads">
+                    Contacts & Leads
+                </a>
+
+                <a href="/dashboard/channels.html" data-page="channels">
+                    Channels
+                </a>
+
+                <a href="/dashboard/integrations.html" data-page="integrations">
+                    Integrations
+                </a>
+
+                <a href="/dashboard/automation.html" data-page="automation">
+                    Automation
+                </a>
+
+                <a href="/dashboard/analytics.html" data-page="analytics">
+                    Analytics
+                </a>
+
+                <a href="/dashboard/team.html" data-page="team">
+                    Team
+                </a>
+
+                <a href="/dashboard/billing.html" data-page="billing">
+                    Billing
+                </a>
+
+                <a href="/dashboard/settings.html" data-page="settings">
+                    Settings
+                </a>
+
+            </nav>
+
+        </aside>
+
+
+        <div id="main">
+
+            <header id="topbar">
+
+                <div>
+
+                    <button
+                        type="button"
+                        id="sidebarToggle"
+                        aria-label="Toggle sidebar"
+                    >
+                        ☰
+                    </button>
+
+                    <span id="pageTitle">
+                        Knowledge Base
+                    </span>
+
+                </div>
+
+
+                <div id="userArea">
+
+                    <span id="userName">
+                        Loading...
+                    </span>
+
+                    <button
+                        type="button"
+                        id="logoutButton"
+                    >
+                        Logout
+                    </button>
+
+                </div>
+
+            </header>
+
+
+            <main id="content">
+
+                <section class="page-header">
+
+                    <h1>
+                        Knowledge Base
+                    </h1>
+
+                    <p>
+                        Upload and manage the documents your AI agent uses to answer questions.
+                    </p>
+
+                </section>
+
+
+                <section id="knowledgePageContent">
+
+                    <!-- Agent selector and knowledge base content
+                         will be added in the next step. -->
+
+                </section>
+
+            </main>
+
+        </div>
+
+    </div>
+
+
+    <div
+        id="deleteDocumentModal"
+        class="knowledge-modal"
+        hidden
+    >
+
+        <div
+            class="knowledge-modal-backdrop"
+            data-delete-document-modal-close
+        ></div>
+
+
+        <div
+            class="knowledge-modal-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="deleteDocumentModalTitle"
+        >
+
+            <div class="knowledge-modal-header">
+
+                <div>
+
+                    <h3 id="deleteDocumentModalTitle">
+                        Delete Document
+                    </h3>
+
+                    <p>
+                        Are you sure you want to delete this document?
+                        This action cannot be undone.
+                    </p>
+
+                </div>
+
+
+                <button
+                    type="button"
+                    class="knowledge-modal-close"
+                    id="closeDeleteDocumentModalBtn"
+                    aria-label="Close"
+                >
+                    ×
+                </button>
+
+            </div>
+
+
+            <div class="knowledge-modal-content">
+
+                <div class="knowledge-delete-warning">
+
+                    <strong id="deleteDocumentName">
+                        Document
+                    </strong>
+
+                    <span>
+                        The document and its indexed knowledge
+                        will be permanently removed.
+                    </span>
+
+                </div>
+
+
+                <div
+                    id="deleteDocumentError"
+                    class="knowledge-form-error"
+                    hidden
+                ></div>
+
+            </div>
+
+
+            <div class="knowledge-modal-footer">
+
+                <button
+                    type="button"
+                    class="secondary-btn"
+                    id="cancelDeleteDocumentBtn"
+                >
+                    Cancel
+                </button>
+
+
+                <button
+                    type="button"
+                    class="knowledge-danger-btn"
+                    id="confirmDeleteDocumentBtn"
+                >
+                    Delete Document
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <script src="/dashboard/js/dashboard.js"></script>
+    <script src="/dashboard/knowledge/js/knowledge.js"></script>
+
+</body>
+</html>
+
+
+
+

@@ -1,0 +1,100 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Customer Dashboard</title>
+
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+</head>
+
+<body>
+
+    <div id="app">
+
+        <!-- Sidebar -->
+        <aside id="sidebar">
+            <div id="sidebar-brand">
+                <h2>Monk IT X</h2>
+            </div>
+
+            <nav id="sidebar-nav">
+                <a href="/dashboard/" data-page="dashboard">Dashboard</a>
+                <a href="/dashboard/agents.html" data-page="agents">AI Agents</a>
+                <a href="/dashboard/knowledge/" data-page="knowledge">Knowledge Base</a>
+                <a href="/dashboard/conversations.html" data-page="conversations">Conversations</a>
+                <a href="/dashboard/leads.html" data-page="leads">Contacts & Leads</a>
+                <a href="/dashboard/channels.html" data-page="channels">Channels</a>
+                <a href="/dashboard/integrations.html" data-page="integrations">Integrations</a>
+                <a href="/dashboard/automation.html" data-page="automation">Automation</a>
+                <a href="/dashboard/analytics.html" data-page="analytics">Analytics</a>
+                <a href="/dashboard/team.html" data-page="team">Team</a>
+                <a href="/dashboard/billing.html" data-page="billing">Billing</a>
+                <a href="/dashboard/settings.html" data-page="settings">Settings</a>
+            </nav>
+        </aside>
+
+
+        <!-- Main Area -->
+        <div id="main">
+
+            <!-- Topbar -->
+            <header id="topbar">
+
+                <div>
+                    <button
+                        type="button"
+                        id="sidebarToggle"
+                        aria-label="Toggle sidebar"
+                    >
+                        ☰
+                    </button>
+
+                    <span id="pageTitle">
+                        Dashboard
+                    </span>
+                </div>
+
+                <div id="userArea">
+                    <span id="userName">Loading...</span>
+
+                    <button
+                        type="button"
+                        id="logoutButton"
+                    >
+                        Logout
+                    </button>
+                </div>
+
+            </header>
+
+
+            <!-- Page Content -->
+            <main id="content">
+
+                <section class="page-header">
+                    <h1 id="contentTitle">
+                        Dashboard
+                    </h1>
+
+                    <p id="contentSubtitle">
+                        Welcome to your AI chatbot workspace.
+                    </p>
+                </section>
+
+                <section id="pageContent">
+                    <!-- Page-specific content -->
+                </section>
+
+            </main>
+
+        </div>
+
+    </div>
+
+
+    <script src="/dashboard/js/dashboard.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Contacts & Leads | Monk IT X</title>
+
+    <link
+        rel="stylesheet"
+        href="/dashboard/css/dashboard.css"
+    >
+
+    <link
+        rel="stylesheet"
+        href="/dashboard/leads/leads.css"
+    >
+</head>
+
+<body>
+
+<div id="app">
+
+    <div id="sidebar-container"></div>
+
+    <main id="main">
+
+        <header id="topbar">
+
+            <div class="topbar-left">
+
+                <button
+                    id="sidebarToggle"
+                    type="button"
+                    aria-label="Toggle sidebar"
+                >
+                    ?
+                </button>
+
+                <div>
+
+                    <div class="breadcrumb">
+                        Dashboard / Contacts & Leads
+                    </div>
+
+                    <h1 id="pageTitle">
+                        Contacts & Leads
+                    </h1>
+
+                </div>
+
+            </div>
+
+            <div class="topbar-right">
+
+                <div class="user-info">
+
+                    <div
+                        class="user-name"
+                        id="userName"
+                    >
+                        Loading...
+                    </div>
+
+                </div>
+
+                <button
+                    id="logoutButton"
+                    type="button"
+                >
+                    Logout
+                </button>
+
+            </div>
+
+        </header>
+
+        <section id="leadsPageContent">
+
+            <div class="page-header">
+
+                <div>
+
+                    <h2>
+                        Contacts & Leads
+                    </h2>
+
+                    <p>
+                        Manage and track leads captured by your AI agents.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <section class="leads-page">
+
+                <div class="leads-toolbar">
+
+                    <div class="leads-search-wrapper">
+
+                        <input
+                            type="search"
+                            id="leadSearch"
+                            class="leads-search"
+                            placeholder="Search leads..."
+                            autocomplete="off"
+                        >
+
+                    </div>
+
+                    <div class="leads-filters">
+
+                        <select
+                            id="leadStatusFilter"
+                            class="leads-filter"
+                        >
+                            <option value="">
+                                All Statuses
+                            </option>
+
+                            <option value="NEW">
+                                New
+                            </option>
+
+                            <option value="CONTACTED">
+                                Contacted
+                            </option>
+
+                            <option value="QUALIFIED">
+                                Qualified
+                            </option>
+
+                            <option value="CONVERTED">
+                                Converted
+                            </option>
+
+                            <option value="LOST">
+                                Lost
+                            </option>
+                        </select>
+
+                        <select
+                            id="leadBotFilter"
+                            class="leads-filter"
+                        >
+                            <option value="">
+                                All Agents
+                            </option>
+                        </select>
+
+                        <select
+                            id="leadAssigneeFilter"
+                            class="leads-filter"
+                        >
+                            <option value="">
+                                All Assignees
+                            </option>
+                        </select>
+
+                    </div>
+
+                </div>
+
+                <div class="leads-card">
+
+                    <div class="leads-card-header">
+
+                        <div>
+
+                            <h2>
+                                Leads
+                            </h2>
+
+                            <span
+                                id="leadCount"
+                                class="leads-count"
+                            >
+                                0 leads
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                    <div
+                        id="leadsLoading"
+                        class="leads-state"
+                    >
+                        Loading leads...
+                    </div>
+
+                    <div
+                        id="leadsEmpty"
+                        class="leads-state leads-empty"
+                        hidden
+                    >
+
+                        <div class="leads-empty-title">
+                            No leads found
+                        </div>
+
+                        <div class="leads-empty-text">
+                            Leads captured through your AI agents will appear here.
+                        </div>
+
+                    </div>
+
+                    <div
+                        id="leadsTableWrapper"
+                        class="leads-table-wrapper"
+                        hidden
+                    >
+
+                        <table class="leads-table">
+
+                            <thead>
+
+                                <tr>
+                                    <th>Lead</th>
+                                    <th>Contact</th>
+                                    <th>Agent</th>
+                                    <th>Status</th>
+                                    <th>Source</th>
+                                    <th>Created</th>
+                                </tr>
+
+                            </thead>
+
+                            <tbody id="leadsTableBody"></tbody>
+
+                        </table>
+
+                    </div>
+
+                    <div
+                        id="leadsPagination"
+                        class="leads-pagination"
+                        hidden
+                    ></div>
+
+                </div>
+
+                <aside
+                    id="leadDetailPanel"
+                    class="lead-detail-panel"
+                    hidden
+                >
+
+                    <div class="lead-detail-header">
+
+                        <div>
+                            <span class="lead-detail-label">
+                                Lead Details
+                            </span>
+
+                            <h3 id="leadDetailName">
+                                ï¿½
+                            </h3>
+                        </div>
+
+                        <button
+                            type="button"
+                            id="closeLeadDetail"
+                            class="lead-detail-close"
+                            aria-label="Close lead details"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M18.4697 19.5303C18.7626 19.8232 19.2374 19.8232 19.5303 19.5303C19.8232 19.2374 19.8232 18.7626 19.5303 18.4697L13.0607 12L19.5303 5.53033C19.8232 5.23744 19.8232 4.76256 19.5303 4.46967C19.2374 4.17678 18.7626 4.17678 18.4697 4.46967L12 10.9393L5.53033 4.46967C5.23744 4.17678 4.76256 4.17678 4.46967 4.46967C4.17678 4.76256 4.17678 5.23744 4.46967 5.53033L10.9393 12L4.46967 18.4697C4.17678 18.7626 4.17678 19.2374 4.46967 19.5303C4.76256 19.8232 5.23744 19.8232 5.53033 19.5303L12 13.0607L18.4697 19.5303Z" fill="currentColor"/></svg>
+                        </button>
+
+                    </div>
+
+                    <div
+                        id="leadDetailContent"
+                        class="lead-detail-content"
+                    ></div>
+
+                </aside>
+
+                </div>
+
+            </section>
+
+        </section>
+
+    </main>
+
+</div>
+
+<script src="/dashboard/components/sidebar.js"></script>
+<script src="/dashboard/js/dashboard.js"></script>
+<script src="/dashboard/leads/js/leads.js"></script>
+
+</body>
+
+</html>
+

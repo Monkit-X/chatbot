@@ -1,0 +1,995 @@
+﻿#knowledgePageContent {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+
+/* ============================================================
+   AGENT SELECTOR
+============================================================ */
+
+.knowledge-toolbar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+
+    padding: 22px 24px;
+
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+}
+
+.knowledge-toolbar-left {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    min-width: 280px;
+}
+
+.knowledge-toolbar-label {
+    color: var(--text);
+
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#botSelect {
+    width: 100%;
+    min-width: 300px;
+    height: 44px;
+
+    padding: 0 14px;
+
+    border: 1px solid var(--border);
+    border-radius: 9px;
+
+    background: #ffffff;
+    color: var(--text);
+
+    outline: none;
+
+    font-size: 14px;
+    font-weight: 500;
+
+    cursor: pointer;
+}
+
+#botSelect:hover {
+    border-color: #c7cad4;
+}
+
+#botSelect:focus {
+    border-color: var(--primary);
+
+    box-shadow:
+        0 0 0 3px rgba(109, 40, 217, 0.10);
+}
+
+
+/* ============================================================
+   UPLOAD CARD
+============================================================ */
+
+.knowledge-upload-card {
+    background: var(--surface);
+
+    border: 1px solid var(--border);
+    border-radius: 14px;
+
+    padding: 24px;
+
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+}
+
+.knowledge-card-header {
+    margin-bottom: 20px;
+}
+
+.knowledge-card-header h2 {
+    margin: 0 0 6px;
+
+    color: var(--text);
+
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+.knowledge-card-header p {
+    margin: 0;
+
+    color: var(--muted);
+
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+
+/* ============================================================
+   DRAG & DROP AREA
+============================================================ */
+
+.knowledge-upload-area {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 18px;
+
+    min-height: 150px;
+
+    padding: 26px;
+
+    border: 1.5px dashed #cfd3dc;
+    border-radius: 12px;
+
+    background: #fafbfc;
+
+    text-align: center;
+
+    cursor: pointer;
+
+    transition:
+        border-color 0.15s ease,
+        background 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+.knowledge-upload-area:hover,
+.knowledge-upload-area.drag-over {
+    border-color: var(--primary);
+
+    background: #faf8ff;
+
+    box-shadow:
+        0 0 0 3px rgba(109, 40, 217, 0.07);
+}
+
+
+/* ============================================================
+   UPLOAD ICON
+============================================================ */
+
+.knowledge-upload-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 48px;
+    height: 48px;
+
+    flex-shrink: 0;
+
+    border-radius: 12px;
+
+    background: #f1ecff;
+    color: var(--primary);
+
+    font-size: 25px;
+    font-weight: 600;
+
+    line-height: 1;
+}
+
+
+/* ============================================================
+   UPLOAD COPY
+============================================================ */
+
+.knowledge-upload-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 5px;
+}
+
+.knowledge-upload-copy strong {
+    color: var(--text);
+
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.knowledge-upload-copy span {
+    color: var(--muted);
+
+    font-size: 13px;
+}
+
+.knowledge-browse-button {
+    color: var(--primary);
+
+    font-size: 13px;
+    font-weight: 650;
+
+    cursor: pointer;
+}
+
+.knowledge-browse-button:hover {
+    text-decoration: underline;
+}
+
+.knowledge-upload-copy small {
+    margin-top: 4px;
+
+    color: var(--muted);
+
+    font-size: 11px;
+
+    line-height: 1.4;
+}
+
+
+/* ============================================================
+   HIDDEN FILE INPUT
+============================================================ */
+
+#documentFile {
+    position: absolute;
+
+    width: 1px;
+    height: 1px;
+
+    opacity: 0;
+
+    pointer-events: none;
+}
+
+
+/* ============================================================
+   UPLOAD ACTIONS
+============================================================ */
+
+.knowledge-upload-actions {
+    display: flex;
+    justify-content: flex-end;
+
+    margin-top: 14px;
+}
+
+#uploadButton {
+    min-width: 132px;
+    height: 42px;
+
+    padding: 0 18px;
+
+    border: 0;
+    border-radius: 9px;
+
+    background: var(--primary);
+    color: #ffffff;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    box-shadow:
+        0 1px 2px rgba(16, 24, 40, 0.08);
+
+    transition:
+        background 0.15s ease,
+        transform 0.1s ease,
+        opacity 0.15s ease;
+}
+
+#uploadButton:hover {
+    background: var(--primary-dark);
+}
+
+#uploadButton:active {
+    transform: translateY(1px);
+}
+
+#uploadButton:disabled {
+    opacity: 0.6;
+
+    cursor: not-allowed;
+
+    transform: none;
+}
+
+
+/* ============================================================
+   UPLOAD STATUS
+============================================================ */
+
+#uploadStatus {
+    margin-top: 14px;
+
+    padding: 12px 14px;
+
+    border-radius: 9px;
+
+    font-size: 13px;
+
+    line-height: 1.5;
+}
+
+#uploadStatus.success {
+    background: #f0fdf4;
+    color: var(--success);
+
+    border: 1px solid #bbf7d0;
+}
+
+#uploadStatus.error {
+    background: #fef2f2;
+    color: var(--danger);
+
+    border: 1px solid #fecaca;
+}
+
+#uploadStatus.loading {
+    background: #f5f3ff;
+    color: var(--primary-dark);
+
+    border: 1px solid #ddd6fe;
+}
+
+
+/* ============================================================
+   DOCUMENTS CARD
+============================================================ */
+
+.knowledge-documents-card {
+    background: var(--surface);
+
+    border: 1px solid var(--border);
+    border-radius: 14px;
+
+    overflow: hidden;
+
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+}
+
+.knowledge-documents-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 16px;
+
+    padding: 22px 24px;
+
+    border-bottom: 1px solid var(--border);
+}
+
+.knowledge-documents-header h2 {
+    margin: 0 0 5px;
+
+    color: var(--text);
+
+    font-size: 18px;
+    font-weight: 650;
+
+    letter-spacing: -0.01em;
+}
+
+.knowledge-documents-header p {
+    margin: 0;
+
+    color: var(--muted);
+
+    font-size: 13px;
+
+    line-height: 1.5;
+}
+
+#refreshDocumentsButton {
+    height: 38px;
+
+    padding: 0 14px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background: #ffffff;
+    color: var(--text);
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease;
+}
+
+#refreshDocumentsButton:hover {
+    background: #f8f9fb;
+
+    border-color: #c7cad4;
+}
+
+#refreshDocumentsButton:disabled {
+    opacity: 0.6;
+
+    cursor: not-allowed;
+}
+
+
+/* ============================================================
+   DOCUMENT TABLE
+============================================================ */
+
+.knowledge-table-wrapper {
+    width: 100%;
+
+    overflow-x: auto;
+}
+
+#documentsTable {
+    width: 100%;
+
+    border-collapse: collapse;
+
+    font-size: 13px;
+}
+
+#documentsTable th,
+#documentsTable td {
+    padding: 15px 20px;
+
+    text-align: left;
+
+    border-bottom: 1px solid var(--border);
+
+    white-space: nowrap;
+}
+
+#documentsTable th {
+    background: #fafbfc;
+
+    color: #667085;
+
+    font-size: 11px;
+    font-weight: 650;
+
+    text-transform: uppercase;
+
+    letter-spacing: 0.045em;
+}
+
+#documentsTable td {
+    color: var(--text);
+
+    background: #ffffff;
+}
+
+#documentsTable tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+#documentsTable tbody tr:hover td {
+    background: #fafbfc;
+}
+
+
+/* ============================================================
+   DOCUMENT NAME
+============================================================ */
+
+.document-name {
+    max-width: 360px;
+
+    overflow: hidden;
+
+    text-overflow: ellipsis;
+
+    color: var(--text);
+
+    font-weight: 550;
+}
+
+
+/* ============================================================
+   DOCUMENT STATUS
+============================================================ */
+
+.document-status {
+    display: inline-flex;
+    align-items: center;
+
+    min-height: 26px;
+
+    padding: 0 10px;
+
+    border-radius: 999px;
+
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.document-status.indexed {
+    background: #ecfdf3;
+
+    color: #15803d;
+}
+
+.document-status.processing {
+    background: #fefce8;
+
+    color: #a16207;
+}
+
+.document-status.failed {
+    background: #fef2f2;
+
+    color: #dc2626;
+}
+
+
+/* ============================================================
+   DELETE BUTTON
+============================================================ */
+
+.document-delete {
+    padding: 4px 0;
+
+    border: 0;
+
+    background: transparent;
+
+    color: var(--danger);
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.document-delete:hover {
+    text-decoration: underline;
+}
+
+
+/* ============================================================
+   EMPTY STATE
+============================================================ */
+
+#documentsEmpty {
+    padding: 56px 24px;
+
+    text-align: center;
+
+    color: var(--muted);
+
+    font-size: 14px;
+
+    line-height: 1.6;
+}
+
+
+/* ============================================================
+   RESPONSIVE
+============================================================ */
+
+@media (max-width: 800px) {
+
+    .knowledge-toolbar {
+        align-items: stretch;
+
+        flex-direction: column;
+    }
+
+    .knowledge-toolbar-left {
+        min-width: 0;
+    }
+
+    #botSelect {
+        min-width: 0;
+    }
+
+    .knowledge-upload-area {
+        flex-direction: column;
+
+        min-height: 170px;
+
+        padding: 22px 16px;
+    }
+
+    .knowledge-upload-actions {
+        justify-content: stretch;
+    }
+
+    #uploadButton {
+        width: 100%;
+    }
+
+    .knowledge-documents-header {
+        align-items: flex-start;
+
+        flex-direction: column;
+    }
+
+    #refreshDocumentsButton {
+        width: 100%;
+    }
+}
+
+
+@media (max-width: 520px) {
+
+    .knowledge-upload-card,
+    .knowledge-toolbar {
+        padding: 18px;
+    }
+
+    .knowledge-documents-header {
+        padding: 18px;
+    }
+
+    #documentsTable th,
+    #documentsTable td {
+        padding: 13px 14px;
+    }
+
+    .knowledge-upload-icon {
+        width: 44px;
+        height: 44px;
+    }
+
+}
+
+/* ============================================================
+   DELETE DOCUMENT MODAL
+============================================================ */
+
+.knowledge-modal {
+    position: fixed;
+    inset: 0;
+
+    z-index: 1000;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 24px;
+}
+
+.knowledge-modal[hidden] {
+    display: none;
+}
+
+.knowledge-modal-backdrop {
+    position: absolute;
+    inset: 0;
+
+    background: rgba(16, 24, 40, 0.48);
+
+    backdrop-filter: blur(2px);
+}
+
+.knowledge-modal-dialog {
+    position: relative;
+    z-index: 1;
+
+    width: min(100%, 520px);
+
+    background: #ffffff;
+
+    border: 1px solid var(--border);
+    border-radius: 14px;
+
+    box-shadow:
+        0 20px 40px rgba(16, 24, 40, 0.16),
+        0 4px 12px rgba(16, 24, 40, 0.08);
+
+    overflow: hidden;
+}
+
+.knowledge-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+
+    gap: 20px;
+
+    padding: 22px 24px;
+
+    border-bottom: 1px solid var(--border);
+}
+
+.knowledge-modal-header h3 {
+    margin: 0 0 6px;
+
+    color: var(--text);
+
+    font-size: 18px;
+    font-weight: 650;
+}
+
+.knowledge-modal-header p {
+    margin: 0;
+
+    max-width: 420px;
+
+    color: var(--muted);
+
+    font-size: 13px;
+
+    line-height: 1.5;
+}
+
+.knowledge-modal-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 34px;
+    height: 34px;
+
+    flex-shrink: 0;
+
+    border: 0;
+    border-radius: 8px;
+
+    background: transparent;
+
+    color: #667085;
+
+    font-size: 24px;
+    font-weight: 400;
+
+    line-height: 1;
+
+    cursor: pointer;
+}
+
+.knowledge-modal-close:hover {
+    background: #f2f4f7;
+
+    color: var(--text);
+}
+
+.knowledge-modal-content {
+    padding: 22px 24px;
+}
+
+.knowledge-delete-warning {
+    display: flex;
+    flex-direction: column;
+
+    gap: 6px;
+
+    padding: 14px 16px;
+
+    border: 1px solid #f1c7c7;
+    border-radius: 10px;
+
+    background: #fff7f7;
+}
+
+.knowledge-delete-warning strong {
+    color: #b42318;
+
+    font-size: 14px;
+    font-weight: 650;
+
+    overflow: hidden;
+
+    text-overflow: ellipsis;
+}
+
+.knowledge-delete-warning span {
+    color: #667085;
+
+    font-size: 13px;
+
+    line-height: 1.5;
+}
+
+.knowledge-form-error {
+    margin-top: 14px;
+
+    padding: 11px 12px;
+
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+
+    background: #fef2f2;
+
+    color: var(--danger);
+
+    font-size: 13px;
+
+    line-height: 1.5;
+}
+
+.knowledge-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+
+    gap: 10px;
+
+    padding: 16px 24px;
+
+    border-top: 1px solid var(--border);
+
+    background: #fafbfc;
+}
+
+.knowledge-modal-footer .secondary-btn {
+    height: 40px;
+
+    padding: 0 15px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background: #ffffff;
+    color: var(--text);
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.knowledge-modal-footer .secondary-btn:hover {
+    background: #f8f9fb;
+}
+
+.knowledge-danger-btn {
+    height: 40px;
+
+    padding: 0 16px;
+
+    border: 0;
+    border-radius: 8px;
+
+    background: #d92d20;
+    color: #ffffff;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.knowledge-danger-btn:hover {
+    background: #b42318;
+}
+
+.knowledge-danger-btn:disabled {
+    opacity: 0.6;
+
+    cursor: not-allowed;
+}
+
+
+/* ============================================================
+   DELETE MODAL RESPONSIVE
+============================================================ */
+
+@media (max-width: 520px) {
+
+    .knowledge-modal {
+        align-items: flex-end;
+
+        padding: 12px;
+    }
+
+    .knowledge-modal-dialog {
+        width: 100%;
+
+        border-radius: 14px;
+    }
+
+    .knowledge-modal-header,
+    .knowledge-modal-content {
+        padding-left: 18px;
+        padding-right: 18px;
+    }
+
+    .knowledge-modal-footer {
+        padding: 14px 18px;
+    }
+
+    .knowledge-modal-footer button {
+        flex: 1;
+    }
+
+}
+
+/* ============================================================
+   DOCUMENT SEARCH
+============================================================ */
+
+.knowledge-documents-actions {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+}
+
+.knowledge-search {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+
+    width: 230px;
+}
+
+.knowledge-search-icon {
+    position: absolute;
+    left: 11px;
+
+    color: #98a2b3;
+
+    font-size: 18px;
+
+    line-height: 1;
+
+    pointer-events: none;
+}
+
+#documentSearch {
+    width: 100%;
+    height: 38px;
+
+    padding: 0 12px 0 34px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background: #ffffff;
+    color: var(--text);
+
+    outline: none;
+
+    font-size: 13px;
+
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+#documentSearch::placeholder {
+    color: #98a2b3;
+}
+
+#documentSearch:hover {
+    border-color: #c7cad4;
+}
+
+#documentSearch:focus {
+    border-color: var(--primary);
+
+    box-shadow:
+        0 0 0 3px rgba(109, 40, 217, 0.08);
+}
+
+
+/* ============================================================
+   DOCUMENT SEARCH RESPONSIVE
+============================================================ */
+
+@media (max-width: 800px) {
+
+    .knowledge-documents-actions {
+        width: 100%;
+
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .knowledge-search {
+        width: 100%;
+    }
+
+}
