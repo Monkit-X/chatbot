@@ -56,6 +56,30 @@ async function loadConversations() {
 
         renderConversations();
 
+        const urlParams =
+            new URLSearchParams(window.location.search);
+
+        const conversationId =
+            Number(urlParams.get('conversation_id'));
+
+        if (
+            Number.isInteger(conversationId) &&
+            conversationId > 0
+        ) {
+            const conversationExists =
+                conversations.some(
+                    conversation =>
+                        Number(conversation.id) ===
+                        conversationId
+                );
+
+            if (conversationExists) {
+                await selectConversation(
+                    conversationId
+                );
+            }
+        }
+
     } catch (error) {
 
         console.error(

@@ -364,6 +364,10 @@ function renderLeadRow(lead) {
             'Unknown'
         );
 
+    const leadScore =
+        lead.lead_score !== null && lead.lead_score !== undefined
+            ? escapeHtml(String(lead.lead_score))
+            : '__';
     const status =
         String(
             lead.status ||
@@ -400,27 +404,34 @@ function renderLeadRow(lead) {
             </td>
 
             <td>
-                <span class="lead-email">
+                <div class="lead-email">
                     ${email}
                 </div>
+            </td>
 
-                <span class="lead-phone">
+            <td>
+                <div class="lead-phone">
                     ${phone}
                 </div>
             </td>
 
             <td>
-                <span class="lead-agent">
+                <div class="lead-agent">
                     ${botName}
                 </div>
             </td>
 
             <td>
-                <span class="lead-status ${statusClass}">
+                <div class="lead-status ${statusClass}">
                     ${statusLabel}
                 </div>
             </td>
 
+            <td>
+                <span class="lead-score">
+                    ${leadScore}
+                </span>
+            </td>
             <td>
                 <span class="lead-source">
                     ${source}
@@ -809,7 +820,7 @@ async function loadLeadAssignees() {
 
         const response =
             await fetch(
-                '/api/conversations/assignees/'
+                '/api/leads/assignees/'
             );
 
         const data =
@@ -892,13 +903,12 @@ async function openLeadDetail(
     const phone =
         lead.phone ||
         'Unknown';
+    const status =
         String(
             lead.status ||
             'NEW'
         ).toUpperCase();
-
     const source =
-        lead.metadata?.source ||
         lead.metadata?.source ||
         'Unknown';
 
@@ -908,6 +918,11 @@ async function openLeadDetail(
 
     const pageUrl =
         lead.metadata?.page_url ||
+        'Unknown';
+
+
+    const userAgent =
+        lead.metadata?.user_agent ||
         'Unknown';
 
     const agent =
@@ -982,6 +997,19 @@ async function openLeadDetail(
             <div class="lead-detail-field">
 
                 <div class="lead-detail-field-label">
+                    Lead Score
+                </div>
+
+                        ${lead.lead_score !== null && lead.lead_score !== undefined ? escapeHtml(String(lead.lead_score)) : '__'}
+                    
+            </div>
+
+            </div>
+
+
+            <div class="lead-detail-field">
+
+                <div class="lead-detail-field-label">
                     Assigned To
                 </div>
 
@@ -997,6 +1025,14 @@ async function openLeadDetail(
                             </option>
                         </select>
                     </div>
+                        <div class="lead-detail-assignee-info">
+                            <div class="lead-detail-assignee-name">
+                                ${escapeHtml(lead.assignee_name || 'Unassigned')}
+                            </div>
+                            <div class="lead-detail-assignee-email">
+                                ${escapeHtml(lead.assignee_email || '')}
+                            </div>
+                        </div>
                 </div>
 
             </div>
@@ -1036,6 +1072,60 @@ async function openLeadDetail(
                 </div>
 
             </div>
+
+            <div class="lead-detail-field">
+
+                <div class="lead-detail-field-label">
+                    User Agent
+                </div>
+
+                <div class="lead-detail-field-value">
+                    ${escapeHtml(userAgent)}
+                </div>
+
+            </div>
+
+            <div class="lead-detail-field">
+
+                <div class="lead-detail-field-label">
+                    Lead ID
+                </div>
+
+                <div class="lead-detail-field-value">
+                    ${lead.id}
+                </div>
+
+            </div>
+
+            <div class="lead-detail-field">
+
+                <div class="lead-detail-field-label">
+                    Conversation ID
+                </div>
+
+                <div class="lead-detail-field-value">
+                    ${lead.conversation_id !== null && lead.conversation_id !== undefined ? lead.conversation_id : 'No conversation'}
+                </div>
+
+            </div>
+
+                ${
+                    lead.conversation_id !== null &&
+                    lead.conversation_id !== undefined
+                        ? `
+                            <div style="margin-top: 10px;">
+                                <button
+                                    type="button"
+                                    class="lead-detail-conversation-button"
+                                    onclick="openLeadConversation(${Number(lead.conversation_id)})"
+                                >
+                                    Open Conversation
+                                </button>
+                            </div>
+                        `
+                        : ''
+                }
+
 
         </div>
 
@@ -1324,6 +1414,18 @@ function bindLeadDetailAssignee() {
 
     });
 }
+function openLeadConversation(conversationId) {
+
+    const id =
+        Number(conversationId);
+
+    if (!Number.isInteger(id) || id <= 0) {
+        return;
+    }
+
+    window.location.href =
+        `/dashboard/conversations/?conversation_id=${encodeURIComponent(id)}`;
+}
 function closeLeadDetail() {
 
     const panel =
@@ -1367,3 +1469,187 @@ document.addEventListener(
 
 
 
+
+
+function openCreateLeadModal() {
+
+    const modal =
+        document.getElementById(
+            'createLeadModal'
+        );
+
+    if (!modal) {
+        return;
+    }
+
+    modal.hidden = false;
+    document.body.classList.add(
+        'create-lead-modal-open'
+    );
+}
+
+function closeCreateLeadModal() {
+
+    const modal =
+        document.getElementById(
+            'createLeadModal'
+        );
+
+    if (!modal) {
+        return;
+    }
+
+    modal.hidden = true;
+    document.body.classList.remove(
+        'create-lead-modal-open'
+    );
+}
+
+document.addEventListener(
+    'DOMContentLoaded',
+    () => {
+
+        const addButton =
+            document.getElementById(
+                'addLeadButton'
+            );
+
+        const closeButton =
+            document.getElementById(
+                'closeCreateLeadModal'
+            );
+
+        const cancelButton =
+            document.getElementById(
+                'cancelCreateLead'
+            );
+
+        const backdrop =
+            document.querySelector(
+                '.create-lead-modal-backdrop'
+            );
+
+        if (addButton) {
+            addButton.addEventListener(
+                'click',
+                openCreateLeadModal
+            );
+        }
+
+        if (closeButton) {
+            closeButton.addEventListener(
+                'click',
+                closeCreateLeadModal
+            );
+        }
+
+        if (cancelButton) {
+            cancelButton.addEventListener(
+                'click',
+                closeCreateLeadModal
+            );
+        }
+
+        if (backdrop) {
+            backdrop.addEventListener(
+                'click',
+                closeCreateLeadModal
+            );
+        }
+
+    }
+);
+
+
+async function loadCreateLeadAgents() {
+
+    try {
+
+        const response =
+            await fetch(
+                '/api/agents/'
+            );
+
+        const data =
+            await response.json();
+
+        if (
+            !response.ok ||
+            !data.success
+        ) {
+            throw new Error(
+                data.error ||
+                'Failed to load agents.'
+            );
+        }
+
+        return Array.isArray(data.bots)
+            ? data.bots
+            : [];
+
+    } catch (error) {
+
+        console.error(
+            'Create lead agents loading error:',
+            error
+        );
+
+        return [];
+    }
+}
+
+
+async function populateCreateLeadForm() {
+
+    const agentSelect =
+        document.getElementById(
+            'createLeadBot'
+        );
+
+    const assigneeSelect =
+        document.getElementById(
+            'createLeadAssignee'
+        );
+
+    if (!agentSelect || !assigneeSelect) {
+        return;
+    }
+
+    const [agents, members] =
+        await Promise.all([
+            loadCreateLeadAgents(),
+            loadLeadAssignees()
+        ]);
+
+    agentSelect.innerHTML =
+        '<option value="">Select Agent</option>';
+
+    agents.forEach(agent => {
+
+        const option =
+            document.createElement(
+                'option'
+            );
+
+        option.value = String(agent.id);
+        option.textContent = agent.name;
+
+        agentSelect.appendChild(option);
+    });
+
+    assigneeSelect.innerHTML =
+        '<option value="">Unassigned</option>';
+
+    members.forEach(member => {
+
+        const option =
+            document.createElement(
+                'option'
+            );
+
+        option.value = String(member.id);
+        option.textContent = member.name;
+
+        assigneeSelect.appendChild(option);
+    });
+}

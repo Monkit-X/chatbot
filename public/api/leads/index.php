@@ -185,6 +185,7 @@ try {
             l.name,
             l.email,
             l.phone,
+            l.lead_score,
             l.status,
             l.assigned_user_id,
             u.name AS assignee_name,
