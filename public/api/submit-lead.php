@@ -7,6 +7,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../vendor/autoload.php';
 
 use App\Database\Database;
+use App\Services\ContactService;
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -103,13 +104,14 @@ try {
     $db = Database::getConnection();
 
     /*
-     * Resolve public API key -> bot.
+     * Resolve public API key -> bot & organization.
      */
     $stmt = $db->prepare(
-        'SELECT bot_id
-         FROM api_keys
-         WHERE public_key = :public_key
-           AND status = "active"
+        'SELECT k.bot_id, b.organization_id
+         FROM api_keys k
+         INNER JOIN bots b ON b.id = k.bot_id
+         WHERE k.public_key = :public_key
+           AND k.status = "active"
          LIMIT 1'
     );
 
@@ -129,6 +131,7 @@ try {
     }
 
     $botId = (int)$apiKeyRow['bot_id'];
+    $organizationId = (int)$apiKeyRow['organization_id'];
 
     /*
      * Verify the conversation belongs to this bot.
@@ -171,15 +174,26 @@ try {
         ),
     ];
 
+    $contactId = ContactService::findOrCreateContact(
+        $db,
+        $organizationId,
+        $name !== '' ? $name : null,
+        $email !== '' ? $email : null,
+        $phone !== '' ? $phone : null,
+        $source !== '' ? $source : 'widget',
+        $metadata
+    );
+
     $stmt = $db->prepare(
         'INSERT INTO leads
-            (bot_id, conversation_id, name, email, phone, metadata)
+            (bot_id, contact_id, conversation_id, name, email, phone, metadata)
          VALUES
-            (:bot_id, :conversation_id, :name, :email, :phone, :metadata)'
+            (:bot_id, :contact_id, :conversation_id, :name, :email, :phone, :metadata)'
     );
 
     $stmt->execute([
         ':bot_id' => $botId,
+        ':contact_id' => $contactId,
         ':conversation_id' => $conversationId,
         ':name' => $name !== '' ? $name : null,
         ':email' => $email !== '' ? $email : null,
@@ -190,9 +204,41 @@ try {
         ),
     ]);
 
+    $leadId = (int)$db->lastInsertId();
+
+    // Dispatch webhook event for lead.created
+    \App\Services\WebhookService::dispatch('lead.created', [
+        'lead_id' => $leadId,
+        'contact_id' => $contactId,
+        'conversation_id' => $conversationId,
+        'bot_id' => $botId,
+        'name' => $name,
+        'email' => $email,
+        'phone' => $phone,
+        'source' => $source,
+        'score' => 0,
+        'created_at' => gmdate('Y-m-d\TH:i:s\Z')
+    ], $organizationId);
+
+    // Trigger automation rules for lead.created
+    \App\Services\AutomationEngine::handleEvent('lead.created', [
+        'lead_id' => $leadId,
+        'contact_id' => $contactId,
+        'conversation_id' => $conversationId,
+        'bot_id' => $botId,
+        'name' => $name,
+        'email' => $email,
+        'phone' => $phone,
+        'source' => $source,
+        'score' => 0,
+        'status' => 'NEW',
+        'created_at' => gmdate('Y-m-d\TH:i:s\Z')
+    ], $organizationId);
+
     echo json_encode([
         'success' => true,
-        'lead_id' => (int)$db->lastInsertId(),
+        'lead_id' => $leadId,
+        'contact_id' => $contactId,
         'conversation_id' => $conversationId,
         'message' => 'Lead submitted successfully'
     ]);

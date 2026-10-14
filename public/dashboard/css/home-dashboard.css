@@ -1,0 +1,611 @@
+/* ==========================================================================
+   Monk IT X — Customer Dashboard Home Styles (Reference Image Panel 1)
+   ========================================================================== */
+
+:root {
+    --dash-purple: #6366f1;
+    --dash-purple-dark: #4f46e5;
+    --dash-purple-light: #eef2ff;
+    --dash-emerald: #10b981;
+    --dash-emerald-light: #ecfdf5;
+    --dash-blue: #0ea5e9;
+    --dash-blue-light: #f0f9ff;
+    --dash-amber: #f59e0b;
+    --dash-amber-light: #fffbeb;
+    --dash-pink: #ec4899;
+    --dash-card-bg: #ffffff;
+    --dash-border: #e2e8f0;
+    --dash-text-main: #0f172a;
+    --dash-text-muted: #64748b;
+    --dash-radius: 14px;
+    --dash-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+}
+
+/* Page Container */
+.dashboard-home-page {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: 1440px;
+    margin: 0 auto;
+}
+
+/* Page Header */
+.dashboard-hero {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.dashboard-hero-title h2 {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--dash-text-main);
+    margin: 0 0 6px 0;
+    letter-spacing: -0.02em;
+}
+
+.dashboard-hero-title p {
+    font-size: 14px;
+    color: var(--dash-text-muted);
+    margin: 0;
+}
+
+/* Topbar Controls */
+.topbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.date-picker-container {
+    position: relative;
+}
+
+.date-picker-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #ffffff;
+    border: 1px solid var(--dash-border);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dash-text-main);
+    box-shadow: var(--dash-shadow);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.date-picker-btn:hover {
+    border-color: var(--dash-purple);
+    background: #f8fafc;
+}
+
+.date-picker-btn svg {
+    color: var(--dash-text-muted);
+}
+
+.date-picker-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    background: #ffffff;
+    border: 1px solid var(--dash-border);
+    border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    min-width: 160px;
+    z-index: 100;
+    overflow: hidden;
+}
+
+.date-picker-dropdown.show {
+    display: block;
+}
+
+.date-picker-option {
+    padding: 10px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--dash-text-main);
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.date-picker-option:hover {
+    background: #f8fafc;
+    color: var(--dash-purple);
+}
+
+.date-picker-option.active {
+    font-weight: 600;
+    background: #f1f5f9;
+    color: var(--dash-purple);
+}
+
+.notif-bell-btn {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--dash-border);
+    background: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--dash-text-muted);
+    cursor: pointer;
+    box-shadow: var(--dash-shadow);
+    transition: all 0.15s ease;
+}
+
+.notif-bell-btn:hover {
+    border-color: var(--dash-purple);
+    color: var(--dash-purple);
+}
+
+.notif-badge-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 7px;
+    height: 7px;
+    background: var(--dash-purple);
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+}
+
+.user-profile-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: #ffffff;
+    border: 1px solid var(--dash-border);
+    border-radius: 30px;
+    padding: 4px 12px 4px 4px;
+    cursor: pointer;
+    box-shadow: var(--dash-shadow);
+}
+
+.user-profile-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.user-profile-role {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dash-text-main);
+}
+
+/* ==========================================================================
+   KPI Cards Grid (6 cards matching Reference Image)
+   ========================================================================== */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 16px;
+}
+
+@media (max-width: 1200px) {
+    .kpi-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 480px) {
+    .kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.kpi-card {
+    background: var(--dash-card-bg);
+    border: 1px solid var(--dash-border);
+    border-radius: var(--dash-radius);
+    padding: 18px 16px;
+    box-shadow: var(--dash-shadow);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 110px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.kpi-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.kpi-icon-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.kpi-icon-purple { background: #f3e8ff; color: #7c3aed; }
+.kpi-icon-green  { background: #dcfce7; color: #16a34a; }
+.kpi-icon-blue   { background: #e0f2fe; color: #0284c7; }
+.kpi-icon-amber  { background: #fef3c7; color: #d97706; }
+.kpi-icon-indigo { background: #e0e7ff; color: #4338ca; }
+.kpi-icon-violet { background: #ede9fe; color: #6d28d9; }
+
+.kpi-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dash-text-muted);
+}
+
+.kpi-bottom {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.kpi-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--dash-text-main);
+    letter-spacing: -0.02em;
+}
+
+.kpi-trend {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #16a34a;
+}
+
+.kpi-trend.neutral {
+    color: var(--dash-text-muted);
+}
+
+.kpi-trend.negative {
+    color: #ef4444;
+}
+
+/* ==========================================================================
+   Middle Row Charts (Conversations Line & Leads Bar)
+   ========================================================================== */
+.charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+@media (max-width: 992px) {
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dash-chart-card {
+    background: var(--dash-card-bg);
+    border: 1px solid var(--dash-border);
+    border-radius: var(--dash-radius);
+    padding: 22px;
+    box-shadow: var(--dash-shadow);
+    display: flex;
+    flex-direction: column;
+}
+
+.dash-chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.dash-chart-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--dash-text-main);
+}
+
+.dash-chart-select {
+    border: 1px solid var(--dash-border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--dash-text-muted);
+    background: #ffffff;
+    cursor: pointer;
+    outline: none;
+}
+
+.dash-chart-body {
+    position: relative;
+    width: 100%;
+    height: 220px;
+}
+
+/* SVG Chart Styles */
+.chart-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.chart-grid-line {
+    stroke: #f1f5f9;
+    stroke-dasharray: 3 3;
+}
+
+.chart-axis-text {
+    font-size: 11px;
+    fill: #94a3b8;
+    font-family: inherit;
+}
+
+.chart-line {
+    fill: none;
+    stroke: #6366f1;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.chart-area {
+    fill: url(#conversationsGrad);
+    opacity: 0.25;
+}
+
+.chart-point {
+    fill: #ffffff;
+    stroke: #6366f1;
+    stroke-width: 2.5;
+    transition: r 0.15s ease;
+}
+
+.chart-point:hover {
+    r: 6;
+    fill: #6366f1;
+}
+
+/* Bar Chart */
+.chart-bar {
+    fill: #6366f1;
+    rx: 4;
+    transition: fill 0.15s ease;
+    cursor: pointer;
+}
+
+.chart-bar:hover {
+    fill: #4f46e5;
+}
+
+/* ==========================================================================
+   Bottom Row (Channel Distribution & Recent Conversations)
+   ========================================================================== */
+.bottom-widgets-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+@media (max-width: 992px) {
+    .bottom-widgets-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.widget-card {
+    background: var(--dash-card-bg);
+    border: 1px solid var(--dash-border);
+    border-radius: var(--dash-radius);
+    padding: 22px;
+    box-shadow: var(--dash-shadow);
+    display: flex;
+    flex-direction: column;
+}
+
+.widget-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.widget-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--dash-text-main);
+}
+
+.widget-link {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dash-purple);
+    text-decoration: none;
+}
+
+.widget-link:hover {
+    text-decoration: underline;
+}
+
+/* Channel Distribution Widget */
+.channel-distribution-body {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 24px;
+    padding: 10px 0;
+}
+
+@media (max-width: 600px) {
+    .channel-distribution-body {
+        flex-direction: column;
+    }
+}
+
+.donut-chart-wrapper {
+    position: relative;
+    width: 170px;
+    height: 170px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.donut-center-info {
+    position: absolute;
+    text-align: center;
+    pointer-events: none;
+}
+
+.donut-center-total {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--dash-text-main);
+    display: block;
+    line-height: 1.1;
+}
+
+.donut-center-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--dash-text-muted);
+}
+
+.channel-legend-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 160px;
+}
+
+.channel-legend-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--dash-text-main);
+}
+
+.channel-legend-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.channel-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.dot-whatsapp { background: #25d366; }
+.dot-website  { background: #3b82f6; }
+.dot-instagram{ background: #e1306c; }
+.dot-facebook { background: #1877f2; }
+.dot-others   { background: #94a3b8; }
+
+.channel-legend-pct {
+    font-weight: 600;
+    color: var(--dash-text-muted);
+}
+
+/* Recent Conversations List */
+.recent-convos-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.recent-convo-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+    text-decoration: none;
+    color: inherit;
+    transition: all 0.15s ease;
+}
+
+.recent-convo-row:hover {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    transform: translateX(2px);
+}
+
+.recent-convo-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.convo-user-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.convo-user-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dash-text-main);
+    display: block;
+}
+
+.convo-channel-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.badge-whatsapp { background: #dcfce7; color: #15803d; }
+.badge-website  { background: #e0f2fe; color: #0369a1; }
+.badge-instagram{ background: #fce7f3; color: #be185d; }
+.badge-facebook { background: #e0e7ff; color: #4338ca; }
+.badge-telegram { background: #e0f2fe; color: #0284c7; }
+
+.convo-time-ago {
+    font-size: 12px;
+    color: var(--dash-text-muted);
+}

@@ -26,13 +26,29 @@ try {
     $pdo = Database::getConnection();
     $organizationId = SaaSAuth::organizationId();
 
+    $limitSql = '';
+    $params = [$organizationId];
+    if (isset($_GET['limit']) && is_numeric($_GET['limit'])) {
+        $limit = max(1, min(100, (int) $_GET['limit']));
+        $limitSql = " LIMIT {$limit}";
+    }
+
     $stmt = $pdo->prepare(
-        'SELECT
+        "SELECT
             c.id,
             c.bot_id,
             b.name AS bot_name,
             c.session_id,
             c.title,
+            c.status,
+            COALESCE((
+                SELECT l.name 
+                FROM leads l 
+                WHERE l.conversation_id = c.id AND l.name IS NOT NULL AND l.name != '' 
+                ORDER BY l.id DESC 
+                LIMIT 1
+            ), c.title, 'Guest User') AS customer_name,
+            'Website' AS channel,
             c.created_at,
             c.updated_at,
             COUNT(m.id) AS message_count,
@@ -62,14 +78,13 @@ try {
             b.name,
             c.session_id,
             c.title,
+            c.status,
             c.created_at,
             c.updated_at
-         ORDER BY c.updated_at DESC, c.id DESC'
+         ORDER BY c.updated_at DESC, c.id DESC{$limitSql}"
     );
 
-    $stmt->execute([
-        $organizationId
-    ]);
+    $stmt->execute($params);
 
     $conversations = $stmt->fetchAll();
 

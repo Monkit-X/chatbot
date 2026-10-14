@@ -1,0 +1,73 @@
+<!-- Reusable Shared Topbar Component -->
+<header id="topbar">
+
+    <div class="topbar-left">
+        <button type="button" id="sidebarToggle" aria-label="Toggle sidebar">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+        </button>
+
+        <div class="topbar-title-wrap">
+            <div class="breadcrumb" style="font-size: 13px; color: var(--dash-text-muted, #64748b);">
+                Dashboard
+            </div>
+            <h1 id="pageTitle" style="font-size: 18px; margin: 2px 0 0 0; font-weight: 700; color: var(--dash-text-main, #0f172a);">Dashboard</h1>
+        </div>
+    </div>
+
+    <div class="topbar-right topbar-controls">
+
+        <!-- Date Range Filter Pill -->
+        <div class="date-picker-container">
+            <button type="button" class="date-picker-btn" id="datePickerBtn" aria-label="Select date range"
+                aria-expanded="false" aria-haspopup="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                <span id="dateRangeText">Last 30 Days</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+            </button>
+            <div class="date-picker-dropdown" id="datePickerDropdown" role="menu">
+                <div class="date-picker-option" data-range="today" role="menuitem" tabindex="0">Today</div>
+                <div class="date-picker-option" data-range="7d" role="menuitem" tabindex="0">Last 7 Days</div>
+                <div class="date-picker-option active" data-range="30d" role="menuitem" tabindex="0">Last 30 Days</div>
+                <div class="date-picker-option" data-range="90d" role="menuitem" tabindex="0">Last 90 Days</div>
+            </div>
+        </div>
+
+        <!-- Notifications Bell -->
+        <button type="button" class="notif-bell-btn" id="notifBellBtn" aria-label="Notifications">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span class="notif-badge-dot"></span>
+        </button>
+
+        <!-- User Profile Pill -->
+        <div class="user-profile-pill" id="userProfilePill">
+            <div class="user-profile-avatar" id="userAvatar">--</div>
+            <span class="user-profile-role user-profile-name" id="userName">Loading...</span>
+            <span id="userRole" style="display: none;"></span>
+        </div>
+
+        <!-- Logout Button -->
+        <button type="button" id="logoutButton">
+            Logout
+        </button>
+
+    </div>
+
+</header>

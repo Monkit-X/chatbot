@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team Management | Monk IT X AI Platform</title>
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+    <link rel="stylesheet" href="/dashboard/team/team.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div id="app">
+        <!-- Sidebar rendered dynamically by /dashboard/components/sidebar.js -->
+        <div id="sidebar-container"></div>
+
+        <!-- Main Content Area -->
+        <main id="main">
+            <!-- Topbar matching dashboard standards -->
+            <header id="topbar">
+                <div class="topbar-left">
+                    <button id="sidebarToggle" type="button" aria-label="Toggle sidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
+                    <div>
+                        <div class="breadcrumb">Dashboard / Team</div>
+                        <h1 id="pageTitle">Team & Access Control</h1>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <div class="user-info">
+                        <div class="user-name" id="userName">Loading...</div>
+                    </div>
+                    <button id="logoutButton" type="button">Logout</button>
+                </div>
+            </header>
+
+            <!-- Main Page Content Section -->
+            <section id="content">
+                <div class="team-page">
+
+                    <!-- Page Subheader & Tabs Row -->
+                    <div class="team-header-row">
+                        <div class="team-header-info">
+                            <h2>Team Members & Permissions</h2>
+                            <p>Manage workspace members, invite collaborators, and control role-based access.</p>
+                        </div>
+
+                        <div class="module-tabs">
+                            <button id="tabBtnMembers" class="tab-btn active" data-tab="members">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="9" cy="7" r="4"></circle>
+                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                                </svg>
+                                <span>Members</span>
+                                <span id="badgeMembersCount" class="tab-badge">0</span>
+                            </button>
+                            <button id="tabBtnInvites" class="tab-btn" data-tab="invites">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                                </svg>
+                                <span>Invitations</span>
+                                <span id="badgeInvitesCount" class="tab-badge">0</span>
+                            </button>
+                            <button id="tabBtnRoles" class="tab-btn" data-tab="roles">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                </svg>
+                                <span>Roles & Permissions</span>
+                            </button>
+                        </div>
+
+                        <div class="header-action-buttons">
+                            <button id="btnOpenInviteModal" class="btn btn-primary" type="button">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Invite Member</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Grid -->
+                    <div class="team-metrics-grid">
+                        <div class="metric-card">
+                            <div class="metric-card-header">
+                                <span class="metric-title">Total Members</span>
+                                <div class="metric-icon-wrap icon-purple">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                        <circle cx="9" cy="7" r="4"></circle>
+                                    </svg>
+                                </div>
+                            </div>
+                            <div class="metric-value" id="kpiTotalMembers">0</div>
+                            <div class="metric-subtext">Registered in workspace</div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-card-header">
+                                <span class="metric-title">Active Members</span>
+                                <div class="metric-icon-wrap icon-green">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                                    </svg>
+                                </div>
+                            </div>
+                            <div class="metric-value" id="kpiActiveMembers">0</div>
+                            <div class="metric-subtext">Currently active accounts</div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-card-header">
+                                <span class="metric-title">Pending Invites</span>
+                                <div class="metric-icon-wrap icon-amber">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <polyline points="12 6 12 12 16 14"></polyline>
+                                    </svg>
+                                </div>
+                            </div>
+                            <div class="metric-value" id="kpiPendingInvites">0</div>
+                            <div class="metric-subtext">Awaiting acceptance</div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-card-header">
+                                <span class="metric-title">Workspace Roles</span>
+                                <div class="metric-icon-wrap icon-blue">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    </svg>
+                                </div>
+                            </div>
+                            <div class="metric-value" id="kpiRolesCount">5</div>
+                            <div class="metric-subtext" id="kpiRolesSubtext">Owner, Admin, Manager, Agent, Viewer</div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 1: Team Members View -->
+                    <div id="tabContentMembers" class="tab-pane active">
+                        <div class="card team-table-card">
+                            <!-- Filters & Search Toolbar -->
+                            <div class="table-toolbar">
+                                <div class="search-box">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="11" cy="11" r="8"></circle>
+                                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                    </svg>
+                                    <input type="text" id="searchMembers" placeholder="Search members by name or email...">
+                                </div>
+
+                                <div class="filters-group">
+                                    <select id="filterRole" class="select-filter">
+                                        <option value="0">All Roles</option>
+                                        <!-- Populated via JS -->
+                                    </select>
+
+                                    <select id="filterStatus" class="select-filter">
+                                        <option value="">All Statuses</option>
+                                        <option value="active">Active</option>
+                                        <option value="inactive">Inactive</option>
+                                    </select>
+
+                                    <button id="btnRefreshMembers" class="btn btn-secondary btn-icon" title="Refresh list">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="23 4 23 10 17 10"></polyline>
+                                            <polyline points="1 20 1 14 7 14"></polyline>
+                                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Members Table Container -->
+                            <div class="table-responsive">
+                                <table class="data-table" id="membersTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Member</th>
+                                            <th>Role</th>
+                                            <th>Status</th>
+                                            <th>Last Login</th>
+                                            <th>Joined Date</th>
+                                            <th class="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="membersTableBody">
+                                        <tr>
+                                            <td colspan="6" class="text-center py-4 text-muted">Loading team members...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: Invitations View -->
+                    <div id="tabContentInvites" class="tab-pane">
+                        <div class="card team-table-card">
+                            <div class="table-toolbar">
+                                <div class="toolbar-title-area">
+                                    <h3>Sent Invitations</h3>
+                                    <p class="text-muted">Track pending, accepted, and expired workspace invitations.</p>
+                                </div>
+                                <div class="filters-group">
+                                    <button id="btnRefreshInvites" class="btn btn-secondary btn-icon" title="Refresh invitations">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="23 4 23 10 17 10"></polyline>
+                                            <polyline points="1 20 1 14 7 14"></polyline>
+                                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="data-table" id="invitationsTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Invited Email</th>
+                                            <th>Assigned Role</th>
+                                            <th>Invited By</th>
+                                            <th>Status</th>
+                                            <th>Expires At</th>
+                                            <th>Sent Date</th>
+                                            <th class="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="invitationsTableBody">
+                                        <tr>
+                                            <td colspan="7" class="text-center py-4 text-muted">Loading invitations...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: Roles & Permissions View -->
+                    <div id="tabContentRoles" class="tab-pane">
+                        <div class="roles-grid" id="rolesGridContainer">
+                            <!-- Populated dynamically via JS -->
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL 1: Invite Member -->
+    <div id="modalInvite" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon-badge icon-purple">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <line x1="19" y1="8" x2="19" y2="14"></line>
+                            <line x1="22" y1="11" x2="16" y2="11"></line>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3>Invite Team Member</h3>
+                        <p class="modal-subtitle">Invite a new collaborator to your organization workspace.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-modal-close" data-close="modalInvite">&times;</button>
+            </div>
+
+            <form id="formInviteMember">
+                <div class="modal-body">
+                    <div id="inviteResultNotice" class="notice-box hidden"></div>
+
+                    <div class="form-group">
+                        <label for="inviteEmailInput">Email Address <span class="required">*</span></label>
+                        <input type="email" id="inviteEmailInput" placeholder="colleague@company.com" required autocomplete="off">
+                        <small class="form-hint">An invitation will be prepared for this email address.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inviteRoleSelect">Workspace Role <span class="required">*</span></label>
+                        <select id="inviteRoleSelect" required>
+                            <!-- Populated dynamically via JS -->
+                        </select>
+                        <div id="inviteRoleDesc" class="role-desc-preview">Select a role to see permissions.</div>
+                    </div>
+
+                    <div class="smtp-warning-note">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <span>The invited member will set their own password securely upon accepting the invitation. No default passwords are generated.</span>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close="modalInvite">Cancel</button>
+                    <button type="submit" id="btnSubmitInvite" class="btn btn-primary">
+                        <span>Send Invitation</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Edit Member Role & Status -->
+    <div id="modalEditMember" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon-badge icon-blue">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3>Edit Team Member</h3>
+                        <p class="modal-subtitle">Update role and access status for this collaborator.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-modal-close" data-close="modalEditMember">&times;</button>
+            </div>
+
+            <form id="formEditMember">
+                <input type="hidden" id="editMemberUserId" value="">
+                <div class="modal-body">
+                    <div class="member-profile-strip">
+                        <div class="avatar-circle" id="editMemberAvatar">JD</div>
+                        <div>
+                            <div class="profile-name" id="editMemberName">John Doe</div>
+                            <div class="profile-email" id="editMemberEmail">john@example.com</div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="editRoleSelect">Assigned Role</label>
+                        <select id="editRoleSelect" required>
+                            <!-- Populated dynamically via JS -->
+                        </select>
+                        <small class="form-hint" id="editRoleHint">Roles define access permissions across all modules.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="editStatusSelect">Account Status</label>
+                        <select id="editStatusSelect" required>
+                            <option value="active">Active (Access allowed)</option>
+                            <option value="inactive">Inactive (Access suspended)</option>
+                        </select>
+                        <small class="form-hint">Inactive members cannot log in or perform workspace actions.</small>
+                    </div>
+
+                    <div id="editImpactWarning" class="impact-warning-box hidden"></div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close="modalEditMember">Cancel</button>
+                    <button type="submit" id="btnSaveMemberEdit" class="btn btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Remove Member Confirmation -->
+    <div id="modalRemoveMember" class="modal-overlay hidden">
+        <div class="modal-card modal-danger">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon-badge icon-red">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="3 6 5 6 21 6"></polyline>
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3>Remove Team Member</h3>
+                        <p class="modal-subtitle">Confirm removing member from this organization.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-modal-close" data-close="modalRemoveMember">&times;</button>
+            </div>
+
+            <div class="modal-body">
+                <p>Are you sure you want to remove <strong id="removeMemberTargetName">this member</strong> from the organization?</p>
+
+                <div class="remove-consequences-box">
+                    <h4>Consequences:</h4>
+                    <ul>
+                        <li>They will immediately lose all access to this workspace.</li>
+                        <li><strong>Historical Records Preserved:</strong> Previous conversations, messages, leads, and audit logs created or assigned to them will NOT be deleted.</li>
+                        <li id="removeImpactSummary">Checking assigned records...</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close="modalRemoveMember">Cancel</button>
+                <button type="button" id="btnConfirmRemoveMember" class="btn btn-danger">Confirm & Remove</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="/dashboard/js/dashboard.js"></script>
+    <script src="/dashboard/components/sidebar.js"></script>
+    <script src="/dashboard/team/js/team.js"></script>
+</body>
+
+</html>

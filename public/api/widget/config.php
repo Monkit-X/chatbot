@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
+header('Cache-Control: public, max-age=60');
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit;
+}
+
+require_once __DIR__ . '/../../../vendor/autoload.php';
+
+use App\Database\Database;
+
+try {
+    $apiKey = trim((string)($_GET['key'] ?? ''));
+
+    if ($apiKey === '') {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => 'API key is required',
+            'enabled' => false
+        ]);
+        exit;
+    }
+
+    $db = Database::getConnection();
+
+    $stmt = $db->prepare(
+        'SELECT
+            b.id,
+            b.name,
+            b.status AS bot_status,
+            b.welcome_message,
+            b.widget_settings
+         FROM api_keys k
+         INNER JOIN bots b ON b.id = k.bot_id
+         WHERE k.public_key = :public_key
+           AND k.status = "active"
+         LIMIT 1'
+    );
+
+    $stmt->execute([':public_key' => $apiKey]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$row) {
+        http_response_code(404);
+        echo json_encode([
+            'success' => false,
+            'error' => 'Invalid or inactive API key',
+            'enabled' => false
+        ]);
+        exit;
+    }
+
+    $settings = [];
+    if (!empty($row['widget_settings']) && is_string($row['widget_settings'])) {
+        $decoded = json_decode($row['widget_settings'], true);
+        if (is_array($decoded)) {
+            $settings = $decoded;
+        }
+    }
+
+    $isBotActive = ($row['bot_status'] ?? 'active') === 'active';
+    $isEnabled = isset($settings['enabled']) ? (bool)$settings['enabled'] && $isBotActive : $isBotActive;
+
+    $config = [
+        'success' => true,
+        'enabled' => $isEnabled,
+        'primary_color' => $settings['primary_color'] ?? '#111827',
+        'position' => $settings['position'] ?? 'right',
+        'launcher_text' => $settings['launcher_text'] ?? '',
+        'greeting_message' => $settings['greeting_message'] ?? ($row['welcome_message'] ?: 'Hello! How can I help you today?'),
+        'agent_name' => $settings['agent_name'] ?? ($row['name'] ?: 'AI Assistant'),
+        'avatar_url' => $settings['avatar_url'] ?? ''
+    ];
+
+    echo json_encode($config);
+
+} catch (Throwable $e) {
+    error_log('Widget config error: ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'Failed to load widget configuration',
+        'enabled' => false
+    ]);
+}

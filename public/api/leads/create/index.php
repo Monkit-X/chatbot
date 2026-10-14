@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Services\ContactService;
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -395,10 +396,21 @@ try {
         'page_url' => $pageUrl
     ];
 
+    $contactId = ContactService::findOrCreateContact(
+        $pdo,
+        $organizationId,
+        $name !== '' ? $name : null,
+        $email !== '' ? $email : null,
+        $phone !== '' ? $phone : null,
+        $source !== '' ? $source : 'lead',
+        $metadata
+    );
+
     $stmt = $pdo->prepare(
         'INSERT INTO leads
             (
                 bot_id,
+                contact_id,
                 conversation_id,
                 name,
                 email,
@@ -411,6 +423,7 @@ try {
          VALUES
             (
                 :bot_id,
+                :contact_id,
                 :conversation_id,
                 :name,
                 :email,
@@ -424,6 +437,7 @@ try {
 
     $stmt->execute([
         ':bot_id' => $botId,
+        ':contact_id' => $contactId,
         ':conversation_id' => $conversationId,
         ':name' => $name !== '' ? $name : null,
         ':email' => $email !== '' ? $email : null,
@@ -443,6 +457,7 @@ try {
     echo json_encode([
         'success' => true,
         'lead_id' => $leadId,
+        'contact_id' => $contactId,
         'message' => 'Lead created successfully.'
     ]);
 

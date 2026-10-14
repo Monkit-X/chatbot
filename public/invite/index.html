@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accept Team Invitation | Monk IT X</title>
+    <link rel="stylesheet" href="/login/css/login.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        .invite-badge-box {
+            background: #f4f3ff;
+            border: 1px solid #d9d6fe;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .invite-org-name {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #5925dc;
+        }
+        .invite-role-name {
+            font-size: 0.85rem;
+            color: #6941c6;
+            margin-top: 4px;
+        }
+        .invite-status-error {
+            background: #fef3f2;
+            border: 1px solid #fee4e2;
+            color: #b42318;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 0.9rem;
+        }
+        .btn-success-block {
+            display: inline-block;
+            text-align: center;
+            background: #12b76a;
+            color: #fff;
+            text-decoration: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            width: 100%;
+            margin-top: 15px;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+    <main class="login-page">
+        <section class="login-card">
+            <div class="login-brand">
+                <h1>Monk IT X</h1>
+                <p>AI Chatbot Platform</p>
+            </div>
+
+            <div class="login-header">
+                <h2>Join Your Team</h2>
+                <p>Complete your profile and set your password.</p>
+            </div>
+
+            <div id="inviteLoading" style="text-align: center; padding: 20px; color: #667085;">
+                Verifying your invitation link...
+            </div>
+
+            <div id="inviteError" class="invite-status-error" style="display: none;"></div>
+
+            <div id="inviteSuccess" style="display: none; text-align: center;">
+                <div style="font-size: 2.5rem; margin-bottom: 10px;">🎉</div>
+                <h3 style="color: #101828; margin-bottom: 8px;">Welcome to the Team!</h3>
+                <p style="color: #475467; font-size: 0.9rem; margin-bottom: 20px;">
+                    Your account has been activated. You can now log in to the dashboard.
+                </p>
+                <a href="/login/" class="btn-success-block">Go to Login</a>
+            </div>
+
+            <div id="inviteContent" style="display: none;">
+                <div class="invite-badge-box">
+                    <div class="invite-org-name" id="displayOrgName">Organization</div>
+                    <div class="invite-role-name">Invited as <strong id="displayRoleName">Role</strong></div>
+                </div>
+
+                <form id="acceptInviteForm">
+                    <div class="form-group">
+                        <label for="inviteEmail">Email Address</label>
+                        <input type="email" id="inviteEmail" disabled readonly style="background: #f8f9fa; color: #475467;">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inviteName">Your Full Name</label>
+                        <input type="text" id="inviteName" placeholder="Enter your full name" required minlength="2">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="invitePassword">Create Password</label>
+                        <input type="password" id="invitePassword" placeholder="Minimum 8 characters" required minlength="8">
+                    </div>
+
+                    <button type="submit" id="btnSubmitAccept" style="width: 100%; margin-top: 10px;" class="login-button">
+                        Accept Invitation & Activate Account
+                    </button>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        (() => {
+            'use strict';
+            const urlParams = new URLSearchParams(window.location.search);
+            const token = urlParams.get('token');
+
+            const inviteLoading = document.getElementById('inviteLoading');
+            const inviteError = document.getElementById('inviteError');
+            const inviteContent = document.getElementById('inviteContent');
+            const inviteSuccess = document.getElementById('inviteSuccess');
+            const form = document.getElementById('acceptInviteForm');
+            const btnSubmit = document.getElementById('btnSubmitAccept');
+
+            if (!token) {
+                inviteLoading.style.display = 'none';
+                inviteError.style.display = 'block';
+                inviteError.textContent = 'Invalid invitation link. Missing invitation token.';
+                return;
+            }
+
+            // Verify token
+            fetch(`/api/auth/verify-invite.php?token=${encodeURIComponent(token)}`)
+                .then(r => r.json())
+                .then(data => {
+                    inviteLoading.style.display = 'none';
+                    if (!data.success) {
+                        inviteError.style.display = 'block';
+                        inviteError.textContent = data.error || 'This invitation is invalid or expired.';
+                        return;
+                    }
+
+                    const inv = data.invitation;
+                    document.getElementById('displayOrgName').textContent = inv.organization_name;
+                    document.getElementById('displayRoleName').textContent = inv.role_name;
+                    document.getElementById('inviteEmail').value = inv.email;
+                    inviteContent.style.display = 'block';
+                })
+                .catch(err => {
+                    inviteLoading.style.display = 'none';
+                    inviteError.style.display = 'block';
+                    inviteError.textContent = 'Unable to connect to the server to verify invitation.';
+                });
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const name = document.getElementById('inviteName').value.trim();
+                const password = document.getElementById('invitePassword').value;
+
+                if (!name || password.length < 8) {
+                    alert('Please enter your full name and a password of at least 8 characters.');
+                    return;
+                }
+
+                btnSubmit.disabled = true;
+                btnSubmit.textContent = 'Activating Account...';
+
+                try {
+                    const res = await fetch('/api/auth/accept-invite.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ token, name, password })
+                    });
+                    const result = await res.json();
+                    if (!result.success) {
+                        alert(result.error || 'Failed to accept invitation.');
+                        btnSubmit.disabled = false;
+                        btnSubmit.textContent = 'Accept Invitation & Activate Account';
+                        return;
+                    }
+
+                    inviteContent.style.display = 'none';
+                    inviteSuccess.style.display = 'block';
+                } catch (err) {
+                    alert('An error occurred. Please try again.');
+                    btnSubmit.disabled = false;
+                    btnSubmit.textContent = 'Accept Invitation & Activate Account';
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

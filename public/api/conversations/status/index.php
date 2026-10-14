@@ -180,6 +180,19 @@ try {
     $updatedConversation =
         $updatedStmt->fetch();
 
+    if ($updatedConversation) {
+        $statusEventPayload = [
+            'conversation_id' => (int)$conversationId,
+            'bot_id' => (int)$updatedConversation['bot_id'],
+            'status' => $updatedConversation['status'],
+            'resolved_by' => $updatedConversation['resolved_by'] ? (int)$updatedConversation['resolved_by'] : null,
+            'updated_at' => gmdate('Y-m-d\TH:i:s\Z')
+        ];
+
+        \App\Services\WebhookService::dispatch('conversation.status_changed', $statusEventPayload, (int)$organizationId);
+        \App\Services\AutomationEngine::handleEvent('conversation.status_changed', $statusEventPayload, (int)$organizationId);
+    }
+
     echo json_encode([
         'success' => true,
         'conversation' => $updatedConversation

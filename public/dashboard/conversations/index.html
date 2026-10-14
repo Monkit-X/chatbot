@@ -4,88 +4,78 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Conversations | Monk IT X</title>
+    <title>Conversations | Monk IT X AI Platform</title>
 
     <link rel="stylesheet" href="/dashboard/css/dashboard.css">
     <link rel="stylesheet" href="/dashboard/conversations/conversations.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 
 <body>
 
 <div id="app">
 
-    <!-- <aside id="sidebar"></aside> -->
-     <div id="sidebar-container"></div>
+    <!-- Shared Dynamic Sidebar -->
+    <div id="sidebar-container"></div>
 
     <main id="main">
 
-        <header id="topbar">
-
-            <div class="topbar-left">
-                <button
-                    id="sidebarToggle"
-                    type="button"
-                    aria-label="Toggle sidebar"
-                >
-                    ?
-                </button>
-
-                <div>
-                    <div class="breadcrumb">
-                        Dashboard / Conversations
-                    </div>
-
-                    <h1 id="pageTitle">
-                        Conversations
-                    </h1>
-                </div>
-            </div>
-
-            <div class="topbar-right">
-
-                <div class="user-info">
-                    <div
-                        class="user-name"
-                        id="userName"
-                    >
-                        Loading...
-                    </div>
-                </div>
-
-                <button
-                    id="logoutButton"
-                    type="button"
-                >
-                    Logout
-                </button>
-
-            </div>
-
-        </header>
+        <!-- Shared Topbar Component Mount Point -->
+        <div id="topbar-container"></div>
 
         <section id="conversationsPageContent">
 
-            <div class="page-header">
-
+            <!-- Subheader & Controls Row Matching Reference Image Panel 4 -->
+            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px;">
                 <div>
-                    <h2>Conversations</h2>
-
-                    <p>
-                        View and manage conversations across your AI agents.
+                    <h2 style="font-size: 22px; font-weight: 700; color: #0f172a; margin: 0 0 4px 0;">
+                        Conversations
+                    </h2>
+                    <p style="font-size: 14px; color: #64748b; margin: 0;">
+                        View and manage all customer conversations across connected channels.
                     </p>
                 </div>
-
             </div>
 
-            <div class="conversations-layout">
+            <!-- Tab Filter Pills Bar Matching Reference Panel 4 -->
+            <div class="convos-tab-bar" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                <div class="convos-filter-pills" style="display: flex; align-items: center; gap: 6px; overflow-x: auto;">
+                    <button type="button" class="convo-pill active" data-filter="all">All <span class="pill-count" id="countAll">240</span></button>
+                    <button type="button" class="convo-pill" data-filter="open">Open <span class="pill-count" id="countOpen">82</span></button>
+                    <button type="button" class="convo-pill" data-filter="resolved">Resolved <span class="pill-count" id="countResolved">140</span></button>
+                    <button type="button" class="convo-pill" data-filter="unassigned">Unassigned <span class="pill-count" id="countUnassigned">18</span></button>
+                    <button type="button" class="convo-pill" data-filter="human">Human Required <span class="pill-count" id="countHuman">32</span></button>
+                    <button type="button" class="convo-pill" data-filter="leads">Leads <span class="pill-count" id="countLeads">88</span></button>
+                </div>
 
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <!-- Channel Filter Dropdown -->
+                    <select id="channelFilterSelect" style="padding: 7px 12px; border: 1px solid #d0d5dd; border-radius: 8px; font-size: 13px; color: #344054; background: #ffffff; cursor: pointer;">
+                        <option value="all">All Channels</option>
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="website">Website Chat</option>
+                        <option value="instagram">Instagram</option>
+                        <option value="facebook">Facebook Messenger</option>
+                        <option value="telegram">Telegram</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 3-Column Conversations Layout -->
+            <div class="conversations-layout" id="conversationsLayout">
+
+                <!-- Left Column: Conversations List -->
                 <section class="conversations-list-panel">
 
                     <div class="conversations-toolbar">
-
                         <div class="conversation-search">
-                            <span class="conversation-search-icon">
-                                ?
+                            <span class="conversation-search-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="11" cy="11" r="8"></circle>
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                </svg>
                             </span>
 
                             <input
@@ -95,7 +85,6 @@
                                 autocomplete="off"
                             >
                         </div>
-
                     </div>
 
                     <div
@@ -109,28 +98,21 @@
 
                 </section>
 
+                <!-- Middle & Right Columns: Thread and Details -->
                 <section
                     id="conversationDetail"
                     class="conversation-detail-panel"
                 >
-
                     <div class="conversation-empty-state">
-
-                        <div class="conversation-empty-icon">
-                            ??
+                        <div class="conversation-empty-icon" style="background: #eef2ff; color: #6366f1;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
                         </div>
 
-                        <h3>
-                            Select a conversation
-                        </h3>
-
-                        <p>
-                            Choose a conversation from the list
-                            to view its messages.
-                        </p>
-
+                        <h3>Select a conversation</h3>
+                        <p>Choose a conversation from the list to view its messages, transfer to human, or update customer details.</p>
                     </div>
-
                 </section>
 
             </div>

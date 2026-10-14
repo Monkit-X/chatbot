@@ -1,0 +1,5 @@
+2026/10/09-16:24:45.445 62ec Creating DB D:\projects\ai-chatbot\temp_edge_user_data_1791543258870\Default\EdgeCoupons/coupons_data.db since it was missing.
+2026/10/09-16:24:45.693 62ec Reusing MANIFEST D:\projects\ai-chatbot\temp_edge_user_data_1791543258870\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/10/09-16:24:48.831 20d0 Level-0 table #5: started
+2026/10/09-16:24:48.835 20d0 Level-0 table #5: 683273 bytes OK
+2026/10/09-16:24:48.839 20d0 Delete type=0 #3

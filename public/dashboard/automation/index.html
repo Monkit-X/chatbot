@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automation | Monk IT X AI Platform</title>
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+    <link rel="stylesheet" href="/dashboard/automation/automation.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div id="app">
+        <!-- Sidebar rendered dynamically by /dashboard/components/sidebar.js -->
+        <div id="sidebar-container"></div>
+
+        <!-- Main Content Area -->
+        <main id="main">
+            <!-- Shared Topbar Component Mount Point -->
+            <div id="topbar-container"></div>
+
+            <!-- Main Page Content Section -->
+            <section id="content">
+                <div class="automation-page">
+
+                    <!-- Page Subheader & Tabs Row -->
+                    <div class="automation-header-row">
+                        <div class="automation-header-info">
+                            <h2>Automated Rules & Lead Workflows</h2>
+                            <p>Trigger intelligent actions based on conversation events, lead captures, and business hours.</p>
+                        </div>
+
+                        <div class="module-tabs">
+                            <button id="tabBtnRules" class="tab-btn active" data-tab="rules">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 3v4"></path>
+                                    <path d="M12 17v4"></path>
+                                    <path d="M3 12h4"></path>
+                                    <path d="M17 12h4"></path>
+                                    <circle cx="12" cy="12" r="4"></circle>
+                                </svg>
+                                <span>Automation Rules</span>
+                                <span id="badgeRulesCount" class="tab-badge">0</span>
+                            </button>
+                            <button id="tabBtnBizHours" class="tab-btn" data-tab="bizhours">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12 6 12 12 16 14"></polyline>
+                                </svg>
+                                <span>Business Hours</span>
+                                <span id="badgeBizStatus" class="tab-badge badge-status-open">Open</span>
+                            </button>
+                            <button id="tabBtnLogs" class="tab-btn" data-tab="logs">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                </svg>
+                                <span>Execution Logs</span>
+                            </button>
+                        </div>
+
+                        <div class="header-action-buttons">
+                            <button id="btnCreateRule" class="btn btn-primary" type="button">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Create Automation</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Grid -->
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-icon purple">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 3v4"></path>
+                                    <path d="M12 17v4"></path>
+                                    <path d="M3 12h4"></path>
+                                    <path d="M17 12h4"></path>
+                                    <circle cx="12" cy="12" r="4"></circle>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <div class="stat-value" id="statTotalRules">0</div>
+                                <div class="stat-label">Total Rules</div>
+                            </div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-icon green">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <div class="stat-value" id="statActiveRules">0</div>
+                                <div class="stat-label">Active Rules</div>
+                            </div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-icon blue">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <div class="stat-value" id="statTotalExecutions">0</div>
+                                <div class="stat-label">Total Executions</div>
+                            </div>
+                        </div>
+
+                        <div class="stat-card">
+                            <div class="stat-icon orange">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12 6 12 12 16 14"></polyline>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <div class="stat-value" id="statBizHoursStatus">Always Open</div>
+                                <div class="stat-label" id="statBizHoursTz">Schedule Inactive</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 1: Automation Rules -->
+                    <div id="tabContentRules" class="tab-pane active">
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="filter-group">
+                                    <div class="search-input-wrapper">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <circle cx="11" cy="11" r="8"></circle>
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                        </svg>
+                                        <input type="text" id="ruleSearchInput" placeholder="Search rules by name or description...">
+                                    </div>
+
+                                    <select id="ruleTriggerFilter" class="filter-select">
+                                        <option value="all">All Triggers</option>
+                                        <option value="lead.created">New Lead Captured</option>
+                                        <option value="conversation.created">New Conversation</option>
+                                        <option value="conversation.status_changed">Status Changed</option>
+                                        <option value="contact.created">New Contact</option>
+                                    </select>
+
+                                    <select id="ruleStatusFilter" class="filter-select">
+                                        <option value="all">All Statuses</option>
+                                        <option value="active">Active Only</option>
+                                        <option value="inactive">Inactive Only</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 60px;">Status</th>
+                                            <th>Rule Name & Description</th>
+                                            <th>Trigger Event</th>
+                                            <th>Conditions</th>
+                                            <th>Actions</th>
+                                            <th>Executions</th>
+                                            <th style="width: 140px; text-align: right;">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="rulesTableBody">
+                                        <tr>
+                                            <td colspan="7" class="loading-cell">Loading automation rules...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="pagination-footer" id="rulesPaginationFooter">
+                                <div class="pagination-info" id="rulesPaginationInfo">Showing 0 of 0 rules</div>
+                                <div class="pagination-buttons">
+                                    <button class="btn btn-secondary btn-sm" id="btnPrevRules" disabled>Previous</button>
+                                    <button class="btn btn-secondary btn-sm" id="btnNextRules" disabled>Next</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: Business Hours -->
+                    <div id="tabContentBizHours" class="tab-pane">
+                        <div class="panel">
+                            <div class="panel-header-simple">
+                                <div>
+                                    <h3>Operating Schedule & Timezone</h3>
+                                    <p>Configure business hours so automations and after-hours auto-responses know when your team is online.</p>
+                                </div>
+                                <div class="status-indicator-box" id="liveBizStatusBox">
+                                    <span class="status-dot-large green"></span>
+                                    <span id="liveBizStatusText">Team is currently ONLINE</span>
+                                </div>
+                            </div>
+
+                            <form id="formBusinessHours" class="biz-hours-form">
+                                <div class="form-row-grid">
+                                    <div class="form-group">
+                                        <label for="bizTimezone">Organization Timezone <span class="required">*</span></label>
+                                        <select id="bizTimezone" class="form-control" required>
+                                            <option value="UTC">UTC (Universal Coordinated Time)</option>
+                                        </select>
+                                        <small class="form-hint" id="currentTimezonePreview">Current local time: Calculating...</small>
+                                    </div>
+
+                                    <div class="form-group toggle-group">
+                                        <label>Enforce Operating Hours</label>
+                                        <label class="switch-label">
+                                            <input type="checkbox" id="bizIsEnabled">
+                                            <span class="slider"></span>
+                                            <span class="switch-text" id="bizEnabledLabel">Disabled (Always Open)</span>
+                                        </label>
+                                        <small class="form-hint">When disabled, automations evaluate business hours as open 24/7.</small>
+                                    </div>
+                                </div>
+
+                                <div class="schedule-section">
+                                    <h4>Weekly Schedule</h4>
+                                    <div class="schedule-grid" id="weeklyScheduleGrid">
+                                        <!-- Days rendered via JS -->
+                                    </div>
+                                </div>
+
+                                <div class="form-group" style="margin-top: 20px;">
+                                    <label for="bizAfterHoursMsg">Default After-Hours Auto-Responder Message</label>
+                                    <textarea id="bizAfterHoursMsg" class="form-control" rows="3" placeholder="Thank you for reaching out! We are currently closed. Our team will get back to you during normal business hours."></textarea>
+                                    <small class="form-hint">This message can be sent automatically to new visitors who chat outside business hours.</small>
+                                </div>
+
+                                <div class="form-actions-footer">
+                                    <button type="submit" class="btn btn-primary" id="btnSaveBizHours">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                            <polyline points="7 3 7 8 15 8"></polyline>
+                                        </svg>
+                                        <span>Save Business Hours</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: Execution Logs -->
+                    <div id="tabContentLogs" class="tab-pane">
+                        <div class="panel">
+                            <div class="panel-header">
+                                <div class="filter-group">
+                                    <div class="search-input-wrapper">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <circle cx="11" cy="11" r="8"></circle>
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                        </svg>
+                                        <input type="text" id="logSearchInput" placeholder="Search logs by event, rule, or error...">
+                                    </div>
+
+                                    <select id="logStatusFilter" class="filter-select">
+                                        <option value="all">All Statuses</option>
+                                        <option value="success">Success</option>
+                                        <option value="failed">Failed</option>
+                                        <option value="skipped">Skipped</option>
+                                    </select>
+
+                                    <select id="logRuleFilter" class="filter-select">
+                                        <option value="0">All Rules</option>
+                                    </select>
+                                </div>
+
+                                <button id="btnRefreshLogs" class="btn btn-secondary btn-sm" type="button">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <polyline points="23 4 23 10 17 10"></polyline>
+                                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                                    </svg>
+                                    <span>Refresh Logs</span>
+                                </button>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Timestamp</th>
+                                            <th>Status</th>
+                                            <th>Rule Name</th>
+                                            <th>Trigger Event</th>
+                                            <th>Entity Target</th>
+                                            <th>Latency</th>
+                                            <th style="width: 100px; text-align: right;">Details</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="logsTableBody">
+                                        <tr>
+                                            <td colspan="7" class="loading-cell">Loading execution history...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="pagination-footer" id="logsPaginationFooter">
+                                <div class="pagination-info" id="logsPaginationInfo">Showing 0 of 0 logs</div>
+                                <div class="pagination-buttons">
+                                    <button class="btn btn-secondary btn-sm" id="btnPrevLogs" disabled>Previous</button>
+                                    <button class="btn btn-secondary btn-sm" id="btnNextLogs" disabled>Next</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL: Automation Rule Builder -->
+    <div id="modalRuleBuilder" class="modal-backdrop hidden">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+                <h3 id="ruleModalTitle">Create Automation Rule</h3>
+                <button type="button" class="modal-close" id="btnCloseRuleModal" aria-label="Close modal">&times;</button>
+            </div>
+            <form id="formRuleBuilder">
+                <input type="hidden" id="editRuleId" value="">
+                <div class="modal-body">
+                    <div class="form-row-grid">
+                        <div class="form-group">
+                            <label for="ruleName">Rule Name <span class="required">*</span></label>
+                            <input type="text" id="ruleName" class="form-control" placeholder="e.g. VIP Lead Round-Robin Assignment" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="rulePriority">Priority (Higher runs first)</label>
+                            <input type="number" id="rulePriority" class="form-control" value="0" min="0" max="1000">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="ruleDescription">Description</label>
+                        <input type="text" id="ruleDescription" class="form-control" placeholder="Brief summary of what this workflow does">
+                    </div>
+
+                    <div class="builder-section">
+                        <div class="section-label">
+                            <span class="step-num">1</span>
+                            <strong>Trigger Event</strong>
+                        </div>
+                        <div class="form-group">
+                            <label for="ruleTriggerType">When this event happens <span class="required">*</span></label>
+                            <select id="ruleTriggerType" class="form-control" required>
+                                <option value="lead.created">New Lead Captured (lead.created)</option>
+                                <option value="conversation.created">New Conversation Started (conversation.created)</option>
+                                <option value="conversation.status_changed">Conversation Status Changed (conversation.status_changed)</option>
+                                <option value="contact.created">New Contact Record Created (contact.created)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="builder-section">
+                        <div class="section-label">
+                            <span class="step-num">2</span>
+                            <strong>Conditions</strong>
+                            <span class="section-subtext">Optional. All conditions must match (AND logic).</span>
+                        </div>
+
+                        <div id="conditionsContainer" class="dynamic-rows-container">
+                            <!-- Dynamic Condition Rows -->
+                        </div>
+
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnAddCondition">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="5" x2="12" y2="19"></line>
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                            <span>Add Condition</span>
+                        </button>
+                    </div>
+
+                    <div class="builder-section">
+                        <div class="section-label">
+                            <span class="step-num">3</span>
+                            <strong>Actions</strong>
+                            <span class="section-subtext">Executed in the specified order when conditions match.</span>
+                        </div>
+
+                        <div id="actionsContainer" class="dynamic-rows-container">
+                            <!-- Dynamic Action Rows -->
+                        </div>
+
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnAddAction">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="12" y1="5" x2="12" y2="19"></line>
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                            <span>Add Action</span>
+                        </button>
+                    </div>
+
+                    <div class="form-group toggle-group" style="margin-top: 15px;">
+                        <label class="switch-label">
+                            <input type="checkbox" id="ruleIsActive" checked>
+                            <span class="slider"></span>
+                            <span class="switch-text">Rule is Active</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="btnCancelRuleModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btnSubmitRuleModal">Save Automation Rule</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Execution Details Inspector -->
+    <div id="modalExecutionDetails" class="modal-backdrop hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3>Execution Trace Details</h3>
+                <button type="button" class="modal-close" id="btnCloseExecModal" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="exec-detail-header">
+                    <div>
+                        <h4 id="execModalRuleName">VIP Lead Assignment</h4>
+                        <div class="exec-meta" id="execModalMeta">Executed at 2026-10-09 12:00:00 (15ms)</div>
+                    </div>
+                    <span id="execModalStatusBadge" class="status-badge success">SUCCESS</span>
+                </div>
+
+                <div class="exec-trace-section">
+                    <h5>Matched Conditions</h5>
+                    <pre class="json-inspector" id="execModalConditions">[]</pre>
+                </div>
+
+                <div class="exec-trace-section">
+                    <h5>Actions Executed & Output</h5>
+                    <pre class="json-inspector" id="execModalActions">[]</pre>
+                </div>
+
+                <div id="execModalErrorBox" class="exec-error-box hidden">
+                    <h5>Error Details</h5>
+                    <pre id="execModalErrorText"></pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btnCloseExecModalBtn">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Delete Rule Confirmation -->
+    <div id="modalDeleteRule" class="modal-backdrop hidden">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-header">
+                <h3>Delete Automation Rule</h3>
+                <button type="button" class="modal-close" id="btnCloseDeleteModal" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete <strong id="deleteRuleName"></strong>?</p>
+                <p class="text-muted" style="font-size: 13px;">This action cannot be undone. Historical execution logs will be preserved.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btnCancelDeleteModal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmDeleteRule">Delete Rule</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="/dashboard/js/dashboard.js"></script>
+    <script src="/dashboard/components/sidebar.js"></script>
+    <script src="/dashboard/automation/js/automation.js"></script>
+</body>
+
+</html>

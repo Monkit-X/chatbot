@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Integrations | Monk IT X AI Platform</title>
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+    <link rel="stylesheet" href="/dashboard/integrations/integrations.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div id="app">
+        <!-- Sidebar rendered dynamically by /dashboard/components/sidebar.js -->
+        <div id="sidebar-container"></div>
+
+        <!-- Main Content Area -->
+        <main id="main">
+            <!-- Shared Topbar Component Mount Point -->
+            <div id="topbar-container"></div>
+
+            <!-- Main Page Content Section -->
+            <section id="content">
+                <div class="integrations-page">
+
+                    <!-- Page Subheader & Tabs Row -->
+                    <div class="integrations-header-row">
+                        <div class="integrations-header-info">
+                            <h2>Connected Services & Webhooks</h2>
+                            <p>Configure outgoing event webhooks, manage REST API keys, and connect third-party
+                                platforms.</p>
+                        </div>
+
+                        <div class="module-tabs">
+                            <button id="tabBtnOverview" class="tab-btn active" data-tab="overview">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <rect x="3" y="3" width="7" height="7"></rect>
+                                    <rect x="14" y="3" width="7" height="7"></rect>
+                                    <rect x="14" y="14" width="7" height="7"></rect>
+                                    <rect x="3" y="14" width="7" height="7"></rect>
+                                </svg>
+                                <span>All Integrations</span>
+                            </button>
+                            <button id="tabBtnWebhooks" class="tab-btn" data-tab="webhooks">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                                    <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                                </svg>
+                                <span>Webhooks</span>
+                                <span id="badgeWebhooksCount" class="tab-badge">0</span>
+                            </button>
+                            <button id="tabBtnTokens" class="tab-btn" data-tab="tokens">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                                <span>REST API Keys</span>
+                                <span id="badgeTokensCount" class="tab-badge">0</span>
+                            </button>
+                            <button id="tabBtnLogs" class="tab-btn" data-tab="logs">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                </svg>
+                                <span>Delivery Logs</span>
+                            </button>
+                        </div>
+                        <div class="header-action-buttons">
+                            <button id="btnOpenDocs" class="btn btn-secondary btn-sm" type="button">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                                </svg>
+                                <span>API Docs</span>
+                            </button>
+                            <button id="btnNewTokenHeader" class="btn btn-secondary btn-sm" type="button">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                                <span>New API Key</span>
+                            </button>
+                            <button id="btnNewWebhookHeader" class="btn btn-primary btn-sm" type="button">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Add Webhook</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- KPI Summary Cards Grid -->
+                    <div class="integrations-summary-grid">
+                        <div class="summary-card">
+                            <div class="summary-card-icon icon-blue">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                                    <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                                    <line x1="6" y1="1" x2="6" y2="4"></line>
+                                    <line x1="10" y1="1" x2="10" y2="4"></line>
+                                    <line x1="14" y1="1" x2="14" y2="4"></line>
+                                </svg>
+                            </div>
+                            <div class="summary-card-info">
+                                <span class="summary-label">Active Webhooks</span>
+                                <div class="summary-value-row">
+                                    <span id="statActiveWebhooks" class="summary-value">0</span>
+                                    <span id="statTotalWebhooks" class="summary-subtext">of 0 configured</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="summary-card">
+                            <div class="summary-card-icon icon-purple">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <polyline points="16 18 22 12 16 6"></polyline>
+                                    <polyline points="8 6 2 12 8 18"></polyline>
+                                </svg>
+                            </div>
+                            <div class="summary-card-info">
+                                <span class="summary-label">REST API Tokens</span>
+                                <div class="summary-value-row">
+                                    <span id="statActiveTokens" class="summary-value">0</span>
+                                    <span id="statTotalTokens" class="summary-subtext">active keys</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="summary-card">
+                            <div class="summary-card-icon icon-green">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                                </svg>
+                            </div>
+                            <div class="summary-card-info">
+                                <span class="summary-label">Delivery Health</span>
+                                <div class="summary-value-row">
+                                    <span id="statSuccessRate" class="summary-value">100%</span>
+                                    <span id="statDeliveryCount" class="summary-subtext">0 total deliveries</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="summary-card">
+                            <div class="summary-card-icon icon-amber">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12 6 12 12 16 14"></polyline>
+                                </svg>
+                            </div>
+                            <div class="summary-card-info">
+                                <span class="summary-label">Last Dispatched Event</span>
+                                <div class="summary-value-row">
+                                    <span id="statLastDelivery" class="summary-value-small">Never</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 1: ALL INTEGRATIONS CATALOG -->
+                    <div id="tabPanelOverview" class="tab-panel active">
+                        <div class="catalog-filter-bar">
+                            <div class="search-input-wrap">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <circle cx="11" cy="11" r="8"></circle>
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                </svg>
+                                <input type="text" id="integrationSearch"
+                                    placeholder="Search integrations by name or category...">
+                            </div>
+                            <div class="category-select-wrap">
+                                <select id="integrationCategoryFilter" class="form-select-sm">
+                                    <option value="all">All Categories</option>
+                                    <option value="Developer & Events">Developer & Events</option>
+                                    <option value="Automation">Automation</option>
+                                    <option value="CRM & Sales">CRM & Sales</option>
+                                    <option value="Messaging & Alerts">Messaging & Alerts</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div id="integrationsGrid" class="integrations-grid">
+                            <!-- Populated dynamically via integrations.js -->
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: WEBHOOKS WORKBENCH -->
+                    <div id="tabPanelWebhooks" class="tab-panel">
+                        <div class="workbench-header">
+                            <div>
+                                <h3 class="workbench-title">Configured Webhooks</h3>
+                                <p class="workbench-desc">Real-time HTTP callbacks signed with HMAC-SHA256.</p>
+                            </div>
+                            <button id="btnCreateWebhook" class="btn btn-primary btn-sm" type="button">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Add Webhook Endpoint</span>
+                            </button>
+                        </div>
+
+                        <div class="table-container">
+                            <table class="integrations-table" id="webhooksTable">
+                                <thead>
+                                    <tr>
+                                        <th>Webhook Name</th>
+                                        <th>Target URL</th>
+                                        <th>Subscribed Events</th>
+                                        <th>Signing Secret</th>
+                                        <th>Status</th>
+                                        <th>Deliveries & Rate</th>
+                                        <th class="col-actions">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="webhooksTableBody">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: REST API KEYS -->
+                    <div id="tabPanelTokens" class="tab-panel">
+                        <div class="workbench-header">
+                            <div>
+                                <h3 class="workbench-title">REST API Keys</h3>
+                                <p class="workbench-desc">Bearer tokens for programmatic access to conversations, leads,
+                                    and contacts.</p>
+                            </div>
+                            <button id="btnCreateToken" class="btn btn-primary btn-sm" type="button">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Generate New Key</span>
+                            </button>
+                        </div>
+
+                        <div class="security-banner">
+                            <div class="banner-icon">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                </svg>
+                            </div>
+                            <div class="banner-text">
+                                <strong>Authentication Guide:</strong> Send your API key in the request header as
+                                <code>Authorization: Bearer sk_live_...</code>. Token secrets are hashed using SHA-256
+                                and never stored in plaintext.
+                            </div>
+                        </div>
+
+                        <div class="table-container">
+                            <table class="integrations-table" id="tokensTable">
+                                <thead>
+                                    <tr>
+                                        <th>Key Name</th>
+                                        <th>Token Identifier</th>
+                                        <th>Permissions / Scopes</th>
+                                        <th>Created By</th>
+                                        <th>Last Used</th>
+                                        <th>Status</th>
+                                        <th class="col-actions">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tokensTableBody">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 4: DELIVERY LOGS -->
+                    <div id="tabPanelLogs" class="tab-panel">
+                        <div class="workbench-header">
+                            <div>
+                                <h3 class="workbench-title">Delivery Audit Logs</h3>
+                                <p class="workbench-desc">Audit history of recent outgoing webhook events, status codes,
+                                    latency, and response bodies.</p>
+                            </div>
+                            <div class="header-filters-row">
+                                <select id="logStatusFilter" class="form-select-sm">
+                                    <option value="">All Statuses</option>
+                                    <option value="success">Success (2xx)</option>
+                                    <option value="failed">Failed (4xx/5xx/Timeout)</option>
+                                </select>
+                                <button id="btnRefreshLogs" class="btn btn-secondary btn-sm" type="button">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2">
+                                        <polyline points="23 4 23 10 17 10"></polyline>
+                                        <polyline points="1 20 1 14 7 14"></polyline>
+                                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15">
+                                        </path>
+                                    </svg>
+                                    <span>Refresh</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-container">
+                            <table class="integrations-table" id="logsTable">
+                                <thead>
+                                    <tr>
+                                        <th>Status</th>
+                                        <th>Event Type</th>
+                                        <th>Target Webhook</th>
+                                        <th>Response Code</th>
+                                        <th>Latency</th>
+                                        <th>Delivered At</th>
+                                        <th class="col-actions">Details</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logsTableBody">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL 1: ADD / EDIT WEBHOOK -->
+    <div id="modalWebhook" class="modal-overlay hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 id="modalWebhookTitle">Add Webhook Endpoint</h3>
+                <button type="button" class="btn-close-modal" data-modal="modalWebhook"
+                    aria-label="Close">&times;</button>
+            </div>
+            <form id="formWebhook">
+                <input type="hidden" id="webhookEditId" value="">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="webhookName">Webhook Name <span class="req">*</span></label>
+                        <input type="text" id="webhookName" class="form-input"
+                            placeholder="e.g., Production CRM Pipeline" required maxlength="150">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="webhookUrl">Target Endpoint URL <span class="req">*</span></label>
+                        <input type="url" id="webhookUrl" class="form-input"
+                            placeholder="https://api.yourcompany.com/webhooks/chatbot" required>
+                        <span class="form-hint">Must be an accessible HTTP or HTTPS URL. Requests are signed with an
+                            HMAC-SHA256 signature header.</span>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label-bold">Event Subscriptions <span class="req">*</span></label>
+                        <div class="events-checkbox-grid">
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="webhookEvents" value="lead.created" checked>
+                                <div class="checkbox-card-content">
+                                    <span class="event-name">lead.created</span>
+                                    <span class="event-desc">Fired when a website visitor submits lead details</span>
+                                </div>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="webhookEvents" value="conversation.created" checked>
+                                <div class="checkbox-card-content">
+                                    <span class="event-name">conversation.created</span>
+                                    <span class="event-desc">Fired when a new chatbot conversation begins</span>
+                                </div>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="webhookEvents" value="contact.created">
+                                <div class="checkbox-card-content">
+                                    <span class="event-name">contact.created</span>
+                                    <span class="event-desc">Fired when a customer contact record is created</span>
+                                </div>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="webhookEvents" value="conversation.status_changed">
+                                <div class="checkbox-card-content">
+                                    <span class="event-name">conversation.status_changed</span>
+                                    <span class="event-desc">Fired when a conversation is resolved or escalated</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label-bold">Status</label>
+                        <label class="toggle-control">
+                            <input type="checkbox" id="webhookStatusToggle" checked>
+                            <span class="toggle-slider"></span>
+                            <span class="toggle-label" id="webhookStatusLabel">Active (Ready to receive events)</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-modal="modalWebhook">Cancel</button>
+                    <button type="submit" id="btnSaveWebhook" class="btn btn-primary btn-sm">Save Webhook</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: GENERATE API TOKEN -->
+    <div id="modalToken" class="modal-overlay hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3>Generate REST API Key</h3>
+                <button type="button" class="btn-close-modal" data-modal="modalToken"
+                    aria-label="Close">&times;</button>
+            </div>
+            <form id="formToken">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="tokenName">Key Description / Name <span class="req">*</span></label>
+                        <input type="text" id="tokenName" class="form-input" placeholder="e.g., Backend Sync Service"
+                            required maxlength="150">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label-bold">Permission Scopes <span class="req">*</span></label>
+                        <div class="scopes-checkbox-grid">
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="tokenScopes" value="conversations.read" checked>
+                                <div class="checkbox-card-content">
+                                    <span class="scope-name">conversations.read</span>
+                                    <span class="scope-desc">View conversation history and message logs</span>
+                                </div>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="tokenScopes" value="leads.read" checked>
+                                <div class="checkbox-card-content">
+                                    <span class="scope-name">leads.read</span>
+                                    <span class="scope-desc">Query captured leads and qualification scores</span>
+                                </div>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="tokenScopes" value="contacts.read" checked>
+                                <div class="checkbox-card-content">
+                                    <span class="scope-name">contacts.read</span>
+                                    <span class="scope-desc">Read customer contact profiles from CRM</span>
+                                </div>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="tokenScopes" value="contacts.write">
+                                <div class="checkbox-card-content">
+                                    <span class="scope-name">contacts.write</span>
+                                    <span class="scope-desc">Create or update customer contact profiles</span>
+                                </div>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" name="tokenScopes" value="agents.read">
+                                <div class="checkbox-card-content">
+                                    <span class="scope-name">agents.read</span>
+                                    <span class="scope-desc">Read bot configurations and system settings</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-modal="modalToken">Cancel</button>
+                    <button type="submit" id="btnGenerateToken" class="btn btn-primary btn-sm">Generate Key</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: ONE-TIME SECRET REVEAL -->
+    <div id="modalSecretReveal" class="modal-overlay hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 id="revealModalTitle">Secret Key Generated</h3>
+                <button type="button" class="btn-close-modal" data-modal="modalSecretReveal"
+                    aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="warning-callout">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                            d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z">
+                        </path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                    <div>
+                        <strong>Please copy your secret key now.</strong>
+                        <p id="revealModalWarning">For security reasons, this secret will never be displayed again.</p>
+                    </div>
+                </div>
+
+                <div class="secret-display-box">
+                    <code id="revealedSecretValue" class="secret-code">sk_live_...</code>
+                    <button id="btnCopyRevealedSecret" class="btn btn-secondary btn-sm" type="button"
+                        title="Copy to clipboard">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <span>Copy</span>
+                    </button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" data-modal="modalSecretReveal">I Have Saved This
+                    Key</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: TEST WEBHOOK & DELIVERY DETAILS INSPECTOR -->
+    <div id="modalTestResult" class="modal-overlay hidden">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+                <h3 id="testModalHeaderTitle">Webhook Delivery Execution Trace</h3>
+                <button type="button" class="btn-close-modal" data-modal="modalTestResult"
+                    aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="testResultSummary" class="test-result-summary">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <div class="test-tabs">
+                    <button class="test-tab-btn active" data-test-pane="paneResponse" type="button">Remote Response
+                        Body</button>
+                    <button class="test-tab-btn" data-test-pane="panePayload" type="button">Dispatched Payload &
+                        Headers</button>
+                </div>
+
+                <div id="paneResponse" class="test-tab-pane active">
+                    <pre><code id="testResponseBody" class="code-block">Waiting for delivery response...</code></pre>
+                </div>
+
+                <div id="panePayload" class="test-tab-pane">
+                    <pre><code id="testPayloadJson" class="code-block">{}</code></pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" data-modal="modalTestResult">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: API DOCUMENTATION & QUICKSTART -->
+    <div id="modalDocs" class="modal-overlay hidden">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+                <h3>Developer API & Webhooks Guide</h3>
+                <button type="button" class="btn-close-modal" data-modal="modalDocs" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body docs-body">
+                <section class="doc-section">
+                    <h4>1. Authentication</h4>
+                    <p>All tenant REST API endpoints are located under <code>/api/v1/</code> and require an active API
+                        token sent via the Authorization header:</p>
+                    <pre class="code-block"><code>curl -X GET "http://localhost:8080/api/v1/conversations.php" \
+  -H "Authorization: Bearer sk_live_YOUR_TOKEN_HERE" \
+  -H "Content-Type: application/json"</code></pre>
+                </section>
+
+                <section class="doc-section">
+                    <h4>2. Available REST Endpoints</h4>
+                    <ul class="docs-endpoint-list">
+                        <li><code>GET /api/v1/me.php</code> — Introspect token identity and tenant organization</li>
+                        <li><code>GET /api/v1/conversations.php</code> — List conversations (supports
+                            <code>limit</code>, <code>offset</code>, <code>status</code>)</li>
+                        <li><code>GET /api/v1/leads.php</code> — List captured leads with contact details and scores
+                        </li>
+                        <li><code>GET /api/v1/contacts.php</code> — Query CRM contacts with search filtering</li>
+                        <li><code>POST /api/v1/contacts.php</code> — Create or update customer contact record</li>
+                    </ul>
+                </section>
+
+                <section class="doc-section">
+                    <h4>3. Verifying Webhook Signatures</h4>
+                    <p>Every webhook request contains an <code>X-Webhook-Signature: sha256=...</code> header calculated
+                        using HMAC-SHA256 over the raw JSON payload with your signing secret:</p>
+                    <pre class="code-block"><code>// PHP Signature Verification Example
+$payload = file_get_contents('php://input');
+$signatureHeader = $_SERVER['HTTP_X_WEBHOOK_SIGNATURE'] ?? '';
+$secret = 'whsec_YOUR_WEBHOOK_SECRET';
+
+$expectedSignature = 'sha256=' . hash_hmac('sha256', $payload, $secret);
+
+if (hash_equals($expectedSignature, $signatureHeader)) {
+    // Webhook is authentic & verified
+    $event = json_decode($payload, true);
+}</code></pre>
+                </section>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" data-modal="modalDocs">Close Guide</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- Scripts -->
+    <script src="/dashboard/components/sidebar.js"></script>
+    <script src="/dashboard/js/dashboard.js"></script>
+    <script src="/dashboard/integrations/js/integrations.js"></script>
+</body>
+
+</html>

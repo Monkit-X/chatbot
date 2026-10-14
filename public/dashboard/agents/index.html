@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,419 +13,263 @@
 
 <body>
 
-<div id="app">
-    <!-- Shared Sidebar -->
-    <div id="sidebar-container"></div>
+    <div id="app">
+        <!-- Shared Sidebar -->
+        <div id="sidebar-container"></div>
 
 
-    <!-- Main Content -->
-    <main id="main">
+        <!-- Main Content -->
+        <main id="main">
 
-        <!-- Topbar -->
-        <header id="topbar">
-
-            <div class="topbar-left">
-                <button
-                    type="button"
-                    class="mobile-menu-btn"
-                    id="sidebarToggle"
-                    aria-label="Open menu"
-                >
-                    —</button>
-
-                <div>
-                    <div class="breadcrumb">
-                        AI Agents
-                    </div>
-
-                    <h1 id="pageTitle">AI Agents</h1>
-                </div>
-            </div>
-
-            <div class="topbar-right">
-
-                <div class="topbar-user">
-
-                    <div class="user-avatar" id="userAvatar">
-                        U
-                    </div>
-
-                    <div class="user-info">
-                        <strong id="userName">User</strong>
-                        <span id="userRole">Owner</span>
-                    </div>
-
-                </div>
-
-                <button
-                    type="button"
-                    class="logout-btn"
-                    id="logoutButton"
-                >
-                    Logout
-                </button>
-
-            </div>
-
-        </header>
+            <!-- Shared Topbar Component Mount Point -->
+            <div id="topbar-container"></div>
 
 
-        <!-- Agents Workspace -->
-        <section class="page-content agents-page">
+            <!-- Agents Workspace -->
+            <section class="page-content agents-page">
 
-            <div class="page-header">
+                <div class="page-header">
 
-                <div class="page-header-copy">
-                    <h2>AI Agents</h2>
-
-                    <p>
-                        Create and manage the AI agents that power your customer conversations.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    class="primary-btn"
-                    id="createAgentBtn"
-                >
-                    <span>+</span>
-                    Create Agent
-                </button>
-
-            </div>
-
-
-            <!-- Stats -->
-            <div class="agent-stats">
-
-                <div class="stat-card">
-                    <span class="stat-label">Total Agents</span>
-                    <strong id="totalAgents">0</strong>
-                </div>
-
-                <div class="stat-card">
-                    <span class="stat-label">Active</span>
-                    <strong id="activeAgents">0</strong>
-                </div>
-
-                <div class="stat-card">
-                    <span class="stat-label">Inactive</span>
-                    <strong id="inactiveAgents">0</strong>
-                </div>
-
-            </div>
-
-
-            <!-- Agents List -->
-            <div class="agents-section">
-
-                <div class="section-header">
-
-                    <div>
-                        <h3>Your Agents</h3>
+                    <div class="page-header-copy">
+                        <h2>AI Agents</h2>
 
                         <p>
-                            Manage configuration and behavior for each AI agent.
+                            Create and manage the AI agents that power your customer conversations.
                         </p>
                     </div>
 
-                    <div class="agent-search">
-                        <input
-                            type="search"
-                            id="agentSearch"
-                            placeholder="Search agents..."
-                            autocomplete="off"
-                        >
+                    <button type="button" class="primary-btn" id="createAgentBtn">
+                        <span>+</span>
+                        Create Agent
+                    </button>
+
+                </div>
+
+
+                <!-- Pill Filters Toolbar Matching Reference Image Panel 2 -->
+                <div class="agents-toolbar-row"
+                    style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 20px;">
+                    <div class="agent-filter-pills" style="display: flex; gap: 8px;">
+                        <button type="button" class="convo-pill active" id="filterAllAgents" data-status="all">All <span
+                                class="pill-count" id="totalAgentsPill">0</span></button>
+                        <button type="button" class="convo-pill" id="filterActiveAgents" data-status="active">Active
+                            <span class="pill-count" id="activeAgentsPill">0</span></button>
+                        <button type="button" class="convo-pill" id="filterPausedAgents" data-status="inactive">Paused
+                            <span class="pill-count" id="pausedAgentsPill">0</span></button>
+                    </div>
+
+                    <!-- Hidden elements to preserve JS references -->
+                    <span id="totalAgents" hidden>0</span>
+                    <span id="activeAgents" hidden>0</span>
+                    <span id="inactiveAgents" hidden>0</span>
+
+                    <div class="agent-search" style="min-width: 260px;">
+                        <input type="search" id="agentSearch" placeholder="Search agents..." autocomplete="off">
+                    </div>
+                </div>
+
+                <!-- Agents List Section -->
+                <div class="agents-section">
+
+
+                    <div id="agentsLoading" class="agents-loading">
+                        <div class="loading-spinner"></div>
+                        <span>Loading agents...</span>
+                    </div>
+
+
+                    <div id="agentsList" class="agents-list" hidden></div>
+
+
+                    <div id="agentsEmpty" class="agents-empty" hidden>
+                        <div class="empty-icon"></div>
+
+                        <h3>No AI agents yet</h3>
+
+                        <p>
+                            Create your first AI agent to start building your
+                            conversational experience.
+                        </p>
+
+                        <button type="button" class="primary-btn" id="emptyCreateAgentBtn">
+                            Create Your First Agent
+                        </button>
+                    </div>
+
+
+                    <div id="agentsError" class="agents-error" hidden>
+                        <h3>Unable to load agents</h3>
+
+                        <p id="agentsErrorMessage">
+                            Something went wrong while loading your agents.
+                        </p>
+
+                        <button type="button" class="secondary-btn" id="retryAgentsBtn">
+                            Try Again
+                        </button>
                     </div>
 
                 </div>
 
+            </section>
 
-                <div id="agentsLoading" class="agents-loading">
-                    <div class="loading-spinner"></div>
-                    <span>Loading agents...</span>
+            <!-- Create / Edit Agent Modal -->
+            <div id="agentModal" class="agent-modal" hidden>
+                <div class="agent-modal-backdrop" data-modal-close></div>
+
+                <div class="agent-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="agentModalTitle">
+
+                    <div class="agent-modal-header">
+
+                        <div>
+                            <h3 id="agentModalTitle">Create AI Agent</h3>
+                            <p id="agentModalDescription">
+                                Configure your AI agent for customer conversations.
+                            </p>
+                        </div>
+
+                        <button type="button" class="agent-modal-close" id="closeAgentModalBtn" aria-label="Close">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                                fill="none">
+                                <path
+                                    d="M12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22Z"
+                                    stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                                    stroke-linejoin="round" />
+                                <path d="M9.16998 14.83L14.83 9.17004" stroke="currentColor" stroke-width="1.5"
+                                    stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M14.83 14.83L9.16998 9.17004" stroke="currentColor" stroke-width="1.5"
+                                    stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+
+                    </div>
+
+                    <form id="agentForm">
+
+                        <input type="hidden" id="agentId" name="id">
+
+                        <div class="agent-form-group">
+                            <label for="agentName">Agent Name</label>
+
+                            <input type="text" id="agentName" name="name" placeholder="e.g. Customer Support AI"
+                                maxlength="255" required>
+                        </div>
+
+                        <div class="agent-form-group">
+                            <label for="agentSlug">Slug</label>
+
+                            <input type="text" id="agentSlug" name="slug" placeholder="e.g. customer-support-ai"
+                                maxlength="255" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required>
+
+                            <small>
+                                Lowercase letters, numbers and hyphens only.
+                            </small>
+                        </div>
+
+                        <div class="agent-form-group">
+                            <label for="agentSystemPrompt">System Prompt</label>
+
+                            <textarea id="agentSystemPrompt" name="system_prompt" rows="5"
+                                placeholder="Define how this AI agent should behave..."></textarea>
+                        </div>
+
+                        <div class="agent-form-group">
+                            <label for="agentWelcomeMessage">Welcome Message</label>
+
+                            <textarea id="agentWelcomeMessage" name="welcome_message" rows="3"
+                                placeholder="Enter the first message customers will see..."></textarea>
+                        </div>
+
+                        <div class="agent-form-group">
+                            <label for="agentStatus">Status</label>
+
+                            <select id="agentStatus" name="status">
+                                <option value="active">Active</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+                        </div>
+
+                        <div id="agentFormError" class="agent-form-error" hidden></div>
+
+                        <div class="agent-modal-footer">
+
+                            <button type="button" class="secondary-btn" id="cancelAgentBtn">
+                                Cancel
+                            </button>
+
+                            <button type="submit" class="primary-btn" id="saveAgentBtn">
+                                Create Agent
+                            </button>
+
+                        </div>
+
+                    </form>
+
                 </div>
+            </div>
 
+        </main>
+        <!-- Delete Agent Confirmation Modal -->
+        <div id="deleteAgentModal" class="agent-modal" hidden>
+            <div class="agent-modal-backdrop" data-delete-modal-close></div>
 
-                <div
-                    id="agentsList"
-                    class="agents-list"
-                    hidden
-                ></div>
+            <div class="agent-modal-dialog agent-delete-dialog" role="dialog" aria-modal="true"
+                aria-labelledby="deleteAgentModalTitle">
+                <div class="agent-modal-header">
+                    <div>
+                        <h3 id="deleteAgentModalTitle">
+                            Delete AI Agent
+                        </h3>
 
+                        <p id="deleteAgentModalDescription">
+                            Are you sure you want to delete this agent?
+                            This action cannot be undone.
+                        </p>
+                    </div>
 
-                <div
-                    id="agentsEmpty"
-                    class="agents-empty"
-                    hidden
-                >
-                    <div class="empty-icon"></div>
-
-                    <h3>No AI agents yet</h3>
-
-                    <p>
-                        Create your first AI agent to start building your
-                        conversational experience.
-                    </p>
-
-                    <button
-                        type="button"
-                        class="primary-btn"
-                        id="emptyCreateAgentBtn"
-                    >
-                        Create Your First Agent
+                    <button type="button" class="agent-modal-close" id="closeDeleteAgentModalBtn" aria-label="Close">
+                        ×
                     </button>
                 </div>
 
+                <div class="agent-delete-content">
 
-                <div
-                    id="agentsError"
-                    class="agents-error"
-                    hidden
-                >
-                    <h3>Unable to load agents</h3>
+                    <div class="agent-delete-warning">
+                        <strong id="deleteAgentName">
+                            Agent
+                        </strong>
 
-                    <p id="agentsErrorMessage">
-                        Something went wrong while loading your agents.
-                    </p>
+                        <span>
+                            All conversations, leads, documents and other
+                            data associated with this agent may be removed.
+                        </span>
+                    </div>
 
-                    <button
-                        type="button"
-                        class="secondary-btn"
-                        id="retryAgentsBtn"
-                    >
-                        Try Again
-                    </button>
+                    <div id="deleteAgentError" class="agent-form-error" hidden></div>
+
                 </div>
 
+                <div class="agent-modal-footer">
+
+                    <button type="button" class="secondary-btn" id="cancelDeleteAgentBtn">
+                        Cancel
+                    </button>
+
+                    <button type="button" class="danger-btn" id="confirmDeleteAgentBtn">
+                        Delete Agent
+                    </button>
+
+                </div>
             </div>
-
-        </section>
-
-<!-- Create / Edit Agent Modal -->
-<div
-    id="agentModal"
-    class="agent-modal"
-    hidden
->
-    <div
-        class="agent-modal-backdrop"
-        data-modal-close
-    ></div>
-
-    <div
-        class="agent-modal-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="agentModalTitle"
-    >
-
-        <div class="agent-modal-header">
-
-            <div>
-                <h3 id="agentModalTitle">Create AI Agent</h3>
-                <p id="agentModalDescription">
-                    Configure your AI agent for customer conversations.
-                </p>
-            </div>
-
-            <button
-                type="button"
-                class="agent-modal-close"
-                id="closeAgentModalBtn"
-                aria-label="Close"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.16998 14.83L14.83 9.17004" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.83 14.83L9.16998 9.17004" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-
         </div>
-
-        <form id="agentForm">
-
-            <input
-                type="hidden"
-                id="agentId"
-                name="id"
-            >
-
-            <div class="agent-form-group">
-                <label for="agentName">Agent Name</label>
-
-                <input
-                    type="text"
-                    id="agentName"
-                    name="name"
-                    placeholder="e.g. Customer Support AI"
-                    maxlength="255"
-                    required
-                >
-            </div>
-
-            <div class="agent-form-group">
-                <label for="agentSlug">Slug</label>
-
-                <input
-                    type="text"
-                    id="agentSlug"
-                    name="slug"
-                    placeholder="e.g. customer-support-ai"
-                    maxlength="255"
-                    pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                    required
-                >
-
-                <small>
-                    Lowercase letters, numbers and hyphens only.
-                </small>
-            </div>
-
-            <div class="agent-form-group">
-                <label for="agentSystemPrompt">System Prompt</label>
-
-                <textarea
-                    id="agentSystemPrompt"
-                    name="system_prompt"
-                    rows="5"
-                    placeholder="Define how this AI agent should behave..."
-                ></textarea>
-            </div>
-
-            <div class="agent-form-group">
-                <label for="agentWelcomeMessage">Welcome Message</label>
-
-                <textarea
-                    id="agentWelcomeMessage"
-                    name="welcome_message"
-                    rows="3"
-                    placeholder="Enter the first message customers will see..."
-                ></textarea>
-            </div>
-
-            <div class="agent-form-group">
-                <label for="agentStatus">Status</label>
-
-                <select
-                    id="agentStatus"
-                    name="status"
-                >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                </select>
-            </div>
-
-            <div
-                id="agentFormError"
-                class="agent-form-error"
-                hidden
-            ></div>
-
-            <div class="agent-modal-footer">
-
-                <button
-                    type="button"
-                    class="secondary-btn"
-                    id="cancelAgentBtn"
-                >
-                    Cancel
-                </button>
-
-                <button
-                    type="submit"
-                    class="primary-btn"
-                    id="saveAgentBtn"
-                >
-                    Create Agent
-                </button>
-
-            </div>
-
-        </form>
 
     </div>
-</div>
-
-</main>
-<!-- Delete Agent Confirmation Modal -->
-<div id="deleteAgentModal" class="agent-modal" hidden>
-    <div class="agent-modal-backdrop" data-delete-modal-close></div>
-
-    <div
-        class="agent-modal-dialog agent-delete-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="deleteAgentModalTitle"
-    >
-        <div class="agent-modal-header">
-            <div>
-                <h3 id="deleteAgentModalTitle">
-                    Delete AI Agent
-                </h3>
-
-                <p id="deleteAgentModalDescription">
-                    Are you sure you want to delete this agent?
-                    This action cannot be undone.
-                </p>
-            </div>
-
-            <button
-                type="button"
-                class="agent-modal-close"
-                id="closeDeleteAgentModalBtn"
-                aria-label="Close"
-            >
-                ×
-            </button>
-        </div>
-
-        <div class="agent-delete-content">
-
-            <div class="agent-delete-warning">
-                <strong id="deleteAgentName">
-                    Agent
-                </strong>
-
-                <span>
-                    All conversations, leads, documents and other
-                    data associated with this agent may be removed.
-                </span>
-            </div>
-
-            <div
-                id="deleteAgentError"
-                class="agent-form-error"
-                hidden
-            ></div>
-
-        </div>
-
-        <div class="agent-modal-footer">
-
-            <button
-                type="button"
-                class="secondary-btn"
-                id="cancelDeleteAgentBtn"
-            >
-                Cancel
-            </button>
-
-            <button
-                type="button"
-                class="danger-btn"
-                id="confirmDeleteAgentBtn"
-            >
-                Delete Agent
-            </button>
-
-        </div>
-    </div>
-</div>
-
-</div>
 
 
-<script src="/dashboard/components/sidebar.js"></script>
-<script src="/dashboard/js/dashboard.js"></script>
-<script src="/dashboard/agents/js/agents.js"></script>
+    <script src="/dashboard/components/sidebar.js"></script>
+    <script src="/dashboard/js/dashboard.js"></script>
+    <script src="/dashboard/agents/js/agents.js"></script>
 
 </body>
+
 </html>

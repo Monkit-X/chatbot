@@ -85,9 +85,16 @@
             agent => agent.status === 'inactive'
         ).length;
 
-        elements.total.textContent = total;
-        elements.active.textContent = active;
-        elements.inactive.textContent = inactive;
+        if (elements.total) elements.total.textContent = total;
+        if (elements.active) elements.active.textContent = active;
+        if (elements.inactive) elements.inactive.textContent = inactive;
+
+        const totalPill = document.getElementById('totalAgentsPill');
+        const activePill = document.getElementById('activeAgentsPill');
+        const pausedPill = document.getElementById('pausedAgentsPill');
+        if (totalPill) totalPill.textContent = total;
+        if (activePill) activePill.textContent = active;
+        if (pausedPill) pausedPill.textContent = inactive;
     }
 
     function showLoading() {
@@ -836,6 +843,20 @@
             'submit',
             handleFormSubmit
         );
+
+        document.querySelectorAll('.agent-filter-pills .convo-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.agent-filter-pills .convo-pill').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const status = btn.dataset.status;
+                if (status === 'all') {
+                    state.filteredAgents = [...state.agents];
+                } else {
+                    state.filteredAgents = state.agents.filter(a => a.status === status);
+                }
+                renderAgents();
+            });
+        });
 
         loadAgents();
     }

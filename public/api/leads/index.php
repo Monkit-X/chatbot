@@ -179,6 +179,7 @@ try {
         SELECT
             l.id,
             l.bot_id,
+            l.contact_id,
             b.name AS bot_name,
             b.slug AS bot_slug,
             l.conversation_id,

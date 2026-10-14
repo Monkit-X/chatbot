@@ -1,253 +1,812 @@
-﻿(() => {
-
+(() => {
     'use strict';
 
+    // DOM Elements (re-queried after topbar mount)
+    let userNameEl = document.getElementById('userName');
+    let userRoleEl = document.getElementById('userRole');
+    let userAvatarEl = document.getElementById('userAvatar');
+    let logoutButton = document.getElementById('logoutButton');
 
-    const pageTitle =
-        document.getElementById('pageTitle');
+    // Date Range Controls
+    let datePickerBtn = document.getElementById('datePickerBtn');
+    let datePickerDropdown = document.getElementById('datePickerDropdown');
+    let dateRangeTextEl = document.getElementById('dateRangeText');
 
-    const contentTitle =
-        document.getElementById('contentTitle');
+    // Chart Range Selects
+    const convosRangeSelect = document.getElementById('convosRangeSelect');
+    const leadsRangeSelect = document.getElementById('leadsRangeSelect');
 
-    const userName =
-        document.getElementById('userName');
+    // KPI Elements
+    const kpiConvosEl = document.getElementById('kpiConversations');
+    const kpiConvosTrendEl = document.getElementById('kpiConversationsTrend');
+    const kpiLeadsEl = document.getElementById('kpiLeads');
+    const kpiLeadsTrendEl = document.getElementById('kpiLeadsTrend');
+    const kpiAiMsgsEl = document.getElementById('kpiAiMessages');
+    const kpiAiMsgsTrendEl = document.getElementById('kpiAiMessagesTrend');
+    const kpiResolutionEl = document.getElementById('kpiResolutionRate');
+    const kpiResolutionTrendEl = document.getElementById('kpiResolutionTrend');
+    const kpiActiveUsersEl = document.getElementById('kpiActiveUsers');
+    const kpiActiveUsersTrendEl = document.getElementById('kpiActiveUsersTrend');
+    const kpiTotalUsageEl = document.getElementById('kpiTotalUsage');
+    const kpiTotalUsageSubEl = document.getElementById('kpiTotalUsageSub');
 
-    const sidebar =
-        document.getElementById('sidebar');
+    // Charts Containers
+    const convosChartContainer = document.getElementById('convosChartContainer');
+    const leadsChartContainer = document.getElementById('leadsChartContainer');
 
-    const sidebarToggle =
-        document.getElementById('sidebarToggle');
+    // Bottom Widgets
+    const donutTotalEl = document.getElementById('donutTotalValue');
+    const donutSegmentsGroup = document.getElementById('donutSegmentsGroup');
+    const pctWhatsAppEl = document.getElementById('pctWhatsApp');
+    const pctWebsiteEl = document.getElementById('pctWebsite');
+    const pctInstagramEl = document.getElementById('pctInstagram');
+    const pctFacebookEl = document.getElementById('pctFacebook');
+    const pctOthersEl = document.getElementById('pctOthers');
+    const recentConvosListEl = document.getElementById('recentConvosList');
 
-    const logoutButton =
-        document.getElementById('logoutButton');
+    // State & Request ID Trackers (to prevent race conditions / stale overrides)
+    let currentGlobalRange = '30d';
+    let overviewReqSeq = 0;
+    let convosReqSeq = 0;
+    let leadsReqSeq = 0;
+    let channelsReqSeq = 0;
 
-
-    function getCurrentPage() {
-
-        const path =
-            window.location.pathname;
-
-        if (
-            path === '/dashboard/' ||
-            path === '/dashboard/index.html'
-        ) {
-            return 'dashboard';
-        }
-
-        const match =
-            path.match(
-                /\/dashboard\/([^/]+)\.html$/
-            );
-
-        return match
-            ? match[1]
-            : 'dashboard';
-
+    /**
+     * Format numbers with commas (e.g., 12,340)
+     */
+    function formatNumber(num) {
+        if (num === null || num === undefined) return '—';
+        return Number(num).toLocaleString('en-US');
     }
 
+    /**
+     * Format percentage trend element with appropriate icon and styling
+     */
+    function renderTrend(el, changePct, isPointDiff = false) {
+        if (!el) return;
 
-    function activateSidebar() {
-
-        const currentPage =
-            getCurrentPage();
-
-        const links =
-            document.querySelectorAll(
-                '#sidebar-nav a[data-page]'
-            );
-
-        links.forEach(link => {
-
-            const isActive =
-                link.dataset.page === currentPage;
-
-            link.classList.toggle(
-                'active',
-                isActive
-            );
-
-        });
-
-        const activeLink =
-            document.querySelector(
-                `#sidebar-nav a[data-page="${currentPage}"]`
-            );
-
-        if (activeLink) {
-
-            const title =
-                activeLink.textContent.trim();
-
-            if (pageTitle) {
-                pageTitle.textContent = title;
-            }
-
-            if (contentTitle) {
-                contentTitle.textContent = title;
-            }
-
+        if (changePct === null || changePct === undefined) {
+            el.className = 'kpi-trend neutral';
+            el.textContent = 'N/A';
+            return;
         }
 
+        const num = Number(changePct);
+        const sign = num > 0 ? '+ ' : '';
+        const unit = '%';
+
+        if (num > 0) {
+            el.className = 'kpi-trend';
+            el.innerHTML = `
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="18 15 12 9 6 15"></polyline>
+                </svg>
+                ${sign}${Math.abs(num)}%
+            `;
+        } else if (num < 0) {
+            el.className = 'kpi-trend negative';
+            el.innerHTML = `
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+                - ${Math.abs(num)}%
+            `;
+        } else {
+            el.className = 'kpi-trend neutral';
+            el.textContent = '0.0%';
+        }
     }
 
+    /**
+     * Get user initials safely:
+     * - Multi-word: First letter of first word + First letter of last word ("Tarun Owner" -> "TO", "Amit Sharma" -> "AS")
+     * - Single-word: First letter only ("Priya" -> "P", "Tarun" -> "T")
+     */
+    function getInitials(name, email) {
+        if (typeof window.getInitials === 'function') {
+            const displayName = (name && name.trim()) ? name.trim() : ((email && email.trim()) ? email.trim() : 'Account');
+            return window.getInitials(displayName);
+        }
+        const text = (name && name.trim()) ? name.trim() : ((email && email.trim()) ? email.trim() : 'Account');
+        const parts = text.split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return 'A';
+        if (parts.length === 1) return Array.from(parts[0])[0].toUpperCase();
+        return (Array.from(parts[0])[0] + Array.from(parts[parts.length - 1])[0]).toUpperCase();
+    }
 
+    /**
+     * HTML entity escaping to protect against XSS
+     */
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Human readable relative timestamp
+     */
+    function formatTimeAgo(dateStr) {
+        if (!dateStr) return 'Just now';
+        const date = new Date(dateStr);
+        const now = new Date();
+        const diffMs = now - date;
+        if (isNaN(diffMs) || diffMs < 0) return 'Just now';
+        const diffMins = Math.floor(diffMs / 60000);
+        if (diffMins < 1) return 'Just now';
+        if (diffMins < 60) return `${diffMins} min ago`;
+        const diffHours = Math.floor(diffMins / 60);
+        if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+        const diffDays = Math.floor(diffHours / 24);
+        return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+    }
+
+    /**
+     * Load authenticated user session
+     */
     async function loadSession() {
+        try {
+            let data = null;
+            if (typeof window.__getSaasSession === 'function') {
+                try {
+                    data = await window.__getSaasSession();
+                } catch (e) {
+                    // Fallback to direct fetch
+                }
+            }
 
-        const response =
-            await fetch(
-                '/api/auth/session.php',
-                {
+            if (!data) {
+                const response = await fetch('/api/auth/session.php', {
                     method: 'GET',
                     credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json'
-                    }
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (!response.ok) {
+                    window.location.href = '/login/';
+                    return false;
                 }
-            );
 
-        let data = null;
-
-        try {
-            data = await response.json();
-        } catch (error) {
-            data = null;
-        }
-
-        if (
-            !response.ok ||
-            !data ||
-            !data.success
-        ) {
-            window.location.href =
-                '/login/';
-
-            return false;
-        }
-
-        if (data.user) {
-
-            userName.textContent =
-                data.user.name ||
-                data.user.email ||
-                'User';
-
-        }
-
-        return true;
-
-    }
-
-
-    async function logout() {
-
-        logoutButton.disabled = true;
-
-        try {
-
-            const response =
-                await fetch(
-                    '/api/auth/logout.php',
-                    {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: {
-                            'Accept': 'application/json'
-                        }
-                    }
-                );
-
-            if (!response.ok) {
-                throw new Error(
-                    'Logout failed.'
-                );
+                data = await response.json();
             }
 
+            if (!data || !data.success || !data.user) {
+                window.location.href = '/login/';
+                return false;
+            }
+
+            const user = data.user;
+            const displayName = (user.name && user.name.trim()) ? user.name.trim() : ((user.email && user.email.trim()) ? user.email.trim() : 'Account');
+            const roleName = (data.role && data.role.name) || (user.role && user.role.name) || '';
+            const initials = getInitials(displayName, user.email);
+
+            if (userNameEl) userNameEl.textContent = displayName;
+            if (userRoleEl && !userRoleEl.classList.contains('user-profile-name')) {
+                if (roleName) userRoleEl.textContent = roleName;
+            }
+            if (userAvatarEl) {
+                userAvatarEl.textContent = initials;
+                userAvatarEl.setAttribute('title', displayName);
+            }
+
+            return true;
         } catch (error) {
-
-            console.error(
-                'Logout error:',
-                error
-            );
-
-        } finally {
-
-            window.location.href =
-                '/login/';
-
+            console.error('Session load error:', error);
+            window.location.href = '/login/';
+            return false;
         }
-
     }
 
-
-    sidebarToggle.addEventListener(
-        'click',
-        () => {
-
-            sidebar.classList.toggle(
-                'open'
-            );
-
-        }
-    );
-
-
-    document
-        .querySelectorAll('#sidebar-nav a')
-        .forEach(link => {
-
-            link.addEventListener(
-                'click',
-                () => {
-
-                    sidebar.classList.remove(
-                        'open'
-                    );
-
-                }
-            );
-
-        });
-
-
-    logoutButton.addEventListener(
-        'click',
-        logout
-    );
-
-
-    async function init() {
+    /**
+     * Load Overview 6 KPI Cards from real database calculations
+     */
+    async function loadOverviewKPIs(range) {
+        const seq = ++overviewReqSeq;
 
         try {
+            const res = await fetch(`/api/analytics/overview.php?range=${encodeURIComponent(range)}`, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
 
-            const authenticated =
-                await loadSession();
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-            if (!authenticated) {
+            const json = await res.json();
+            if (seq !== overviewReqSeq) return; // Discard stale response
+
+            if (!json || !json.success || !json.kpis) {
+                throw new Error('Invalid overview response shape');
+            }
+
+            const k = json.kpis;
+
+            // Update date range display label if provided
+            if (json.date_range && json.date_range.label && dateRangeTextEl) {
+                dateRangeTextEl.textContent = json.date_range.label;
+            }
+
+            // 1. Conversations
+            if (kpiConvosEl) {
+                kpiConvosEl.textContent = formatNumber(k.conversations?.value ?? 0);
+            }
+            renderTrend(kpiConvosTrendEl, k.conversations?.change_pct);
+
+            // 2. Leads
+            if (kpiLeadsEl) {
+                kpiLeadsEl.textContent = formatNumber(k.leads_generated?.value ?? 0);
+            }
+            renderTrend(kpiLeadsTrendEl, k.leads_generated?.change_pct);
+
+            // 3. AI Messages
+            if (kpiAiMsgsEl) {
+                kpiAiMsgsEl.textContent = formatNumber(k.ai_messages?.value ?? 0);
+            }
+            renderTrend(kpiAiMsgsTrendEl, k.ai_messages?.change_pct);
+
+            // 4. Resolution Rate
+            if (kpiResolutionEl) {
+                const totalConvs = k.conversations?.value ?? 0;
+                if (totalConvs === 0) {
+                    kpiResolutionEl.textContent = 'N/A';
+                    renderTrend(kpiResolutionTrendEl, null);
+                } else {
+                    const resPct = k.resolution_rate?.value_pct ?? 0;
+                    kpiResolutionEl.textContent = `${resPct}%`;
+                    renderTrend(kpiResolutionTrendEl, k.resolution_rate?.change_pct, true);
+                }
+            }
+
+            // 5. Active Users
+            if (kpiActiveUsersEl) {
+                const activeVal = k.active_users?.value ?? k.unique_users?.value ?? 0;
+                const activeChange = k.active_users?.change_pct ?? k.unique_users?.change_pct;
+                kpiActiveUsersEl.textContent = formatNumber(activeVal);
+                renderTrend(kpiActiveUsersTrendEl, activeChange);
+            }
+
+            // 6. Total Usage
+            if (kpiTotalUsageEl) {
+                const usage = k.total_usage;
+                const formatted = usage?.formatted ?? `${usage?.value ?? 0} tokens`;
+                kpiTotalUsageEl.textContent = formatted;
+
+                if (kpiTotalUsageSubEl) {
+                    if (usage?.change_pct !== null && usage?.change_pct !== undefined) {
+                        renderTrend(kpiTotalUsageSubEl, usage.change_pct);
+                    } else {
+                        kpiTotalUsageSubEl.className = 'kpi-trend neutral';
+                        kpiTotalUsageSubEl.textContent = 'tokens';
+                    }
+                }
+            }
+
+        } catch (err) {
+            console.error('Error fetching overview KPIs:', err);
+            if (seq === overviewReqSeq) {
+                if (kpiConvosEl) kpiConvosEl.textContent = '—';
+                if (kpiLeadsEl) kpiLeadsEl.textContent = '—';
+                if (kpiAiMsgsEl) kpiAiMsgsEl.textContent = '—';
+                if (kpiResolutionEl) kpiResolutionEl.textContent = '—';
+                if (kpiActiveUsersEl) kpiActiveUsersEl.textContent = '—';
+                if (kpiTotalUsageEl) kpiTotalUsageEl.textContent = '—';
+            }
+        }
+    }
+
+    /**
+     * Render Conversations Wave/Line Chart dynamically
+     */
+    async function loadConversationsChart(range) {
+        if (!convosChartContainer) return;
+        const seq = ++convosReqSeq;
+
+        try {
+            const res = await fetch(`/api/analytics/conversations.php?range=${encodeURIComponent(range)}`, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            if (seq !== convosReqSeq) return;
+
+            const series = Array.isArray(json.series) ? json.series : [];
+            renderConversationsSvg(series);
+        } catch (err) {
+            console.error('Error fetching conversations trends:', err);
+            if (seq === convosReqSeq) {
+                convosChartContainer.innerHTML = `
+                    <div style="height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dash-text-muted); font-size: 13px;">
+                        Unable to load conversation trends
+                    </div>
+                `;
+            }
+        }
+    }
+
+    function renderConversationsSvg(series) {
+        if (!convosChartContainer) return;
+
+        if (!series || series.length === 0) {
+            convosChartContainer.innerHTML = `
+                <div style="height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dash-text-muted); font-size: 13px;">
+                    No conversation data for this period
+                </div>
+            `;
+            return;
+        }
+
+        const maxVal = Math.max(...series.map(s => s.conversations || 0), 1);
+        const N = series.length;
+        const xMin = 40;
+        const xMax = 470;
+        const yBase = 190;
+        const yTop = 40;
+        const plotHeight = yBase - yTop; // 150px
+
+        // Map series to coordinates
+        const points = series.map((s, i) => {
+            const x = N === 1 ? (xMin + xMax) / 2 : xMin + (i / (N - 1)) * (xMax - xMin);
+            const val = s.conversations || 0;
+            const y = yBase - (val / maxVal) * plotHeight;
+            return { x, y, val, label: s.label };
+        });
+
+        // Generate smooth cubic bezier SVG path
+        let linePath = `M ${points[0].x} ${points[0].y}`;
+        for (let i = 0; i < points.length - 1; i++) {
+            const p0 = points[i === 0 ? 0 : i - 1];
+            const p1 = points[i];
+            const p2 = points[i + 1];
+            const p3 = points[i + 2] || p2;
+
+            const cp1x = p1.x + (p2.x - p0.x) / 6;
+            const cp1y = p1.y + (p2.y - p0.y) / 6;
+            const cp2x = p2.x - (p3.x - p1.x) / 6;
+            const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+            linePath += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+        }
+
+        // Area path
+        const firstPt = points[0];
+        const lastPt = points[points.length - 1];
+        const areaPath = `${linePath} L ${lastPt.x} ${yBase} L ${firstPt.x} ${yBase} Z`;
+
+        // Select evenly spaced axis labels (approx 5 to 6 labels)
+        const step = Math.max(1, Math.floor(N / 5));
+        const axisIndices = [];
+        for (let i = 0; i < N; i += step) {
+            axisIndices.push(i);
+        }
+        if (axisIndices[axisIndices.length - 1] !== N - 1) {
+            axisIndices.push(N - 1);
+        }
+
+        const labelsSvg = axisIndices.map(idx => {
+            const pt = points[idx];
+            return `<text x="${pt.x.toFixed(1)}" y="210" text-anchor="middle" class="chart-axis-text">${escapeHtml(pt.label)}</text>`;
+        }).join('');
+
+        // Interactive point circles
+        const circlesSvg = points.map(pt => `
+            <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" class="chart-point">
+                <title>${escapeHtml(pt.label)}: ${pt.val} conversation${pt.val !== 1 ? 's' : ''}</title>
+            </circle>
+        `).join('');
+
+        convosChartContainer.innerHTML = `
+            <svg class="chart-svg" viewBox="0 0 500 220" preserveAspectRatio="none">
+                <defs>
+                    <linearGradient id="conversationsGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#6366f1" stop-opacity="0.45"/>
+                        <stop offset="100%" stop-color="#6366f1" stop-opacity="0.0"/>
+                    </linearGradient>
+                </defs>
+                <line x1="30" y1="40" x2="480" y2="40" class="chart-grid-line"/>
+                <line x1="30" y1="90" x2="480" y2="90" class="chart-grid-line"/>
+                <line x1="30" y1="140" x2="480" y2="140" class="chart-grid-line"/>
+                <line x1="30" y1="190" x2="480" y2="190" stroke="#e2e8f0" stroke-width="1"/>
+
+                <path d="${areaPath}" class="chart-area" id="convosChartArea"/>
+                <path d="${linePath}" class="chart-line" id="convosChartLine"/>
+
+                ${circlesSvg}
+                ${labelsSvg}
+            </svg>
+        `;
+    }
+
+    /**
+     * Render Leads Bar Chart dynamically
+     */
+    async function loadLeadsChart(range) {
+        if (!leadsChartContainer) return;
+        const seq = ++leadsReqSeq;
+
+        try {
+            const res = await fetch(`/api/analytics/leads.php?range=${encodeURIComponent(range)}`, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            if (seq !== leadsReqSeq) return;
+
+            const series = Array.isArray(json.series) ? json.series : [];
+            renderLeadsSvg(series);
+        } catch (err) {
+            console.error('Error fetching leads trends:', err);
+            if (seq === leadsReqSeq) {
+                leadsChartContainer.innerHTML = `
+                    <div style="height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dash-text-muted); font-size: 13px;">
+                        Unable to load lead trends
+                    </div>
+                `;
+            }
+        }
+    }
+
+    function renderLeadsSvg(series) {
+        if (!leadsChartContainer) return;
+
+        if (!series || series.length === 0) {
+            leadsChartContainer.innerHTML = `
+                <div style="height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dash-text-muted); font-size: 13px;">
+                    No lead data for this period
+                </div>
+            `;
+            return;
+        }
+
+        const maxVal = Math.max(...series.map(s => s.leads || 0), 1);
+        const N = series.length;
+        const xMin = 40;
+        const xMax = 470;
+        const yBase = 190;
+        const yTop = 40;
+        const plotHeight = yBase - yTop; // 150px
+
+        const availableWidth = (xMax - xMin) / N;
+        const barWidth = Math.max(4, Math.min(22, availableWidth * 0.65));
+
+        const barsSvg = series.map((s, i) => {
+            const cx = xMin + (i + 0.5) * availableWidth;
+            const x = (cx - barWidth / 2).toFixed(1);
+            const val = s.leads || 0;
+            const h = Math.max(val > 0 ? 4 : 0, (val / maxVal) * plotHeight);
+            const y = (yBase - h).toFixed(1);
+
+            return `
+                <rect x="${x}" y="${y}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" class="chart-bar" rx="3">
+                    <title>${escapeHtml(s.label)}: ${val} lead${val !== 1 ? 's' : ''}</title>
+                </rect>
+            `;
+        }).join('');
+
+        // Select evenly spaced axis labels
+        const step = Math.max(1, Math.floor(N / 5));
+        const axisIndices = [];
+        for (let i = 0; i < N; i += step) {
+            axisIndices.push(i);
+        }
+        if (axisIndices[axisIndices.length - 1] !== N - 1) {
+            axisIndices.push(N - 1);
+        }
+
+        const labelsSvg = axisIndices.map(idx => {
+            const s = series[idx];
+            const cx = (xMin + (idx + 0.5) * availableWidth).toFixed(1);
+            return `<text x="${cx}" y="210" text-anchor="middle" class="chart-axis-text">${escapeHtml(s.label)}</text>`;
+        }).join('');
+
+        leadsChartContainer.innerHTML = `
+            <svg class="chart-svg" viewBox="0 0 500 220" preserveAspectRatio="none">
+                <line x1="30" y1="40" x2="480" y2="40" class="chart-grid-line"/>
+                <line x1="30" y1="90" x2="480" y2="90" class="chart-grid-line"/>
+                <line x1="30" y1="140" x2="480" y2="140" class="chart-grid-line"/>
+                <line x1="30" y1="190" x2="480" y2="190" stroke="#e2e8f0" stroke-width="1"/>
+
+                ${barsSvg}
+                ${labelsSvg}
+            </svg>
+        `;
+    }
+
+    /**
+     * Load Channel Distribution Donut & Legend from real database calculations
+     */
+    async function loadChannelDistribution(range) {
+        const seq = ++channelsReqSeq;
+
+        try {
+            const res = await fetch(`/api/analytics/channels.php?range=${encodeURIComponent(range)}`, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            if (seq !== channelsReqSeq) return;
+
+            const totalConv = json.total_conversations !== undefined
+                ? json.total_conversations
+                : (json.channels ? json.channels.reduce((acc, c) => acc + (c.conversations || 0), 0) : 0);
+
+            if (donutTotalEl) {
+                donutTotalEl.textContent = formatNumber(totalConv);
+            }
+
+            // Dist values
+            const dist = json.distribution || {};
+            const websitePct = dist.website?.pct ?? (totalConv > 0 ? 100.0 : 0.0);
+            const whatsappPct = dist.whatsapp?.pct ?? 0.0;
+            const instagramPct = dist.instagram?.pct ?? 0.0;
+            const facebookPct = dist.facebook?.pct ?? 0.0;
+            const othersPct = dist.others?.pct ?? 0.0;
+
+            if (pctWebsiteEl) pctWebsiteEl.textContent = `${websitePct}%`;
+            if (pctWhatsAppEl) pctWhatsAppEl.textContent = `${whatsappPct}%`;
+            if (pctInstagramEl) pctInstagramEl.textContent = `${instagramPct}%`;
+            if (pctFacebookEl) pctFacebookEl.textContent = `${facebookPct}%`;
+            if (pctOthersEl) pctOthersEl.textContent = `${othersPct}%`;
+
+            // Draw Donut Segments
+            if (donutSegmentsGroup) {
+                donutSegmentsGroup.innerHTML = '';
+
+                if (totalConv > 0) {
+                    const segments = [
+                        { name: 'Website Chat', pct: websitePct, color: '#3b82f6', count: dist.website?.count ?? totalConv },
+                        { name: 'WhatsApp', pct: whatsappPct, color: '#25d366', count: dist.whatsapp?.count ?? 0 },
+                        { name: 'Instagram', pct: instagramPct, color: '#e1306c', count: dist.instagram?.count ?? 0 },
+                        { name: 'Facebook', pct: facebookPct, color: '#1877f2', count: dist.facebook?.count ?? 0 },
+                        { name: 'Others', pct: othersPct, color: '#94a3b8', count: dist.others?.count ?? 0 }
+                    ].filter(s => s.pct > 0);
+
+                    // Starting offset at 25 (top 12 o'clock in SVG dasharray system)
+                    let currentOffset = 25;
+                    segments.forEach(seg => {
+                        const dasharray = `${seg.pct} ${100 - seg.pct}`;
+                        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                        circle.setAttribute('cx', '21');
+                        circle.setAttribute('cy', '21');
+                        circle.setAttribute('r', '15.91549430918954');
+                        circle.setAttribute('fill', 'transparent');
+                        circle.setAttribute('stroke', seg.color);
+                        circle.setAttribute('stroke-width', '4.5');
+                        circle.setAttribute('stroke-dasharray', dasharray);
+                        circle.setAttribute('stroke-dashoffset', currentOffset.toString());
+
+                        const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+                        title.textContent = `${seg.name}: ${seg.count} (${seg.pct}%)`;
+                        circle.appendChild(title);
+
+                        donutSegmentsGroup.appendChild(circle);
+                        currentOffset -= seg.pct;
+                    });
+                }
+            }
+        } catch (err) {
+            console.error('Error fetching channel distribution:', err);
+            if (seq === channelsReqSeq) {
+                if (donutTotalEl) donutTotalEl.textContent = '0';
+                if (pctWebsiteEl) pctWebsiteEl.textContent = '0%';
+                if (pctWhatsAppEl) pctWhatsAppEl.textContent = '0%';
+                if (pctInstagramEl) pctInstagramEl.textContent = '0%';
+                if (pctFacebookEl) pctFacebookEl.textContent = '0%';
+                if (pctOthersEl) pctOthersEl.textContent = '0%';
+            }
+        }
+    }
+
+    /**
+     * Load recent authenticated conversations from Conversations API
+     */
+    async function loadRecentConversations() {
+        if (!recentConvosListEl) return;
+
+        try {
+            const res = await fetch('/api/conversations/?limit=5', {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+            const json = await res.json();
+            const conversations = Array.isArray(json.conversations) ? json.conversations : [];
+
+            recentConvosListEl.innerHTML = '';
+
+            if (conversations.length === 0) {
+                recentConvosListEl.innerHTML = `
+                    <div style="padding: 24px 0; text-align: center; color: var(--dash-text-muted); font-size: 13px;">
+                        No conversations yet
+                    </div>
+                `;
                 return;
             }
 
-            activateSidebar();
+            conversations.slice(0, 4).forEach(c => {
+                const name = c.customer_name || c.contact_name || c.title || 'Guest User';
+                const channel = c.channel || 'Website';
+                const channelClass = `badge-${channel.toLowerCase()}`;
+                const initials = getInitials(name, null);
+                const timeAgo = formatTimeAgo(c.updated_at || c.created_at);
 
-        } catch (error) {
+                const item = document.createElement('a');
+                item.href = `/dashboard/conversations/?id=${encodeURIComponent(c.id || '')}`;
+                item.className = 'recent-convo-row';
+                item.innerHTML = `
+                    <div class="recent-convo-left">
+                        <div class="convo-user-avatar">${escapeHtml(initials)}</div>
+                        <div>
+                            <span class="convo-user-name">${escapeHtml(name)}</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 14px;">
+                        <span class="convo-channel-badge ${escapeHtml(channelClass)}">${escapeHtml(channel)}</span>
+                        <span class="convo-time-ago">${escapeHtml(timeAgo)}</span>
+                    </div>
+                `;
+                recentConvosListEl.appendChild(item);
+            });
+        } catch (err) {
+            console.error('Error fetching recent conversations:', err);
+            recentConvosListEl.innerHTML = `
+                <div style="padding: 24px 0; text-align: center; color: var(--dash-text-muted); font-size: 13px;">
+                    Unable to load recent conversations
+                </div>
+            `;
+        }
+    }
 
-            console.error(
-                'Dashboard initialization failed:',
-                error
-            );
+    /**
+     * Refresh all dashboard widgets with selected date range
+     */
+    function refreshDashboard(range) {
+        currentGlobalRange = range;
+        loadOverviewKPIs(range);
+        loadConversationsChart(range);
+        loadLeadsChart(range);
+        loadChannelDistribution(range);
+    }
 
-            window.location.href =
-                '/login/';
+    /**
+     * Map UI select values ('month', 'week', 'today') to analytics ranges
+     */
+    function mapSelectRange(val) {
+        if (val === 'week') return '7d';
+        if (val === 'today') return 'today';
+        return '30d';
+    }
 
+    /**
+     * Initialize Date Range Dropdown & Selectors
+     */
+    function setupDateRangeListeners() {
+        // Also listen for date range changes dispatched from the shared topbar
+        window.addEventListener('saas:daterangechange', (e) => {
+            if (e.detail && e.detail.range && e.detail.range !== currentGlobalRange) {
+                refreshDashboard(e.detail.range);
+            }
+        });
+
+        if (datePickerBtn && datePickerDropdown && !datePickerBtn.dataset.boundDashboardPicker) {
+            datePickerBtn.dataset.boundDashboardPicker = 'true';
+
+            datePickerBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const isExpanded = datePickerDropdown.classList.contains('show');
+                if (isExpanded) {
+                    datePickerDropdown.classList.remove('show');
+                    datePickerBtn.setAttribute('aria-expanded', 'false');
+                } else {
+                    datePickerDropdown.classList.add('show');
+                    datePickerBtn.setAttribute('aria-expanded', 'true');
+                }
+            });
+
+            // Close dropdown when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!datePickerDropdown.contains(e.target) && !datePickerBtn.contains(e.target)) {
+                    datePickerDropdown.classList.remove('show');
+                    datePickerBtn.setAttribute('aria-expanded', 'false');
+                }
+            });
+
+            // Handle option clicks
+            const options = datePickerDropdown.querySelectorAll('.date-picker-option');
+            options.forEach(opt => {
+                opt.addEventListener('click', () => {
+                    options.forEach(o => o.classList.remove('active'));
+                    opt.classList.add('active');
+
+                    const range = opt.getAttribute('data-range') || '30d';
+                    if (dateRangeTextEl) {
+                        dateRangeTextEl.textContent = opt.textContent.trim();
+                    }
+
+                    datePickerDropdown.classList.remove('show');
+                    datePickerBtn.setAttribute('aria-expanded', 'false');
+
+                    refreshDashboard(range);
+                });
+            });
         }
 
+        // Sub-chart select dropdowns
+        if (convosRangeSelect) {
+            convosRangeSelect.addEventListener('change', (e) => {
+                const targetRange = mapSelectRange(e.target.value);
+                loadConversationsChart(targetRange);
+            });
+        }
+
+        if (leadsRangeSelect) {
+            leadsRangeSelect.addEventListener('change', (e) => {
+                const targetRange = mapSelectRange(e.target.value);
+                loadLeadsChart(targetRange);
+            });
+        }
+    }
+
+    /**
+     * Logout handler
+     */
+    async function logout() {
+        if (logoutButton) logoutButton.disabled = true;
+
+        try {
+            await fetch('/api/auth/logout.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+        } catch (error) {
+            console.error('Logout error:', error);
+        } finally {
+            window.location.href = '/login/';
+        }
+    }
+
+    if (logoutButton) {
+        logoutButton.addEventListener('click', logout);
+    }
+
+    // Initialize Page
+    async function init() {
+        if (window.__topbarReadyPromise) {
+            await window.__topbarReadyPromise;
+        }
+
+        // Re-query topbar elements now that shared component has mounted
+        userNameEl = document.getElementById('userName');
+        userRoleEl = document.getElementById('userRole');
+        userAvatarEl = document.getElementById('userAvatar');
+        logoutButton = document.getElementById('logoutButton');
+        datePickerBtn = document.getElementById('datePickerBtn');
+        datePickerDropdown = document.getElementById('datePickerDropdown');
+        dateRangeTextEl = document.getElementById('dateRangeText');
+
+        if (logoutButton && !logoutButton.dataset.boundLogout) {
+            logoutButton.dataset.boundLogout = 'true';
+            logoutButton.addEventListener('click', logout);
+        }
+
+        const authenticated = await loadSession();
+        if (authenticated) {
+            setupDateRangeListeners();
+            refreshDashboard('30d');
+            loadRecentConversations();
+        }
     }
 
     init();
-
 })();
-
-
-
-
-
-

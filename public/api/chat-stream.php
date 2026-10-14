@@ -5,6 +5,7 @@ header('Cache-Control: no-cache');
 header('Connection: keep-alive');
 header('X-Accel-Buffering: no');
 
+require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../app/Services/OllamaService.php';
 require_once __DIR__ . '/../../app/Services/RAGService.php';
 
@@ -228,7 +229,7 @@ try {
      */
 
     $stmt = $pdo->prepare(
-        'SELECT system_prompt, welcome_message
+        'SELECT id, organization_id, system_prompt, welcome_message
          FROM bots
          WHERE id = ?
          AND status = "active"
@@ -290,12 +291,31 @@ try {
         ]);
 
         $conversationId =
-            $pdo->lastInsertId();
+            (int)$pdo->lastInsertId();
+
+        if (!empty($bot['organization_id'])) {
+            \App\Services\WebhookService::dispatch('conversation.created', [
+                'conversation_id' => $conversationId,
+                'bot_id' => $botId,
+                'session_id' => $sessionId,
+                'title' => substr($message, 0, 100),
+                'created_at' => gmdate('Y-m-d\TH:i:s\Z')
+            ], (int)$bot['organization_id']);
+
+            \App\Services\AutomationEngine::handleEvent('conversation.created', [
+                'conversation_id' => $conversationId,
+                'bot_id' => $botId,
+                'session_id' => $sessionId,
+                'title' => substr($message, 0, 100),
+                'status' => 'open',
+                'created_at' => gmdate('Y-m-d\TH:i:s\Z')
+            ], (int)$bot['organization_id']);
+        }
 
     } else {
 
         $conversationId =
-            $conversation['id'];
+            (int)$conversation['id'];
     }
 
     /*
