@@ -284,6 +284,27 @@
 
                         </div>
 
+                        <!-- Authorized Domains (Domain Allowlist) Card -->
+                        <div class="card">
+
+                            <div class="card-header">
+                                <div class="card-title-group">
+                                    <h3>Authorized Domains (Allowlist)</h3>
+                                    <p class="card-subtitle">Authorize websites permitted to embed this chatbot. Unlisted domains will receive a 403 Forbidden error.</p>
+                                </div>
+                            </div>
+
+                            <form id="addDomainForm" class="domain-input-group" style="display:flex; gap:8px; margin-bottom:16px;">
+                                <input type="text" id="newDomainInput" class="form-input" placeholder="e.g. yourwebsite.com or localhost" style="flex:1;" required>
+                                <button type="submit" id="addDomainBtn" class="primary-button btn-sm">Add Domain</button>
+                            </form>
+
+                            <div id="domainsListContainer" class="domains-list">
+                                <div class="domains-empty-text" style="color:#6b7280; font-size:13px;">Loading authorized domains...</div>
+                            </div>
+
+                        </div>
+
                     </div>
 
                     <!-- Right Column: Live Interactive Preview -->

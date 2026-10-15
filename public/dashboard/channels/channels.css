@@ -1041,3 +1041,54 @@ input:checked + .slider:before {
         margin-top: 10px;
     }
 }
+
+/* Domain Allowlist Styles */
+.domains-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.domain-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.domain-item-host {
+    font-family: monospace;
+    font-weight: 600;
+    color: #111827;
+}
+
+.domain-item-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #ecfdf5;
+    color: #059669;
+}
+
+.domain-remove-btn {
+    background: transparent;
+    border: 0;
+    color: #9ca3af;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    transition: color 0.15s;
+}
+
+.domain-remove-btn:hover {
+    color: #dc2626;
+}
+

@@ -191,22 +191,28 @@ try {
             exit;
         }
 
-        $stmt = $pdo->prepare(
-            'SELECT id
-             FROM bot_domains
-             WHERE bot_id = ?
-             AND domain = ?
-             AND verified = 1
-             LIMIT 1'
-        );
+        $originClean = strtolower($originHost);
+        $isLocalHost = in_array($originClean, ['localhost', '127.0.0.1', '::1'], true);
 
-        $stmt->execute([
-            $botId,
-            strtolower($originHost)
-        ]);
+        if ($isLocalHost) {
+            $domainAllowed = true;
+        } else {
+            $stmt = $pdo->prepare(
+                'SELECT id
+                 FROM bot_domains
+                 WHERE bot_id = ?
+                 AND domain = ?
+                 AND verified = 1
+                 LIMIT 1'
+            );
 
-        $domainAllowed =
-            $stmt->fetch();
+            $stmt->execute([
+                $botId,
+                $originClean
+            ]);
+
+            $domainAllowed = (bool)$stmt->fetch();
+        }
 
         if (!$domainAllowed) {
 

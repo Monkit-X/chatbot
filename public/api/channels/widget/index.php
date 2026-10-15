@@ -153,6 +153,15 @@ try {
         'last_conversation_at' => null
     ];
 
+    $stmtDomains = $db->prepare('
+        SELECT id, domain, verified, created_at
+        FROM bot_domains
+        WHERE bot_id = :bot_id
+        ORDER BY id ASC
+    ');
+    $stmtDomains->execute([':bot_id' => $botId]);
+    $allowedDomains = $stmtDomains->fetchAll(PDO::FETCH_ASSOC);
+
     // 6. Build embed snippet
     $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8080';
     $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
@@ -184,6 +193,7 @@ try {
             'created_at' => $apiKeyRow['created_at']
         ],
         'widget_settings' => $widgetSettings,
+        'allowed_domains' => $allowedDomains,
         'embed_code' => $embedCode,
         'script_url' => "{$baseUrl}/widget.js",
         'stats' => [

@@ -304,7 +304,50 @@
 
         if (launcherTextInput) launcherTextInput.value = settings.launcher_text || '';
         if (greetingInput) greetingInput.value = settings.greeting_message || data.selected_bot?.welcome_message || 'Hello! How can I help you today?';
+
+        renderDomainsList(data.allowed_domains, data.selected_bot?.id);
     }
+
+    function renderDomainsList(domains, botId) {
+        const container = document.getElementById('domainsListContainer');
+        if (!container) return;
+
+        if (!Array.isArray(domains) || domains.length === 0) {
+            container.innerHTML = '<div class="domains-empty-text" style="color:#6b7280; font-size:13px;">No custom domains added yet. (localhost & 127.0.0.1 are automatically permitted).</div>';
+            return;
+        }
+
+        container.innerHTML = domains.map(d => `
+            <div class="domain-item" data-id="${d.id}">
+                <div>
+                    <span class="domain-item-host">${escapeHtml(d.domain)}</span>
+                    <span class="domain-item-badge">✓ Authorized</span>
+                </div>
+                <button type="button" class="domain-remove-btn" title="Remove domain" onclick="window.__removeChannelDomain(${d.id}, ${botId})">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                </button>
+            </div>
+        `).join('');
+    }
+
+    window.__removeChannelDomain = async function(domainId, botId) {
+        if (!confirm('Are you sure you want to remove this authorized domain?')) return;
+        try {
+            const res = await fetch('/api/channels/widget/domains.php', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bot_id: botId, domain_id: domainId })
+            });
+            const resData = await res.json();
+            if (!res.ok || !resData.success) {
+                throw new Error(resData.error || 'Failed to remove domain');
+            }
+            showToast(resData.message || 'Domain removed successfully!', 'success');
+            loadWidgetConfig(botId);
+        } catch (err) {
+            showToast(err.message || 'Error removing domain', 'error');
+        }
+    };
 
     /* ==========================================================================
        LIVE PREVIEW ENGINE & FORM REACTIVITY
@@ -367,6 +410,41 @@
         // Form Submit
         if (form) {
             form.addEventListener('submit', handleWidgetSettingsSubmit);
+        }
+
+        // Add Authorized Domain Form Submit
+        const addDomainForm = document.getElementById('addDomainForm');
+        if (addDomainForm) {
+            addDomainForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const domainInput = document.getElementById('newDomainInput');
+                const domainVal = domainInput?.value.trim();
+                const botId = currentWidgetData?.selected_bot?.id;
+
+                if (!domainVal || !botId) return;
+
+                const addBtn = document.getElementById('addDomainBtn');
+                if (addBtn) addBtn.disabled = true;
+
+                try {
+                    const res = await fetch('/api/channels/widget/domains.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ bot_id: botId, domain: domainVal })
+                    });
+                    const resData = await res.json();
+                    if (!res.ok || !resData.success) {
+                        throw new Error(resData.error || 'Failed to authorize domain');
+                    }
+                    showToast(resData.message || 'Domain authorized successfully!', 'success');
+                    if (domainInput) domainInput.value = '';
+                    loadWidgetConfig(botId);
+                } catch (err) {
+                    showToast(err.message || 'Error authorizing domain', 'error');
+                } finally {
+                    if (addBtn) addBtn.disabled = false;
+                }
+            });
         }
 
         // Copy Embed Code
