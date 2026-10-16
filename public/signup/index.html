@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Up | Monk IT X AI Chatbot Platform</title>
+    <meta name="description" content="Create your Monk IT X organization account. Provision your private AI chatbot and customer workspace in seconds.">
+    <link rel="stylesheet" href="/login/css/login.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        .signup-card {
+            max-width: 480px;
+        }
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        @media (max-width: 500px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+        }
+        .form-hint {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+        .auth-footer {
+            margin-top: 24px;
+            text-align: center;
+            font-size: 0.875rem;
+            color: var(--muted);
+        }
+        .auth-footer a {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .auth-footer a:hover {
+            text-decoration: underline;
+        }
+        .terms-notice {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-top: 14px;
+            text-align: center;
+            line-height: 1.4;
+        }
+        .terms-notice a {
+            color: var(--text);
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+
+    <main class="login-page">
+        <section class="login-card signup-card">
+            
+            <div class="login-brand" style="text-align: center; margin-bottom: 24px;">
+                <a href="/" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 1.75rem;">🤖</span>
+                    <span style="font-size: 1.5rem; font-weight: 800; color: var(--text);">Monk IT <span style="color: #2563eb;">X</span></span>
+                </a>
+            </div>
+
+            <div class="login-header" style="text-align: center; margin-bottom: 24px;">
+                <h2 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 6px;">Start Your Free Workspace</h2>
+                <p style="color: var(--muted); font-size: 0.875rem;">Instant setup. 100 free AI messages per month. No credit card required.</p>
+            </div>
+
+            <form id="signupForm">
+                <div class="form-group">
+                    <label for="name">Full Name *</label>
+                    <input type="text" id="name" name="name" placeholder="e.g. Rahul Sharma" autocomplete="name" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Work Email *</label>
+                    <input type="email" id="email" name="email" placeholder="rahul@company.com" autocomplete="email" required>
+                    <div class="form-hint">Used for login and team invitations.</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="organization_name">Company / Workspace Name *</label>
+                    <input type="text" id="organization_name" name="organization_name" placeholder="e.g. Acme Tech Solutions" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password *</label>
+                    <input type="password" id="password" name="password" placeholder="At least 6 characters" autocomplete="new-password" minlength="6" required>
+                </div>
+
+                <button type="submit" id="signupButton" style="width: 100%; margin-top: 12px; background: #2563eb; color: #fff; border: none; padding: 12px; border-radius: 6px; font-weight: 600; font-size: 1rem; cursor: pointer;">
+                    Create Workspace & Launch AI
+                </button>
+
+                <div class="terms-notice">
+                    By signing up, you agree to our <a href="/terms/" target="_blank">Terms of Service</a> and <a href="/privacy/" target="_blank">Privacy Policy</a>.
+                </div>
+
+                <div id="signupStatus" class="login-status" hidden></div>
+            </form>
+
+            <div class="auth-footer">
+                Already have an account? <a href="/login/">Sign in here</a>
+            </div>
+        </section>
+    </main>
+
+    <script src="/signup/js/signup.js"></script>
+</body>
+</html>
+

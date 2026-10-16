@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Fleet Manager — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Tenant AI Agent Fleet</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">Monitor all tenant bot deployments, knowledge sources, authorized domains, and message volumes.</p>
+                    </div>
+                </div>
+
+                <div class="admin-card-body">
+                    <!-- Filters -->
+                    <div class="admin-filter-bar">
+                        <input type="text" id="agentSearch" class="admin-search-input" placeholder="Search by bot name or tenant organization...">
+                        
+                        <select id="agentStatusFilter" class="admin-select">
+                            <option value="">All Statuses</option>
+                            <option value="active">Active Fleet</option>
+                            <option value="inactive">Disabled Fleet</option>
+                        </select>
+                    </div>
+
+                    <!-- Fleet Table -->
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>AI Agent</th>
+                                    <th>Tenant / Org</th>
+                                    <th>Status</th>
+                                    <th>Knowledge Docs</th>
+                                    <th>Conversations</th>
+                                    <th>Messages Volume</th>
+                                    <th>Widget Public Key</th>
+                                    <th>Domains</th>
+                                    <th style="text-align:right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="agentsTableBody">
+                                <tr><td colspan="9" style="text-align:center; color:var(--admin-text-muted);">Loading agent fleet...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Inspect & Edit Agent Prompt Modal -->
+    <div id="agentConfigModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box" style="max-width: 680px;">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Inspect Agent Configuration</h3>
+                <button type="button" class="admin-modal-close" onclick="closeAgentConfigModal()">✕</button>
+            </div>
+            <div class="admin-modal-body">
+                <input type="hidden" id="modalBotId">
+                <div class="admin-form-group">
+                    <label class="admin-form-label">Agent Name & Tenant</label>
+                    <input type="text" id="modalBotName" class="admin-form-input" readonly style="background:#f8fafc;">
+                </div>
+
+                <div class="admin-form-group">
+                    <label class="admin-form-label">System Prompt (Grounding Instructions)</label>
+                    <textarea id="modalBotPrompt" class="admin-form-textarea" rows="6"></textarea>
+                </div>
+
+                <div class="admin-form-group">
+                    <label class="admin-form-label">Greeting / Welcome Message</label>
+                    <input type="text" id="modalBotWelcome" class="admin-form-input">
+                </div>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeAgentConfigModal()">Close</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSaveAgentConfig">Save Configuration</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/agents/js/agents.js"></script>
+</body>
+</html>
+

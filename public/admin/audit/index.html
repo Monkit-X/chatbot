@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform Audit Logs — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Platform Audit Trail & Security Events</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">Immutable event record of who did what, when, tenant scope, and metadata.</p>
+                    </div>
+                </div>
+
+                <div class="admin-card-body">
+                    <!-- Filters -->
+                    <div class="admin-filter-bar">
+                        <input type="text" id="auditSearch" class="admin-search-input" placeholder="Search action, tenant, or user email...">
+                        
+                        <select id="auditTenantFilter" class="admin-select">
+                            <option value="">All Tenants</option>
+                        </select>
+
+                        <select id="auditActionFilter" class="admin-select">
+                            <option value="">All Actions</option>
+                        </select>
+                    </div>
+
+                    <!-- Audit Table -->
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Event ID</th>
+                                    <th>Action</th>
+                                    <th>Tenant Scope</th>
+                                    <th>Actor / User</th>
+                                    <th>Target Resource</th>
+                                    <th>Metadata</th>
+                                    <th>IP Address</th>
+                                    <th>Timestamp</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditTableBody">
+                                <tr><td colspan="8" style="text-align:center; color:var(--admin-text-muted);">Loading audit trail...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Pagination -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px; font-size:0.85rem; color:var(--admin-text-muted);">
+                        <div id="auditPaginationInfo">Showing logs...</div>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" id="btnAuditPrev">Previous</button>
+                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" id="btnAuditNext">Next</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/audit/js/audit.js"></script>
+</body>
+</html>
+

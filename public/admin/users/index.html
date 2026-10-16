@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform User Management — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Platform Users</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">Manage all tenant members, roles, permissions, and security sessions.</p>
+                    </div>
+                    <button type="button" class="btn-admin btn-admin-primary" onclick="openCreateUserModal()">+ Add New User</button>
+                </div>
+
+                <div class="admin-card-body">
+                    <!-- Filters -->
+                    <div class="admin-filter-bar">
+                        <input type="text" id="userSearch" class="admin-search-input" placeholder="Search by name, email, or tenant...">
+                        
+                        <select id="userTenantFilter" class="admin-select">
+                            <option value="">All Tenants</option>
+                        </select>
+
+                        <select id="userRoleFilter" class="admin-select">
+                            <option value="">All Roles</option>
+                        </select>
+
+                        <select id="userStatusFilter" class="admin-select">
+                            <option value="">All Statuses</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                    </div>
+
+                    <!-- Users Table -->
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>User</th>
+                                    <th>Tenant / Organization</th>
+                                    <th>Role</th>
+                                    <th>Status</th>
+                                    <th>Last Login</th>
+                                    <th>Created At</th>
+                                    <th style="text-align:right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersTableBody">
+                                <tr><td colspan="7" style="text-align:center; color:var(--admin-text-muted);">Loading platform users...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Create User Modal -->
+    <div id="createUserModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Create Platform User</h3>
+                <button type="button" class="admin-modal-close" onclick="closeCreateUserModal()">✕</button>
+            </div>
+            <div class="admin-modal-body">
+                <form id="createUserForm">
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Full Name *</label>
+                        <input type="text" id="newUserName" class="admin-form-input" required placeholder="e.g. Priya Sharma">
+                    </div>
+
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Email Address *</label>
+                        <input type="email" id="newUserEmail" class="admin-form-input" required placeholder="priya@company.com">
+                    </div>
+
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Assign to Tenant Organization *</label>
+                        <select id="newUserOrg" class="admin-select" style="width:100%;" required></select>
+                    </div>
+
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Assign Role *</label>
+                        <select id="newUserRole" class="admin-select" style="width:100%;" required></select>
+                    </div>
+
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Temporary Password *</label>
+                        <input type="password" id="newUserPassword" class="admin-form-input" required placeholder="At least 6 characters" minlength="6">
+                    </div>
+                </form>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeCreateUserModal()">Cancel</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSubmitCreateUser">Create User</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change Role Modal -->
+    <div id="changeRoleModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Change User Role</h3>
+                <button type="button" class="admin-modal-close" onclick="closeChangeRoleModal()">✕</button>
+            </div>
+            <div class="admin-modal-body">
+                <input type="hidden" id="roleModalUserId">
+                <input type="hidden" id="roleModalOrgId">
+                <div class="admin-form-group">
+                    <label class="admin-form-label">User</label>
+                    <input type="text" id="roleModalUserName" class="admin-form-input" readonly style="background:#f8fafc;">
+                </div>
+                <div class="admin-form-group">
+                    <label class="admin-form-label">Select New Role</label>
+                    <select id="roleModalSelect" class="admin-select" style="width:100%;"></select>
+                </div>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeChangeRoleModal()">Cancel</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSubmitChangeRole">Update Role</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/users/js/users.js"></script>
+</body>
+</html>
+

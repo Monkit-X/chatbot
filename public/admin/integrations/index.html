@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform Integrations Infrastructure — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <!-- Platform Channels Cards Grid -->
+            <div style="margin-bottom: 24px;">
+                <h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 6px;">Supported Communication Channels</h2>
+                <p style="font-size: 0.85rem; color: var(--admin-text-muted); margin-bottom: 20px;">Platform-level connectors and routing infrastructure for tenant bots.</p>
+                
+                <div class="admin-stats-grid" id="channelsGrid">
+                    <!-- Populated dynamically via JS -->
+                </div>
+            </div>
+
+            <!-- Webhook Infrastructure Telemetry -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Outbound CRM & Webhook Relays</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;" id="webhookStatsDesc">Loading delivery rates...</p>
+                    </div>
+                </div>
+                <div class="admin-card-body" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Delivery ID</th>
+                                <th>Webhook / Target</th>
+                                <th>Tenant</th>
+                                <th>Event Type</th>
+                                <th>HTTP Status</th>
+                                <th>Latency</th>
+                                <th>Delivered At</th>
+                            </tr>
+                        </thead>
+                        <tbody id="webhookDeliveriesTableBody">
+                            <tr><td colspan="7" style="text-align:center;">Loading deliveries...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/integrations/js/integrations.js"></script>
+</body>
+</html>
+

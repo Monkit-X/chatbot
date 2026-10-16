@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tenant 360° Inspection — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        .tenant-profile-header {
+            background: #ffffff;
+            border: 1px solid var(--admin-card-border);
+            border-radius: var(--admin-radius-lg);
+            padding: 24px 32px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        .tab-nav {
+            display: flex;
+            gap: 8px;
+            border-bottom: 1px solid var(--admin-card-border);
+            margin-bottom: 24px;
+            overflow-x: auto;
+        }
+        .tab-btn {
+            padding: 10px 16px;
+            background: none;
+            border: none;
+            border-bottom: 2px solid transparent;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--admin-text-muted);
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .tab-btn.active {
+            color: var(--admin-primary);
+            border-bottom-color: var(--admin-primary);
+        }
+        .tab-pane {
+            display: none;
+        }
+        .tab-pane.active {
+            display: block;
+        }
+    </style>
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <!-- Back Button & Breadcrumb -->
+            <div style="margin-bottom: 16px;">
+                <a href="/admin/tenants/" class="btn-admin btn-admin-secondary btn-admin-sm">← Back to All Tenants</a>
+            </div>
+
+            <!-- Profile Summary Card -->
+            <div class="tenant-profile-header">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;">
+                        <h2 style="font-size: 1.5rem; font-weight: 800;" id="tenantName">Loading Tenant...</h2>
+                        <span id="tenantStatusBadge" class="badge">Checking</span>
+                        <span id="tenantPlanBadge" class="badge badge-info">Plan</span>
+                    </div>
+                    <div style="font-size: 0.85rem; color: var(--admin-text-muted);" id="tenantMetaInfo">
+                        Org ID: - | Slug: - | Created: -
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 10px;">
+                    <button type="button" class="btn-admin btn-admin-secondary" id="btnToggleStatus">Suspend/Activate</button>
+                </div>
+            </div>
+
+            <!-- Detail Tabs Navigation -->
+            <div class="tab-nav">
+                <button type="button" class="tab-btn active" onclick="switchDetailTab('tabUsers')">Users & Roles</button>
+                <button type="button" class="tab-btn" onclick="switchDetailTab('tabAgents')">AI Agents & API Keys</button>
+                <button type="button" class="tab-btn" onclick="switchDetailTab('tabDocs')">Knowledge Base</button>
+                <button type="button" class="tab-btn" onclick="switchDetailTab('tabConvs')">Recent Conversations</button>
+                <button type="button" class="tab-btn" onclick="switchDetailTab('tabLeads')">Captured Leads</button>
+                <button type="button" class="tab-btn" onclick="switchDetailTab('tabBilling')">Billing & Invoices</button>
+                <button type="button" class="tab-btn" onclick="switchDetailTab('tabIntegrations')">Integrations & Webhooks</button>
+                <button type="button" class="tab-btn" onclick="switchDetailTab('tabAudit')">Audit Trail</button>
+            </div>
+
+            <!-- Tab 1: Users & Roles -->
+            <div id="tabUsers" class="tab-pane active">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Tenant Members & Roles</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>User Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th></tr>
+                            </thead>
+                            <tbody id="detailUsersBody"><tr><td colspan="5" style="text-align:center;">Loading users...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: Agents & API Keys -->
+            <div id="tabAgents" class="tab-pane">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Configured AI Agents & Widget Keys</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Agent Name</th><th>Status</th><th>Public API Key</th><th>Domains</th><th>Conversations</th></tr>
+                            </thead>
+                            <tbody id="detailAgentsBody"><tr><td colspan="5" style="text-align:center;">Loading agents...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Knowledge Base Documents -->
+            <div id="tabDocs" class="tab-pane">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Vector Ingested Documents</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Document Name</th><th>File Type</th><th>Status</th><th>Uploaded At</th></tr>
+                            </thead>
+                            <tbody id="detailDocsBody"><tr><td colspan="4" style="text-align:center;">Loading documents...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 4: Conversations -->
+            <div id="tabConvs" class="tab-pane">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Recent Conversations</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>ID</th><th>Agent</th><th>Status</th><th>Messages</th><th>Updated At</th></tr>
+                            </thead>
+                            <tbody id="detailConvsBody"><tr><td colspan="5" style="text-align:center;">Loading conversations...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 5: Leads -->
+            <div id="tabLeads" class="tab-pane">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Captured Leads</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Contact Name</th><th>Email</th><th>Phone</th><th>Score</th><th>Status</th><th>Captured At</th></tr>
+                            </thead>
+                            <tbody id="detailLeadsBody"><tr><td colspan="6" style="text-align:center;">Loading leads...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 6: Billing & Invoices -->
+            <div id="tabBilling" class="tab-pane">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Billing & Invoice Records</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Invoice Number</th><th>Amount</th><th>Status</th><th>Billing Reason</th><th>Date</th></tr>
+                            </thead>
+                            <tbody id="detailInvoicesBody"><tr><td colspan="5" style="text-align:center;">Loading invoices...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 7: Integrations & Webhooks -->
+            <div id="tabIntegrations" class="tab-pane">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Configured Webhooks & Outbound Relays</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Webhook Name</th><th>Target URL</th><th>Events</th><th>Status</th></tr>
+                            </thead>
+                            <tbody id="detailWebhooksBody"><tr><td colspan="4" style="text-align:center;">Loading webhooks...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 8: Audit Trail -->
+            <div id="tabAudit" class="tab-pane">
+                <div class="admin-card">
+                    <div class="admin-card-header"><h3 class="admin-card-title">Tenant Audit Trail</h3></div>
+                    <div class="admin-card-body" style="padding:0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Action</th><th>Resource</th><th>IP Address</th><th>Timestamp</th></tr>
+                            </thead>
+                            <tbody id="detailAuditBody"><tr><td colspan="4" style="text-align:center;">Loading audit trail...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/tenants/js/detail.js"></script>
+</body>
+</html>
+

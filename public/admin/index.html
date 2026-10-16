@@ -3,137 +3,186 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Chatbot AI — Dashboard</title>
-
-    <link rel="stylesheet" href="/admin/css/admin.css">
+    <title>Super Admin Overview — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
+<body class="admin-body">
 
-<body class="admin-dashboard-page">
+    <!-- Sidebar injected via AdminShell -->
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
 
-    <header class="admin-header">
-        <div class="admin-brand">
-            <div class="brand-mark">M</div>
+    <!-- Main Content Shell -->
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
 
-            <div>
-                <h1>Chatbot AI</h1>
-                <p>Super Admin Panel</p>
-            </div>
-        </div>
-
-        <div class="admin-header-actions">
-            <span id="adminName">Admin</span>
-            <button id="logoutButton" type="button">Logout</button>
-        </div>
-    </header>
-
-    <main class="admin-container">
-
-        <section class="dashboard-header">
-            <div>
-                <h2>Dashboard</h2>
-                <p>Overview of your AI chatbot platform.</p>
-            </div>
-        </section>
-
-        <section class="stats-grid">
-
-            <div class="stat-card">
-                <span class="stat-label">Total Bots</span>
-                <strong id="totalBots">—</strong>
-            </div>
-
-            <div class="stat-card">
-                <span class="stat-label">Active Bots</span>
-                <strong id="activeBots">—</strong>
-            </div>
-
-            <div class="stat-card">
-                <span class="stat-label">Conversations</span>
-                <strong id="totalConversations">—</strong>
-            </div>
-
-            <div class="stat-card">
-                <span class="stat-label">Leads</span>
-                <strong id="totalLeads">—</strong>
-            </div>
-
-        </section>
-
-        <section class="dashboard-card">
-
-            <div class="card-header">
-                <div>
-                    <h3>Your Bots</h3>
-                    <p>Manage AI bots connected to your platform.</p>
+        <main class="admin-content">
+            <!-- Platform KPI Stat Grid -->
+            <div class="admin-stats-grid">
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Total Tenants</span>
+                        <div class="admin-stat-icon">🏢</div>
+                    </div>
+                    <div class="admin-stat-value" id="statTenants">-</div>
+                    <div class="admin-stat-desc" id="statTenantsDesc">Loading tenant metrics...</div>
                 </div>
 
-                <button id="refreshBots" type="button" class="secondary-button">
-                    Refresh
-                </button>
-            </div>
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Monthly Revenue (MRR)</span>
+                        <div class="admin-stat-icon" style="color: #10b981; background: #ecfdf5;">₹</div>
+                    </div>
+                    <div class="admin-stat-value" id="statMrr">-</div>
+                    <div class="admin-stat-desc" id="statMrrDesc">Active recurring billing</div>
+                </div>
 
-            <div id="botsLoading" class="loading-state">
-                Loading bots...
-            </div>
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Active AI Agents</span>
+                        <div class="admin-stat-icon">🤖</div>
+                    </div>
+                    <div class="admin-stat-value" id="statAgents">-</div>
+                    <div class="admin-stat-desc" id="statAgentsDesc">Across all tenant fleets</div>
+                </div>
 
-            <div id="botsError" class="error-state" hidden></div>
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Conversations & AI</span>
+                        <div class="admin-stat-icon">💬</div>
+                    </div>
+                    <div class="admin-stat-value" id="statConversations">-</div>
+                    <div class="admin-stat-desc" id="statMessagesDesc">Total messages processed</div>
+                </div>
 
-            <div class="table-wrapper">
-                <table id="botsTable" hidden>
-                    <thead>
-                        <tr>
-                            <th>ID</th>
-                            <th>Name</th>
-                            <th>Slug</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Qualified Leads</span>
+                        <div class="admin-stat-icon" style="color: #f59e0b; background: #fffbeb;">🎯</div>
+                    </div>
+                    <div class="admin-stat-value" id="statLeads">-</div>
+                    <div class="admin-stat-desc" id="statLeadsDesc">High-score leads captured</div>
+                </div>
 
-                    <tbody id="botsTableBody"></tbody>
-                </table>
-            </div>
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Platform Users</span>
+                        <div class="admin-stat-icon">👥</div>
+                    </div>
+                    <div class="admin-stat-value" id="statUsers">-</div>
+                    <div class="admin-stat-desc" id="statUsersDesc">Across all roles</div>
+                </div>
 
-        </section>
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Inference Volume</span>
+                        <div class="admin-stat-icon">⚡</div>
+                    </div>
+                    <div class="admin-stat-value" id="statUsage">-</div>
+                    <div class="admin-stat-desc">LLM & vector queries</div>
+                </div>
 
-        <section class="dashboard-card">
-
-            <div class="card-header">
-                <div>
-                    <h3>Quick Actions</h3>
-                    <p>Platform management shortcuts.</p>
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Open Tickets</span>
+                        <div class="admin-stat-icon">🎫</div>
+                    </div>
+                    <div class="admin-stat-value" id="statTickets">-</div>
+                    <div class="admin-stat-desc">Customer support queue</div>
                 </div>
             </div>
 
-            <div class="quick-actions">
+            <!-- Health & Subscriptions Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; margin-bottom: 24px;">
+                <!-- Infrastructure Health -->
+                <div class="admin-card" style="margin-bottom: 0;">
+                    <div class="admin-card-header">
+                        <h2 class="admin-card-title">Cluster & Engine Health</h2>
+                        <span class="badge badge-success" id="overallHealthBadge">Healthy</span>
+                    </div>
+                    <div class="admin-card-body">
+                        <div style="display: flex; flex-direction: column; gap: 16px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9;">
+                                <div>
+                                    <div style="font-weight: 600;">MySQL 8.0 Primary Cluster</div>
+                                    <div style="font-size: 0.8rem; color: var(--admin-text-muted);">Database & ACID Transactions</div>
+                                </div>
+                                <span class="badge badge-success">Operational</span>
+                            </div>
 
-                <button type="button" class="action-card" disabled>
-                    <strong>Manage Bots</strong>
-                    <span>Create and configure AI bots</span>
-                </button>
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9;">
+                                <div>
+                                    <div style="font-weight: 600;">Qdrant Vector Engine</div>
+                                    <div style="font-size: 0.8rem; color: var(--admin-text-muted);">Cosine Similarity & Embeddings</div>
+                                </div>
+                                <span class="badge" id="qdrantHealthBadge">Checking...</span>
+                            </div>
 
-                <button type="button" class="action-card" disabled>
-                    <strong>Knowledge Base</strong>
-                    <span>Upload and manage documents</span>
-                </button>
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9;">
+                                <div>
+                                    <div style="font-weight: 600;">Ollama LLM Runtime</div>
+                                    <div style="font-size: 0.8rem; color: var(--admin-text-muted);">Llama 3 & Mistral Local Inference</div>
+                                </div>
+                                <span class="badge" id="ollamaHealthBadge">Checking...</span>
+                            </div>
 
-                <button type="button" class="action-card" disabled>
-                    <strong>Conversations</strong>
-                    <span>View customer conversations</span>
-                </button>
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <div style="font-weight: 600;">Streaming Gateway (SSE)</div>
+                                    <div style="font-size: 0.8rem; color: var(--admin-text-muted);">Real-time Client Deliveries</div>
+                                </div>
+                                <span class="badge badge-success">Operational</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
-                <button type="button" class="action-card" disabled>
-                    <strong>Analytics</strong>
-                    <span>View platform usage</span>
-                </button>
-
+                <!-- Plans & Subscriptions Distribution -->
+                <div class="admin-card" style="margin-bottom: 0;">
+                    <div class="admin-card-header">
+                        <h2 class="admin-card-title">Tenant Plan Tiers & MRR</h2>
+                        <a href="/admin/billing/" class="btn-admin btn-admin-secondary btn-admin-sm">Manage Plans</a>
+                    </div>
+                    <div class="admin-card-body">
+                        <div id="plansListContainer" style="display: flex; flex-direction: column; gap: 14px;">
+                            <div style="color: var(--admin-text-muted);">Loading plan tiers...</div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-        </section>
+            <!-- Recent Platform Audit Feed -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <h2 class="admin-card-title">Recent Platform Audit Events</h2>
+                    <a href="/admin/audit/" class="btn-admin btn-admin-secondary btn-admin-sm">View Complete Trail</a>
+                </div>
+                <div class="admin-card-body" style="padding: 0;">
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Action</th>
+                                    <th>Tenant</th>
+                                    <th>Actor / User</th>
+                                    <th>Resource</th>
+                                    <th>Timestamp</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recentAuditTableBody">
+                                <tr><td colspan="6" style="text-align: center; color: var(--admin-text-muted);">Loading audit log...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
 
-    </main>
-
-    <script src="/admin/js/dashboard.js"></script>
-
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/js/overview.js"></script>
 </body>
 </html>

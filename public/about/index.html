@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About Us — Monk IT X AI Chatbot Platform</title>
+    <meta name="description" content="Discover the mission, technology, and privacy principles powering Monk IT X — the autonomous AI customer communication platform.">
+    <link rel="stylesheet" href="/marketing/css/marketing.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Header Navigation -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="/" class="brand-logo">
+                <div class="brand-logo-icon">🤖</div>
+                <span>Monk IT <span class="highlight">X</span></span>
+            </a>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="/features/" class="nav-link">Features</a>
+                <a href="/pricing/" class="nav-link">Pricing</a>
+                <a href="/integrations/" class="nav-link">Integrations</a>
+                <a href="/about/" class="nav-link active">About</a>
+                <a href="/faq/" class="nav-link">FAQ</a>
+                <a href="/contact/" class="nav-link">Contact</a>
+            </nav>
+
+            <div class="header-cta-group">
+                <a href="/login/" class="btn btn-text">Log In</a>
+                <a href="/signup/" class="btn btn-primary btn-sm">Sign Up Free</a>
+                <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle navigation">☰</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero-section" style="padding: 60px 0 60px;">
+        <div class="container hero-content">
+            <div class="hero-badge-wrap">
+                <span class="hero-badge">Our Mission</span>
+            </div>
+            <h1 class="hero-title">
+                Democratizing <span class="gradient-text">Private & Autonomous AI</span>
+            </h1>
+            <p class="hero-subtitle">
+                At Monk IT X, we believe businesses shouldn't have to choose between cutting-edge conversational intelligence and complete data sovereignty.
+            </p>
+        </div>
+    </section>
+
+    <!-- Company Story & Vision -->
+    <section class="section section-alt">
+        <div class="container">
+            <div class="grid-2-col" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 40px; align-items: center;">
+                <div>
+                    <h2 class="section-title" style="text-align: left; margin-bottom: 20px;">Built for Sovereignty, Scaled for Growth</h2>
+                    <p style="color: var(--text-secondary); line-height: 1.8; margin-bottom: 16px;">
+                        Modern businesses depend on artificial intelligence to qualify leads, solve customer tickets, and support users 24/7. However, sending proprietary customer conversations and private company documentation to third-party closed APIs creates severe security, compliance, and budget risks.
+                    </p>
+                    <p style="color: var(--text-secondary); line-height: 1.8; margin-bottom: 24px;">
+                        Monk IT X was created to provide a self-contained, enterprise-grade AI chatbot platform that combines high-performance local LLM execution with lightning-fast vector search (Qdrant) and automated lead-capturing workflows — all in one isolated, tenant-isolated architecture.
+                    </p>
+                    <div style="display: flex; gap: 20px;">
+                        <div>
+                            <div style="font-size: 2rem; font-weight: 800; color: var(--accent);">99.9%</div>
+                            <div style="font-size: 0.875rem; color: var(--text-muted);">Uptime SLA</div>
+                        </div>
+                        <div style="border-left: 1px solid var(--border-color); padding-left: 20px;">
+                            <div style="font-size: 2rem; font-weight: 800; color: var(--accent);">150ms</div>
+                            <div style="font-size: 0.875rem; color: var(--text-muted);">Median TTFT</div>
+                        </div>
+                        <div style="border-left: 1px solid var(--border-color); padding-left: 20px;">
+                            <div style="font-size: 2rem; font-weight: 800; color: var(--accent);">100%</div>
+                            <div style="font-size: 0.875rem; color: var(--text-muted);">Data Isolation</div>
+                        </div>
+                    </div>
+                </div>
+                <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 32px; box-shadow: var(--shadow-sm);">
+                    <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 16px;">Core Architectural Pillars</h3>
+                    <div style="display: flex; flex-direction: column; gap: 20px;">
+                        <div style="display: flex; gap: 16px;">
+                            <span style="font-size: 1.5rem;">🛡️</span>
+                            <div>
+                                <h4 style="font-weight: 600; margin-bottom: 4px;">Zero Third-Party Vendor Leaks</h4>
+                                <p style="font-size: 0.875rem; color: var(--text-secondary); line-height: 1.6;">Embeddings and language inference can execute directly on your self-hosted infrastructure via Ollama and Qdrant.</p>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 16px;">
+                            <span style="font-size: 1.5rem;">🏢</span>
+                            <div>
+                                <h4 style="font-weight: 600; margin-bottom: 4px;">True Multi-Tenant Isolation</h4>
+                                <p style="font-size: 0.875rem; color: var(--text-secondary); line-height: 1.6;">Every tenant organization operates in a strictly separated database namespace with role-based access control and quota enforcement.</p>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 16px;">
+                            <span style="font-size: 1.5rem;">⚡</span>
+                            <div>
+                                <h4 style="font-weight: 600; margin-bottom: 4px;">Streaming-First Engine</h4>
+                                <p style="font-size: 0.875rem; color: var(--text-secondary); line-height: 1.6;">Server-Sent Events (SSE) deliver instant, token-by-token natural responses to web widgets and omnichannel APIs.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tech Stack Highlight -->
+    <section class="section">
+        <div class="container">
+            <div class="section-header">
+                <span class="hero-badge">Under the Hood</span>
+                <h2 class="section-title">Engineered With Resilient Technologies</h2>
+                <p class="section-subtitle">A zero-bloat stack crafted for horizontal scalability, sub-millisecond retrieval, and rock-solid reliability.</p>
+            </div>
+            <div class="features-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">🧠</div>
+                    <h3 class="feature-title">Ollama Engine</h3>
+                    <p class="feature-desc">Runs modern foundational open models (Llama 3, Mistral, Gemma) with high-throughput quantized inference.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🔍</div>
+                    <h3 class="feature-title">Qdrant Vector Database</h3>
+                    <p class="feature-desc">Production-grade vector search engine providing cosine similarity ranking and payload filtering across millions of vectors.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🐘</div>
+                    <h3 class="feature-title">MySQL 8.0 & PDO</h3>
+                    <p class="feature-desc">ACID transactional integrity for organizations, team members, automated rules, billing, and audit logging.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">⚡</div>
+                    <h3 class="feature-title">PHP 8.2 Engine</h3>
+                    <p class="feature-desc">High concurrency, typed business logic services, and SSE streaming pipeline without bloated runtime overhead.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🐳</div>
+                    <h3 class="feature-title">Docker Orchestration</h3>
+                    <p class="feature-desc">Containerized microservices stack with isolated internal network bridges for web, database, cache, and vector nodes.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">💳</div>
+                    <h3 class="feature-title">Razorpay Payments</h3>
+                    <p class="feature-desc">Seamless automated billing subscriptions, recurring invoice generation, and real-time webhook verification.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="section cta-section">
+        <div class="container cta-content">
+            <h2 class="cta-title">Ready to Experience Sovereign AI?</h2>
+            <p class="cta-subtitle">Launch your custom knowledge-grounded AI chatbot in less than 5 minutes.</p>
+            <div class="hero-actions">
+                <a href="/signup/" class="btn btn-primary btn-lg">Start Free Trial</a>
+                <a href="/contact/" class="btn btn-secondary btn-lg">Talk to Sales</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="container footer-grid">
+            <div class="footer-brand">
+                <div class="brand-logo" style="margin-bottom: 12px;">
+                    <div class="brand-logo-icon">🤖</div>
+                    <span>Monk IT <span class="highlight">X</span></span>
+                </div>
+                <p class="footer-desc">The next-generation autonomous AI customer intelligence platform.</p>
+            </div>
+            <div>
+                <h4 class="footer-heading">Product</h4>
+                <div class="footer-links">
+                    <a href="/features/" class="footer-link">Features</a>
+                    <a href="/pricing/" class="footer-link">Pricing</a>
+                    <a href="/integrations/" class="footer-link">Integrations & API</a>
+                    <a href="/#demo" class="footer-link">Live Widget Demo</a>
+                </div>
+            </div>
+            <div>
+                <h4 class="footer-heading">Company</h4>
+                <div class="footer-links">
+                    <a href="/about/" class="footer-link">About Us</a>
+                    <a href="/contact/" class="footer-link">Contact</a>
+                    <a href="/faq/" class="footer-link">FAQ</a>
+                </div>
+            </div>
+            <div>
+                <h4 class="footer-heading">Legal</h4>
+                <div class="footer-links">
+                    <a href="/privacy/" class="footer-link">Privacy Policy</a>
+                    <a href="/terms/" class="footer-link">Terms of Service</a>
+                    <a href="/dashboard/" class="footer-link">Customer Workspace</a>
+                </div>
+            </div>
+        </div>
+        <div class="container footer-bottom">
+            <div>© 2026 Monk IT X SaaS Platform. All rights reserved.</div>
+            <div>Designed for privacy, speed, and conversion.</div>
+        </div>
+    </footer>
+
+    <script src="/marketing/js/marketing.js"></script>
+</body>
+</html>
+

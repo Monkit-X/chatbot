@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frequently Asked Questions — Monk IT X AI Chatbot</title>
+    <meta name="description" content="Find answers to common questions about Monk IT X AI architecture, privacy, knowledge base ingestion, pricing, and domain security.">
+    <link rel="stylesheet" href="/marketing/css/marketing.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Header Navigation -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="/" class="brand-logo">
+                <div class="brand-logo-icon">🤖</div>
+                <span>Monk IT <span class="highlight">X</span></span>
+            </a>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="/features/" class="nav-link">Features</a>
+                <a href="/pricing/" class="nav-link">Pricing</a>
+                <a href="/integrations/" class="nav-link">Integrations</a>
+                <a href="/about/" class="nav-link">About</a>
+                <a href="/faq/" class="nav-link active">FAQ</a>
+                <a href="/contact/" class="nav-link">Contact</a>
+            </nav>
+
+            <div class="header-cta-group">
+                <a href="/login/" class="btn btn-text">Log In</a>
+                <a href="/signup/" class="btn btn-primary btn-sm">Sign Up Free</a>
+                <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle navigation">☰</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Page Hero -->
+    <section class="hero-section" style="padding: 60px 0 40px;">
+        <div class="container hero-content">
+            <div class="hero-badge-wrap">
+                <span class="hero-badge">Knowledge Hub</span>
+            </div>
+            <h1 class="hero-title">
+                Frequently Asked <span class="gradient-text">Questions</span>
+            </h1>
+            <p class="hero-subtitle">
+                Everything you need to know about our technology, security standards, integrations, and subscription plans.
+            </p>
+        </div>
+    </section>
+
+    <!-- FAQ Accordion Section -->
+    <section class="section section-alt">
+        <div class="container">
+            <div style="max-width: 860px; margin: 0 auto;">
+
+                <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--accent); margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em;">General & Privacy</h3>
+                <div class="faq-accordion" style="margin-bottom: 40px;">
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>What makes Monk IT X different from generic chatbot tools?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>Monk IT X is built on private vector retrieval (Qdrant) and local open LLM runtimes (Ollama). Your enterprise documents are chunked, embedded, and stored strictly in your dedicated tenant partition. Unlike generic wrappers that send raw customer context to third-party model providers, Monk IT X keeps your data completely sovereign and unshared.</p>
+                        </div>
+                    </div>
+
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>Does Monk IT X train models on our proprietary customer data?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>Never. Your documents and conversation histories are only used during real-time Retrieval-Augmented Generation (RAG) to ground answers in verified company context. We never use or sell your data to train external foundational models.</p>
+                        </div>
+                    </div>
+
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>How does domain security work?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>Every chatbot agent requires authorized domain verification. If an unauthorized website attempts to embed your script tag or trigger your streaming API, our CORS and server security engine immediately rejects the request with HTTP 403 Forbidden, protecting your API key and quotas.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--accent); margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em;">RAG, Ingestion & Features</h3>
+                <div class="faq-accordion" style="margin-bottom: 40px;">
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>What document formats can I upload to train my bot?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>You can upload PDF files, Word documents (.docx), plain text (.txt), Markdown (.md), and CSV data. Our ingestion pipeline parses text, segments content into semantic chunks, generates high-dimension vector embeddings, and synchronizes vectors directly into Qdrant.</p>
+                        </div>
+                    </div>
+
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>How does lead scoring work?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>When visitors chat with your AI agent, our automated pipeline extracts intent signals, contact info (email/phone), and urgency. Leads are assigned dynamic scores from 0 to 100 and categorized as Cold, Warm, or Hot. High-priority leads can instantly trigger webhook notifications to your sales reps.</p>
+                        </div>
+                    </div>
+
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>Can multiple team members manage our workspace?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>Yes. Monk IT X features complete multi-user Role-Based Access Control (RBAC). You can invite colleagues with Owner, Admin, Agent, or Viewer roles, controlling who can edit knowledge bases, manage billing, or view live conversations.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--accent); margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em;">Billing & Plans</h3>
+                <div class="faq-accordion">
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>Do I need a credit card to get started?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>No! Our Free Tier is 100% free with no credit card required. You get 1 AI chatbot, 100 messages per month, and 5 documents to test all features in full.</p>
+                        </div>
+                    </div>
+
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>Can I upgrade or cancel anytime?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>Yes. You can upgrade, downgrade, or cancel your subscription directly from your customer dashboard under Billing. Changes take effect seamlessly and upgrades prorate instantly.</p>
+                        </div>
+                    </div>
+
+                    <div class="faq-item">
+                        <button type="button" class="faq-question">
+                            <span>What payment methods are supported?</span>
+                            <span class="faq-chevron">▼</span>
+                        </button>
+                        <div class="faq-answer">
+                            <p>All payments are securely processed via Razorpay. We support UPI (Google Pay, PhonePe, Paytm), Visa/Mastercard credit and debit cards, Net Banking across all major banks, and corporate cards with GST invoices.</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="section cta-section">
+        <div class="container cta-content">
+            <h2 class="cta-title">Still Have Questions?</h2>
+            <p class="cta-subtitle">Our team is available to discuss your technical architecture and custom workflow needs.</p>
+            <div class="hero-actions">
+                <a href="/contact/" class="btn btn-primary btn-lg">Contact Our Team</a>
+                <a href="/signup/" class="btn btn-secondary btn-lg">Create Free Account</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="container footer-grid">
+            <div class="footer-brand">
+                <div class="brand-logo" style="margin-bottom: 12px;">
+                    <div class="brand-logo-icon">🤖</div>
+                    <span>Monk IT <span class="highlight">X</span></span>
+                </div>
+                <p class="footer-desc">The next-generation autonomous AI customer intelligence platform.</p>
+            </div>
+            <div>
+                <h4 class="footer-heading">Product</h4>
+                <div class="footer-links">
+                    <a href="/features/" class="footer-link">Features</a>
+                    <a href="/pricing/" class="footer-link">Pricing</a>
+                    <a href="/integrations/" class="footer-link">Integrations & API</a>
+                    <a href="/#demo" class="footer-link">Live Widget Demo</a>
+                </div>
+            </div>
+            <div>
+                <h4 class="footer-heading">Company</h4>
+                <div class="footer-links">
+                    <a href="/about/" class="footer-link">About Us</a>
+                    <a href="/contact/" class="footer-link">Contact</a>
+                    <a href="/faq/" class="footer-link">FAQ</a>
+                </div>
+            </div>
+            <div>
+                <h4 class="footer-heading">Legal</h4>
+                <div class="footer-links">
+                    <a href="/privacy/" class="footer-link">Privacy Policy</a>
+                    <a href="/terms/" class="footer-link">Terms of Service</a>
+                    <a href="/dashboard/" class="footer-link">Customer Workspace</a>
+                </div>
+            </div>
+        </div>
+        <div class="container footer-bottom">
+            <div>© 2026 Monk IT X SaaS Platform. All rights reserved.</div>
+            <div>Designed for privacy, speed, and conversion.</div>
+        </div>
+    </footer>
+
+    <script src="/marketing/js/marketing.js"></script>
+</body>
+</html>
+

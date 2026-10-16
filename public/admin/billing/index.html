@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Billing & Subscriptions — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <!-- Revenue & Churn KPI Grid -->
+            <div class="admin-stats-grid">
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Monthly Run Rate (MRR)</span>
+                        <div class="admin-stat-icon" style="color:#10b981; background:#ecfdf5;">₹</div>
+                    </div>
+                    <div class="admin-stat-value" id="billingMrr">-</div>
+                    <div class="admin-stat-desc">Normalized monthly recurring revenue</div>
+                </div>
+
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Annual Run Rate (ARR)</span>
+                        <div class="admin-stat-icon" style="color:#6366f1; background:#eef2ff;">📈</div>
+                    </div>
+                    <div class="admin-stat-value" id="billingArr">-</div>
+                    <div class="admin-stat-desc">Projected annualized revenue</div>
+                </div>
+
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Active Subscriptions</span>
+                        <div class="admin-stat-icon">💳</div>
+                    </div>
+                    <div class="admin-stat-value" id="billingActiveSubs">-</div>
+                    <div class="admin-stat-desc" id="billingChurnDesc">- churned / past due</div>
+                </div>
+
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Total Collected</span>
+                        <div class="admin-stat-icon">💰</div>
+                    </div>
+                    <div class="admin-stat-value" id="billingTotalCollected">-</div>
+                    <div class="admin-stat-desc" id="billingFailedPaymentsDesc">- failed charges</div>
+                </div>
+            </div>
+
+            <!-- Plans Catalog -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <h2 class="admin-card-title">Configured Subscription Plans & Tiers</h2>
+                </div>
+                <div class="admin-card-body" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Plan Name</th>
+                                <th>Monthly Price</th>
+                                <th>Message Quota</th>
+                                <th>Agent Limit</th>
+                                <th>Active Subscribers</th>
+                                <th>Total MRR Contribution</th>
+                            </tr>
+                        </thead>
+                        <tbody id="billingPlansTableBody">
+                            <tr><td colspan="6" style="text-align:center;">Loading plans...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Active Subscriptions Table -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <h2 class="admin-card-title">Tenant Subscriptions</h2>
+                </div>
+                <div class="admin-card-body" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Tenant Organization</th>
+                                <th>Plan</th>
+                                <th>Status</th>
+                                <th>Billing Cycle Period</th>
+                                <th>Razorpay Subscription ID</th>
+                                <th>Created</th>
+                            </tr>
+                        </thead>
+                        <tbody id="billingSubsTableBody">
+                            <tr><td colspan="6" style="text-align:center;">Loading subscriptions...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Invoices & Payments Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 24px;">
+                <!-- Recent Invoices -->
+                <div class="admin-card" style="margin-bottom: 0;">
+                    <div class="admin-card-header">
+                        <h2 class="admin-card-title">Recent Invoices</h2>
+                    </div>
+                    <div class="admin-card-body" style="padding: 0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Invoice</th><th>Tenant</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+                            </thead>
+                            <tbody id="billingInvoicesTableBody">
+                                <tr><td colspan="5" style="text-align:center;">Loading invoices...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Recent Payments -->
+                <div class="admin-card" style="margin-bottom: 0;">
+                    <div class="admin-card-header">
+                        <h2 class="admin-card-title">Recent Payment Transactions</h2>
+                    </div>
+                    <div class="admin-card-body" style="padding: 0;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr><th>Payment ID</th><th>Tenant</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+                            </thead>
+                            <tbody id="billingPaymentsTableBody">
+                                <tr><td colspan="5" style="text-align:center;">Loading payments...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/billing/js/billing.js"></script>
+</body>
+</html>
+

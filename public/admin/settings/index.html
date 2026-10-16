@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform System Settings — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">System & Operational Configuration</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">Global parameters governing platform branding, session lifetime, default LLM inference, and data retention.</p>
+                    </div>
+                    <button type="button" class="btn-admin btn-admin-primary" id="btnSaveAllSettings">Save All Settings</button>
+                </div>
+
+                <div class="admin-card-body">
+                    <form id="systemSettingsForm">
+                        <!-- Branding & General -->
+                        <div style="margin-bottom: 28px;">
+                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px;">🏢 Branding & Contact Information</h3>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Platform Name</label>
+                                    <input type="text" id="setting_platform_name" name="platform_name" class="admin-form-input">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Platform Tagline</label>
+                                    <input type="text" id="setting_platform_tagline" name="platform_tagline" class="admin-form-input">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Global Support Email</label>
+                                    <input type="email" id="setting_support_email" name="support_email" class="admin-form-input">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Phone Hotline</label>
+                                    <input type="text" id="setting_contact_phone" name="contact_phone" class="admin-form-input">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Platform AI & Vector Defaults -->
+                        <div style="margin-bottom: 28px;">
+                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px;">🤖 Platform AI & Inference Defaults</h3>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Local LLM Model</label>
+                                    <input type="text" id="setting_default_llm_model" name="default_llm_model" class="admin-form-input" placeholder="e.g. llama3:8b">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Embedding Model</label>
+                                    <input type="text" id="setting_default_embedding_model" name="default_embedding_model" class="admin-form-input" placeholder="e.g. nomic-embed-text">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Free Messages Quota</label>
+                                    <input type="number" id="setting_default_free_messages_quota" name="default_free_messages_quota" class="admin-form-input">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Free Documents Limit</label>
+                                    <input type="number" id="setting_default_free_docs_quota" name="default_free_docs_quota" class="admin-form-input">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Security & Session Policies -->
+                        <div style="margin-bottom: 28px;">
+                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px;">🛡️ Security & Session Policy</h3>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Session Inactivity Timeout (Minutes)</label>
+                                    <input type="number" id="setting_session_timeout_minutes" name="session_timeout_minutes" class="admin-form-input">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Require 2FA for Administrators</label>
+                                    <select id="setting_enforce_2fa_for_admins" name="enforce_2fa_for_admins" class="admin-select" style="width:100%;">
+                                        <option value="false">Optional</option>
+                                        <option value="true">Enforced</option>
+                                    </select>
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Allow Wildcard Origin in Dev Mode</label>
+                                    <select id="setting_allowed_origins_wildcard" name="allowed_origins_wildcard" class="admin-select" style="width:100%;">
+                                        <option value="false">Strict Allowlist Only</option>
+                                        <option value="true">Allow Wildcard (Localhost/127.0.0.1)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Data Retention -->
+                        <div>
+                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px;">🗄️ Data Retention & Privacy</h3>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Conversation Data Retention (Days)</label>
+                                    <input type="number" id="setting_data_retention_days" name="data_retention_days" class="admin-form-input">
+                                </div>
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Log Raw Prompts in Audit Trail</label>
+                                    <select id="setting_log_raw_prompts" name="log_raw_prompts" class="admin-select" style="width:100%;">
+                                        <option value="true">Enabled</option>
+                                        <option value="false">Redacted / Anonymized</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/settings/js/settings.js"></script>
+</body>
+</html>
+

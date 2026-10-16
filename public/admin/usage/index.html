@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Usage & Cost Controls — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <!-- Global Usage Stat Cards -->
+            <div class="admin-stats-grid">
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Total Inferences</span>
+                        <div class="admin-stat-icon">⚡</div>
+                    </div>
+                    <div class="admin-stat-value" id="usageTotalRequests">-</div>
+                    <div class="admin-stat-desc">LLM completions served</div>
+                </div>
+
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Prompt Tokens</span>
+                        <div class="admin-stat-icon">📥</div>
+                    </div>
+                    <div class="admin-stat-value" id="usagePromptTokens">-</div>
+                    <div class="admin-stat-desc">Input context consumed</div>
+                </div>
+
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Generated Tokens</span>
+                        <div class="admin-stat-icon">📤</div>
+                    </div>
+                    <div class="admin-stat-value" id="usageCompletionTokens">-</div>
+                    <div class="admin-stat-desc">Output stream generated</div>
+                </div>
+
+                <div class="admin-stat-card">
+                    <div class="admin-stat-header">
+                        <span class="admin-stat-title">Average Latency</span>
+                        <div class="admin-stat-icon">⏱️</div>
+                    </div>
+                    <div class="admin-stat-value" id="usageAvgLatency">-</div>
+                    <div class="admin-stat-desc">Cluster response time</div>
+                </div>
+            </div>
+
+            <!-- Model Breakdown Card -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <h2 class="admin-card-title">Local LLM Models Ingestion & Breakdown</h2>
+                </div>
+                <div class="admin-card-body" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Model Name</th>
+                                <th>Inference Requests</th>
+                                <th>Prompt Tokens</th>
+                                <th>Completion Tokens</th>
+                                <th>Total Tokens</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modelsTableBody">
+                            <tr><td colspan="5" style="text-align:center;">Loading model telemetry...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tenant Quota Consumption & Overage Table -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Tenant Quota Consumption & Alerts</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">Monitored per 30-day billing cycle. Automatic alerts at 80% and overage limits at 100%.</p>
+                    </div>
+                </div>
+                <div class="admin-card-body" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Tenant</th>
+                                <th>Plan Tier</th>
+                                <th>Messages (Last 30d)</th>
+                                <th>Quota Limit</th>
+                                <th style="width: 250px;">Consumption Progress</th>
+                                <th>Documents</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tenantsQuotaTableBody">
+                            <tr><td colspan="7" style="text-align:center;">Loading tenant quotas...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/usage/js/usage.js"></script>
+</body>
+</html>
+

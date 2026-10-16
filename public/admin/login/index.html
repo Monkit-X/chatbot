@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Admin Login — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body.admin-login-layout {
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        .admin-login-card {
+            background: #ffffff;
+            border-radius: var(--admin-radius-lg);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+            width: 100%;
+            max-width: 440px;
+            padding: 40px;
+        }
+        .admin-login-badge {
+            display: inline-block;
+            background: #eef2ff;
+            color: #4f46e5;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+    </style>
+</head>
+<body class="admin-login-layout">
+
+    <div class="admin-login-card">
+        <div style="text-align: center; margin-bottom: 24px;">
+            <div style="font-size: 2.2rem; margin-bottom: 8px;">🤖</div>
+            <span class="admin-login-badge">Super Admin Console</span>
+            <h2 style="font-size: 1.5rem; font-weight: 800; color: #0f172a; margin-bottom: 6px;">Platform Control Portal</h2>
+            <p style="font-size: 0.875rem; color: #64748b;">Sign in with authorized platform credentials.</p>
+        </div>
+
+        <form id="adminLoginForm">
+            <div class="admin-form-group">
+                <label class="admin-form-label" for="adminEmail">Admin Email</label>
+                <input type="email" id="adminEmail" class="admin-form-input" required placeholder="admin@monkitx.com" autocomplete="username">
+            </div>
+
+            <div class="admin-form-group">
+                <label class="admin-form-label" for="adminPassword">Master Password</label>
+                <input type="password" id="adminPassword" class="admin-form-input" required placeholder="••••••••••••" autocomplete="current-password">
+            </div>
+
+            <div id="adminLoginAlert" style="display:none; padding: 12px; border-radius: var(--admin-radius); font-size: 0.875rem; margin-bottom: 16px;"></div>
+
+            <button type="submit" id="adminLoginSubmitBtn" class="btn-admin btn-admin-primary" style="width: 100%; justify-content: center; padding: 12px;">
+                Authenticate & Enter Portal
+            </button>
+        </form>
+
+        <div style="margin-top: 24px; text-align: center; font-size: 0.8rem; color: #94a3b8;">
+            Protected system area. All authentication attempts are audited with IP and timestamp.
+        </div>
+    </div>
+
+    <script src="/admin/login/js/login.js"></script>
+</body>
+</html>
+

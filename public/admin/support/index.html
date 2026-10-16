@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Support & Escalations — Monk IT X Platform</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Customer Support & Escalations</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">Manage inquiries, assign support specialists, manage internal engineering notes, and resolve issues.</p>
+                    </div>
+                    <button type="button" class="btn-admin btn-admin-primary" onclick="openCreateTicketModal()">+ Open New Ticket</button>
+                </div>
+
+                <div class="admin-card-body">
+                    <!-- Filters -->
+                    <div class="admin-filter-bar">
+                        <input type="text" id="ticketSearch" class="admin-search-input" placeholder="Search ticket #, subject, or tenant...">
+                        
+                        <select id="ticketStatusFilter" class="admin-select">
+                            <option value="">All Statuses</option>
+                            <option value="open">Open</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="resolved">Resolved</option>
+                            <option value="closed">Closed</option>
+                        </select>
+
+                        <select id="ticketPriorityFilter" class="admin-select">
+                            <option value="">All Priorities</option>
+                            <option value="urgent">Urgent</option>
+                            <option value="high">High</option>
+                            <option value="medium">Medium</option>
+                            <option value="low">Low</option>
+                        </select>
+                    </div>
+
+                    <!-- Tickets Table -->
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Ticket #</th>
+                                    <th>Subject & Category</th>
+                                    <th>Tenant / Customer</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Assigned Specialist</th>
+                                    <th>Replies</th>
+                                    <th>Updated At</th>
+                                    <th style="text-align:right;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ticketsTableBody">
+                                <tr><td colspan="9" style="text-align:center; color:var(--admin-text-muted);">Loading support tickets...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Create Ticket Modal -->
+    <div id="createTicketModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Open Support Ticket for Tenant</h3>
+                <button type="button" class="admin-modal-close" onclick="closeCreateTicketModal()">✕</button>
+            </div>
+            <div class="admin-modal-body">
+                <div class="admin-form-group">
+                    <label class="admin-form-label">Select Tenant Organization *</label>
+                    <select id="newTicketOrg" class="admin-select" style="width:100%;"></select>
+                </div>
+                <div class="admin-form-group">
+                    <label class="admin-form-label">Subject *</label>
+                    <input type="text" id="newTicketSubject" class="admin-form-input" placeholder="e.g. Ingestion Failure on PDF Documentation">
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Priority</label>
+                        <select id="newTicketPriority" class="admin-select" style="width:100%;">
+                            <option value="low">Low</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Category</label>
+                        <select id="newTicketCategory" class="admin-select" style="width:100%;">
+                            <option value="technical">Technical / RAG</option>
+                            <option value="billing">Billing & Plans</option>
+                            <option value="integration">Integration / Domain</option>
+                            <option value="feature_request">Feature Request</option>
+                            <option value="general">General</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="admin-form-group">
+                    <label class="admin-form-label">Initial Message / Case Description *</label>
+                    <textarea id="newTicketMessage" class="admin-form-textarea" rows="4" placeholder="Detail the reported customer problem or task..."></textarea>
+                </div>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeCreateTicketModal()">Cancel</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSubmitCreateTicket">Open Ticket</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ticket Detail & Reply Modal -->
+    <div id="ticketDetailModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box" style="max-width: 760px;">
+            <div class="admin-modal-header">
+                <div>
+                    <h3 class="admin-modal-title" id="detailTicketNumber">-</h3>
+                    <div style="font-size:0.8rem; color:var(--admin-text-muted);" id="detailTicketSubject">-</div>
+                </div>
+                <button type="button" class="admin-modal-close" onclick="closeTicketDetailModal()">✕</button>
+            </div>
+
+            <div class="admin-modal-body" style="padding: 20px;">
+                <!-- Ticket Controls Bar -->
+                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; background:#f8fafc; padding:14px; border-radius:var(--admin-radius); margin-bottom:20px; border:1px solid #e2e8f0;">
+                    <div>
+                        <label class="admin-form-label" style="font-size:0.75rem;">Status</label>
+                        <select id="detailTicketStatusSelect" class="admin-select" style="width:100%; font-size:0.8rem;">
+                            <option value="open">Open</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="resolved">Resolved</option>
+                            <option value="closed">Closed</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="admin-form-label" style="font-size:0.75rem;">Priority</label>
+                        <select id="detailTicketPrioritySelect" class="admin-select" style="width:100%; font-size:0.8rem;">
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="admin-form-label" style="font-size:0.75rem;">Assignee</label>
+                        <select id="detailTicketAssigneeSelect" class="admin-select" style="width:100%; font-size:0.8rem;"></select>
+                    </div>
+                </div>
+
+                <!-- Internal Notes Accordion -->
+                <div style="margin-bottom: 20px;">
+                    <label class="admin-form-label">Internal Engineering Notes (Hidden from Customer)</label>
+                    <div style="display:flex; gap:8px;">
+                        <input type="text" id="detailTicketNotes" class="admin-form-input" placeholder="Add engineering notes, root-cause, or handover notes...">
+                        <button type="button" class="btn-admin btn-admin-secondary" id="btnSaveNotes">Save Note</button>
+                    </div>
+                </div>
+
+                <!-- Reply History -->
+                <div style="margin-bottom: 20px;">
+                    <h4 style="font-size:0.85rem; font-weight:700; text-transform:uppercase; color:var(--admin-text-muted); margin-bottom:10px;">Discussion History</h4>
+                    <div id="ticketRepliesContainer" style="display:flex; flex-direction:column; gap:12px; max-height:260px; overflow-y:auto; padding-right:6px;"></div>
+                </div>
+
+                <!-- Reply Composer -->
+                <div style="border-top: 1px solid #e2e8f0; padding-top:16px;">
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Post Reply to Customer</label>
+                        <textarea id="replyMessageText" class="admin-form-textarea" rows="3" placeholder="Compose customer message..."></textarea>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; cursor:pointer;">
+                            <input type="checkbox" id="replyIsInternal"> Post as Internal Note only
+                        </label>
+                        <button type="button" class="btn-admin btn-admin-primary" id="btnSendReply">Send Message</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/support/js/support.js"></script>
+</body>
+</html>
+
