@@ -2,6 +2,7 @@
 
 namespace App\Database;
 
+use App\Config\Config;
 use PDO;
 
 class Database
@@ -11,12 +12,11 @@ class Database
     public static function getConnection(): PDO
     {
         if (self::$connection === null) {
-
-            $host = 'mysql';
-            $port = 3306;
-            $database = 'chatbot';
-            $username = 'chatbot_user';
-            $password = 'chatbot_password';
+            $host = Config::get('DB_HOST', 'mysql');
+            $port = Config::getInt('DB_PORT', 3306);
+            $database = Config::get('DB_DATABASE', 'chatbot');
+            $username = Config::get('DB_USERNAME', 'chatbot_user');
+            $password = Config::get('DB_PASSWORD', 'chatbot_password');
 
             $dsn = "mysql:host={$host};port={$port};dbname={$database};charset=utf8mb4";
 
@@ -34,4 +34,4 @@ class Database
 
         return self::$connection;
     }
-}
+}

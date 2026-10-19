@@ -193,6 +193,11 @@
                             </span>
 
                             <span class="agent-meta-item">
+                                Model:
+                                <strong>${escapeHtml(agent.model || 'qwen3:1.7b')}</strong>
+                            </span>
+
+                            <span class="agent-meta-item">
                                 Created:
                                 <strong>
                                     ${escapeHtml(formatDate(agent.created_at))}
@@ -363,6 +368,11 @@
             elements.formError.textContent = '';
         }
 
+        const modelField = document.getElementById('agentModel');
+        if (modelField) {
+            modelField.value = 'qwen3:1.7b';
+        }
+
         elements.modal.hidden = false;
 
         document.getElementById('agentName')?.focus();
@@ -396,7 +406,8 @@
             slug: String(formData.get('slug') || '').trim(),
             system_prompt: String(formData.get('system_prompt') || '').trim(),
             welcome_message: String(formData.get('welcome_message') || '').trim(),
-            status: String(formData.get('status') || 'active')
+            status: String(formData.get('status') || 'active'),
+            model: String(formData.get('model') || 'qwen3:1.7b').trim()
         };
 
         if (!payload.name || !payload.slug) {
@@ -581,6 +592,13 @@
                 if (statusField) {
                     statusField.value =
                         agent.status || 'active';
+                }
+
+                const modelField =
+                    document.getElementById('agentModel');
+                if (modelField) {
+                    modelField.value =
+                        agent.model || 'qwen3:1.7b';
                 }
 
                 if (elements.modalTitle) {

@@ -68,17 +68,10 @@ try {
     ]);
 
 } catch (Throwable $e) {
-
-    if ($e instanceof PDOException) {
-        http_response_code(500);
-
-        echo json_encode([
-            'success' => false,
-            'error' => 'Failed to load documents.'
-        ]);
-
-        exit;
-    }
-
-    throw $e;
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => $e->getMessage() ?: 'Failed to load documents.'
+    ]);
+    exit;
 }

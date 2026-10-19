@@ -89,6 +89,7 @@ try {
     echo json_encode([
         'success' => true,
         'authenticated' => true,
+        'csrf_token' => SaaSAuth::csrfToken(),
 
         'user' => [
             'id' => (int) $user['user_id'],

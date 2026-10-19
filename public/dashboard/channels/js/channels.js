@@ -134,6 +134,27 @@
                         </div>
                     </div>
                 `;
+            } else if (channel.id === 'whatsapp' || channel.id === 'telegram') {
+                if (channel.status === 'active') {
+                    metaHtml = `
+                        <div class="channel-card-meta">
+                            <div class="channel-card-meta-item">
+                                <span>Status:</span> <strong style="color:#059669;">Connected & Active</strong>
+                            </div>
+                            <div class="channel-card-meta-item">
+                                <span>Last Activity:</span> <strong>${channel.last_activity_at ? formatDateTime(channel.last_activity_at) : 'Active'}</strong>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    metaHtml = `
+                        <div class="channel-card-meta">
+                            <div class="channel-card-meta-item" style="color:#f59e0b;">
+                                <span>Status:</span> <em>Setup Required</em>
+                            </div>
+                        </div>
+                    `;
+                }
             } else {
                 metaHtml = `
                     <div class="channel-card-meta">
@@ -148,6 +169,13 @@
             if (isWidget) {
                 actionHtml = `
                     <button type="button" class="primary-button configure-widget-btn">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V22h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 8 17a1.7 1.7 0 0 0-1.5-1H6v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 8.6l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V7h2.6v.5a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1V16h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
+                        ${escapeHtml(channel.action_label || 'Configure')}
+                    </button>
+                `;
+            } else if (channel.id === 'whatsapp' || channel.id === 'telegram') {
+                actionHtml = `
+                    <button type="button" class="primary-button configure-channel-btn" data-channel="${channel.id}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V22h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 8 17a1.7 1.7 0 0 0-1.5-1H6v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 8.6l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V7h2.6v.5a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1V16h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
                         ${escapeHtml(channel.action_label || 'Configure')}
                     </button>
@@ -183,10 +211,17 @@
             `;
         }).join('');
 
-        // Attach configure button handler
+        // Attach configure button handlers
         grid.querySelectorAll('.configure-widget-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 switchToTab('widget');
+            });
+        });
+
+        grid.querySelectorAll('.configure-channel-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const channelId = btn.dataset.channel;
+                openChannelConfigModal(channelId);
             });
         });
     }
@@ -631,6 +666,8 @@
        MODALS & REGENERATE KEY
        ========================================================================== */
 
+    let channelConfigsCache = {};
+
     function initModals() {
         const modal = document.getElementById('regenerateKeyModal');
         const openBtn = document.getElementById('openRegenerateKeyModalBtn');
@@ -662,12 +699,263 @@
             confirmBtn.addEventListener('click', handleRegenerateKey);
         }
 
+        initChannelConfigModal();
+
         // Global Escape key
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' || e.key === 'Esc') {
                 if (modal) modal.hidden = true;
+                const configModal = document.getElementById('channelConfigModal');
+                if (configModal) configModal.hidden = true;
             }
         });
+    }
+
+    function initChannelConfigModal() {
+        const configModal = document.getElementById('channelConfigModal');
+        const closeBtn = document.getElementById('closeChannelModalBtn');
+        const cancelBtn = document.getElementById('cancelChannelConfigBtn');
+        const saveBtn = document.getElementById('saveChannelConfigBtn');
+        const disconnectBtn = document.getElementById('disconnectChannelBtn');
+        const copyWaBtn = document.getElementById('copyWaWebhookBtn');
+        const copyTgBtn = document.getElementById('copyTgWebhookBtn');
+
+        if (closeBtn) closeBtn.addEventListener('click', () => { if (configModal) configModal.hidden = true; });
+        if (cancelBtn) cancelBtn.addEventListener('click', () => { if (configModal) configModal.hidden = true; });
+        if (configModal) {
+            const backdrop = configModal.querySelector('.channel-modal-backdrop');
+            if (backdrop) backdrop.addEventListener('click', () => { configModal.hidden = true; });
+        }
+
+        if (copyWaBtn) {
+            copyWaBtn.addEventListener('click', () => {
+                const urlInput = document.getElementById('waWebhookUrl');
+                if (urlInput) {
+                    navigator.clipboard.writeText(urlInput.value).then(() => {
+                        showToast('WhatsApp Webhook URL copied to clipboard!', 'info');
+                    });
+                }
+            });
+        }
+
+        if (copyTgBtn) {
+            copyTgBtn.addEventListener('click', () => {
+                const urlInput = document.getElementById('tgWebhookUrl');
+                if (urlInput) {
+                    navigator.clipboard.writeText(urlInput.value).then(() => {
+                        showToast('Telegram Webhook URL copied to clipboard!', 'info');
+                    });
+                }
+            });
+        }
+
+        if (saveBtn) saveBtn.addEventListener('click', handleSaveChannelConfig);
+        if (disconnectBtn) disconnectBtn.addEventListener('click', handleDisconnectChannel);
+    }
+
+    async function openChannelConfigModal(channelId) {
+        const modal = document.getElementById('channelConfigModal');
+        const titleEl = document.getElementById('channelModalTitle');
+        const typeInput = document.getElementById('channelConfigType');
+        const botSelect = document.getElementById('channelBotSelect');
+        const waFields = document.getElementById('whatsappFields');
+        const tgFields = document.getElementById('telegramFields');
+        const disconnectBtn = document.getElementById('disconnectChannelBtn');
+
+        if (!modal) return;
+
+        typeInput.value = channelId;
+
+        // Fetch configurations and agents concurrently
+        try {
+            const [configsRes, agentsRes] = await Promise.all([
+                fetch('/api/channels/config.php'),
+                fetch('/api/agents/')
+            ]);
+
+            const configsData = await configsRes.json();
+            const agentsData = await agentsRes.json();
+
+            channelConfigsCache = configsData.configurations || {};
+            const availableBots = agentsData.data || [];
+
+            // Populate bot dropdown
+            botSelect.innerHTML = '<option value="">Select an agent...</option>' +
+                availableBots.map(b => `<option value="${b.id}">${escapeHtml(b.name)} (${escapeHtml(b.status)})</option>`).join('');
+
+            const currentConfig = channelConfigsCache[channelId];
+
+            if (channelId === 'whatsapp') {
+                titleEl.textContent = 'Configure WhatsApp Business (Cloud API)';
+                if (waFields) waFields.style.display = 'block';
+                if (tgFields) tgFields.style.display = 'none';
+
+                const waUrl = document.getElementById('waWebhookUrl');
+                if (waUrl) waUrl.value = `${window.location.origin}/api/channels/whatsapp/webhook.php`;
+
+                if (currentConfig) {
+                    botSelect.value = currentConfig.bot_id;
+                    document.getElementById('waPhoneId').value = currentConfig.credentials?.phone_number_id || '';
+                    document.getElementById('waAccessToken').value = '';
+                    document.getElementById('waAccessToken').placeholder = currentConfig.credentials?.access_token_masked || 'Configured (enter new token to update)';
+                    document.getElementById('waVerifyToken').value = currentConfig.credentials?.verify_token || currentConfig.webhook_secret || '';
+                    if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
+                } else {
+                    document.getElementById('waPhoneId').value = '';
+                    document.getElementById('waAccessToken').value = '';
+                    document.getElementById('waAccessToken').placeholder = 'System User or Permanent Access Token';
+                    document.getElementById('waVerifyToken').value = 'monkitx_' + Math.random().toString(36).substring(2, 10);
+                    if (disconnectBtn) disconnectBtn.style.display = 'none';
+                }
+            } else if (channelId === 'telegram') {
+                titleEl.textContent = 'Configure Telegram Bot';
+                if (waFields) waFields.style.display = 'none';
+                if (tgFields) tgFields.style.display = 'block';
+
+                const tgUrl = document.getElementById('tgWebhookUrl');
+                if (tgUrl) tgUrl.value = `${window.location.origin}/api/channels/telegram/webhook.php`;
+
+                if (currentConfig) {
+                    botSelect.value = currentConfig.bot_id;
+                    document.getElementById('tgBotToken').value = '';
+                    document.getElementById('tgBotToken').placeholder = currentConfig.credentials?.bot_token_masked || 'Configured (enter new token to update)';
+                    if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
+                } else {
+                    document.getElementById('tgBotToken').value = '';
+                    document.getElementById('tgBotToken').placeholder = 'e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ';
+                    if (disconnectBtn) disconnectBtn.style.display = 'none';
+                }
+            }
+
+            modal.hidden = false;
+
+        } catch (err) {
+            console.error('Error opening channel modal:', err);
+            showToast('Failed to load channel configurations.', 'error');
+        }
+    }
+
+    async function handleSaveChannelConfig() {
+        const channelType = document.getElementById('channelConfigType')?.value;
+        const botId = parseInt(document.getElementById('channelBotSelect')?.value || '0', 10);
+        const saveBtn = document.getElementById('saveChannelConfigBtn');
+        const modal = document.getElementById('channelConfigModal');
+
+        if (!botId) {
+            showToast('Please select a bot for this channel.', 'error');
+            return;
+        }
+
+        const existingConfig = channelConfigsCache[channelType];
+        const credentials = {};
+
+        if (channelType === 'whatsapp') {
+            const phoneId = document.getElementById('waPhoneId')?.value.trim();
+            const token = document.getElementById('waAccessToken')?.value.trim();
+            const verifyToken = document.getElementById('waVerifyToken')?.value.trim();
+
+            if (!phoneId) {
+                showToast('Meta Phone Number ID is required.', 'error');
+                return;
+            }
+            if (!token && !existingConfig) {
+                showToast('Meta Graph API Access Token is required.', 'error');
+                return;
+            }
+
+            credentials.phone_number_id = phoneId;
+            credentials.verify_token = verifyToken;
+            if (token) {
+                credentials.access_token = token;
+            }
+        } else if (channelType === 'telegram') {
+            const botToken = document.getElementById('tgBotToken')?.value.trim();
+            if (!botToken && !existingConfig) {
+                showToast('Telegram Bot Token is required.', 'error');
+                return;
+            }
+            if (botToken) {
+                credentials.bot_token = botToken;
+            }
+        }
+
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving...';
+        }
+
+        try {
+            const response = await fetch('/api/channels/config.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    channel_type: channelType,
+                    bot_id: botId,
+                    credentials: credentials
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || 'Failed to save channel integration.');
+            }
+
+            showToast(data.message || 'Channel configured successfully!', 'success');
+            if (modal) modal.hidden = true;
+            loadChannelsOverview();
+
+        } catch (err) {
+            console.error('Save channel config error:', err);
+            showToast(err.message || 'Failed to save configuration.', 'error');
+        } finally {
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Save Configuration';
+            }
+        }
+    }
+
+    async function handleDisconnectChannel() {
+        const channelType = document.getElementById('channelConfigType')?.value;
+        const modal = document.getElementById('channelConfigModal');
+        const disconnectBtn = document.getElementById('disconnectChannelBtn');
+
+        if (!confirm(`Are you sure you want to disconnect ${channelType}? Incoming messages will no longer be answered.`)) {
+            return;
+        }
+
+        if (disconnectBtn) {
+            disconnectBtn.disabled = true;
+            disconnectBtn.textContent = 'Disconnecting...';
+        }
+
+        try {
+            const response = await fetch('/api/channels/config.php', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channel_type: channelType })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || 'Failed to disconnect channel.');
+            }
+
+            showToast(data.message || 'Channel disconnected successfully.', 'success');
+            if (modal) modal.hidden = true;
+            loadChannelsOverview();
+
+        } catch (err) {
+            console.error('Disconnect error:', err);
+            showToast(err.message || 'Failed to disconnect channel.', 'error');
+        } finally {
+            if (disconnectBtn) {
+                disconnectBtn.disabled = false;
+                disconnectBtn.textContent = 'Disconnect';
+            }
+        }
     }
 
     async function handleRegenerateKey() {

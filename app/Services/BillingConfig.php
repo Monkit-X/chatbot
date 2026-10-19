@@ -9,60 +9,13 @@ class BillingConfig
     private static ?array $envCache = null;
 
     /**
-     * Load environment value checking getenv, $_ENV, $_SERVER, or .env file
+     * Load environment value using centralized App\Config\Config
      */
     public static function get(string $key, ?string $default = null): ?string
     {
-        // 1. Check getenv
-        $val = getenv($key);
-        if ($val !== false && $val !== '') {
-            return (string) $val;
-        }
-
-        // 2. Check $_ENV
-        if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
-            return (string) $_ENV[$key];
-        }
-
-        // 3. Check $_SERVER
-        if (isset($_SERVER[$key]) && $_SERVER[$key] !== '') {
-            return (string) $_SERVER[$key];
-        }
-
-        // 4. Parse .env file if cached or available
-        if (self::$envCache === null) {
-            self::$envCache = [];
-            $envPath = dirname(__DIR__, 2) . '/.env';
-            if (file_exists($envPath) && is_readable($envPath)) {
-                $lines = file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-                if ($lines !== false) {
-                    foreach ($lines as $line) {
-                        $line = trim($line);
-                        if ($line === '' || str_starts_with($line, '#')) {
-                            continue;
-                        }
-                        if (strpos($line, '=') !== false) {
-                            [$k, $v] = explode('=', $line, 2);
-                            $k = trim($k);
-                            $v = trim($v);
-                            // Strip outer quotes if present
-                            if ((str_starts_with($v, '"') && str_ends_with($v, '"')) ||
-                                (str_starts_with($v, "'") && str_ends_with($v, "'"))) {
-                                $v = substr($v, 1, -1);
-                            }
-                            self::$envCache[$k] = $v;
-                        }
-                    }
-                }
-            }
-        }
-
-        if (isset(self::$envCache[$key]) && self::$envCache[$key] !== '') {
-            return (string) self::$envCache[$key];
-        }
-
-        return $default;
+        return \App\Config\Config::get($key, $default);
     }
+
 
     /**
      * Get Razorpay Key ID

@@ -2,9 +2,15 @@
 
 class QdrantService
 {
-    private string $baseUrl = 'http://qdrant:6333';
-
+    private string $baseUrl;
     private string $collection = 'chatbot_knowledge';
+
+    public function __construct(?string $host = null, ?int $port = null)
+    {
+        $h = $host ?? \App\Config\Config::get('QDRANT_HOST', 'qdrant');
+        $p = $port ?? \App\Config\Config::getInt('QDRANT_PORT', 6333);
+        $this->baseUrl = "http://{$h}:{$p}";
+    }
 
     public function upsert(
         string $pointId,
@@ -91,10 +97,10 @@ class QdrantService
             ]
         ];
 
-         $this->request(
-         'POST',
-          '/collections/' . $this->collection . '/points/delete?wait=true',
-         $body
+        $this->request(
+            'POST',
+            '/collections/' . $this->collection . '/points/delete?wait=true',
+            $body
         );
     }
 
@@ -120,6 +126,7 @@ class QdrantService
             $body
         );
     }
+
     private function normalizePointId(
         string $pointId
     ): int|string {

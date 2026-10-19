@@ -67,14 +67,22 @@
                 <div class="knowledge-card-header">
 
                     <h2>
-                        Upload Knowledge
+                        Add Knowledge
                     </h2>
 
                     <p>
-                        Upload PDF, TXT or Markdown files for this AI agent.
-                        Maximum file size: 10 MB.
+                        Upload documents or crawl public website URLs to train this AI agent.
                     </p>
 
+                </div>
+
+                <div class="knowledge-tabs" style="display: flex; gap: 8px; margin-bottom: 20px;">
+                    <button type="button" class="knowledge-tab-btn active" id="tabFileUpload" style="padding: 9px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;">
+                        File Upload (PDF, TXT, MD)
+                    </button>
+                    <button type="button" class="knowledge-tab-btn" id="tabUrlCrawl" style="padding: 9px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b;">
+                        Crawl Website URL
+                    </button>
                 </div>
 
 
@@ -107,7 +115,7 @@
                             </label>
 
                             <small id="selectedFileName">
-                                PDF, TXT or MD � Maximum 10 MB
+                                PDF, TXT or MD ï¿½ Maximum 10 MB
                             </small>
 
                         </div>
@@ -140,6 +148,34 @@
                         hidden
                     ></div>
 
+                </form>
+
+                <form id="crawlUrlForm" style="display: none;">
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 22px; margin-bottom: 16px;">
+                        <label for="crawlUrlInput" style="display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; color: #0f172a;">
+                            Public Webpage URL
+                        </label>
+                        <div style="display: flex; gap: 12px; align-items: center;">
+                            <input
+                                type="url"
+                                id="crawlUrlInput"
+                                placeholder="https://example.com/about or https://docs.example.com"
+                                style="flex: 1; padding: 12px 16px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; outline: none; background: #fff;"
+                            >
+                            <button
+                                type="submit"
+                                id="crawlButton"
+                                style="padding: 12px 24px; background: #2563eb; color: #fff; font-weight: 600; border-radius: 6px; border: none; cursor: pointer; white-space: nowrap;"
+                            >
+                                Crawl &amp; Index
+                            </button>
+                        </div>
+                        <small style="display: block; color: #64748b; margin-top: 8px; font-size: 12px;">
+                            Extracts readable text, strips HTML boilerplate, and vectors chunks into Qdrant for RAG.
+                        </small>
+                    </div>
+
+                    <div id="crawlStatus" hidden></div>
                 </form>
 
             </section>
@@ -238,22 +274,12 @@
 
 
         for (const bot of bots) {
-
-            if (bot.status !== 'active') {
-                continue;
-            }
-
-            const option =
-                document.createElement('option');
-
-            option.value =
-                String(bot.id);
-
-            option.textContent =
-                `${bot.name} (#${bot.id})`;
-
+            const option = document.createElement('option');
+            option.value = String(bot.id);
+            option.textContent = bot.status === 'active'
+                ? `${bot.name} (#${bot.id})`
+                : `${bot.name} (#${bot.id}) [${bot.status}]`;
             botSelect.appendChild(option);
-
         }
 
 
@@ -299,14 +325,14 @@
             if (!file) {
 
                 selectedFileName.textContent =
-                    'PDF, TXT or MD � Maximum 10 MB';
+                    'PDF, TXT or MD ï¿½ Maximum 10 MB';
 
                 return;
 
             }
 
             selectedFileName.textContent =
-                `${file.name} � ${formatFileSize(file.size)}`;
+                `${file.name} ï¿½ ${formatFileSize(file.size)}`;
 
         }
 
@@ -458,6 +484,45 @@
                 uploadDocument
             );
 
+        const tabFile = document.getElementById('tabFileUpload');
+        const tabUrl = document.getElementById('tabUrlCrawl');
+        const uploadFormEl = document.getElementById('uploadForm');
+        const crawlUrlFormEl = document.getElementById('crawlUrlForm');
+
+        if (tabFile && tabUrl && uploadFormEl && crawlUrlFormEl) {
+            tabFile.addEventListener('click', () => {
+                tabFile.classList.add('active');
+                tabFile.style.background = '#ffffff';
+                tabFile.style.color = '#0f172a';
+                tabFile.style.borderColor = '#cbd5e1';
+
+                tabUrl.classList.remove('active');
+                tabUrl.style.background = '#f8fafc';
+                tabUrl.style.color = '#64748b';
+                tabUrl.style.borderColor = '#e2e8f0';
+
+                uploadFormEl.style.display = 'block';
+                crawlUrlFormEl.style.display = 'none';
+            });
+
+            tabUrl.addEventListener('click', () => {
+                tabUrl.classList.add('active');
+                tabUrl.style.background = '#ffffff';
+                tabUrl.style.color = '#0f172a';
+                tabUrl.style.borderColor = '#cbd5e1';
+
+                tabFile.classList.remove('active');
+                tabFile.style.background = '#f8fafc';
+                tabFile.style.color = '#64748b';
+                tabFile.style.borderColor = '#e2e8f0';
+
+                uploadFormEl.style.display = 'none';
+                crawlUrlFormEl.style.display = 'block';
+            });
+
+            crawlUrlFormEl.addEventListener('submit', crawlWebpage);
+        }
+
 
         document
             .getElementById('refreshDocumentsButton')
@@ -553,26 +618,26 @@
         renderLayout(bots);
 
 
-        const activeBots =
-            bots.filter(
-                bot =>
-                    bot.status === 'active'
-            );
+        const defaultBot = bots.find(bot => bot.status === 'active') || bots[0];
 
-
-        if (activeBots.length === 1) {
-
-            selectedBotId =
-                Number(activeBots[0].id);
-
-            const botSelect =
-                document.getElementById('botSelect');
-
-            botSelect.value =
-                String(selectedBotId);
-
+        if (defaultBot) {
+            selectedBotId = Number(defaultBot.id);
+            const botSelect = document.getElementById('botSelect');
+            if (botSelect) {
+                botSelect.value = String(selectedBotId);
+            }
             await loadDocuments();
-
+        } else {
+            const documentsEmpty = document.getElementById('documentsEmpty');
+            if (documentsEmpty) {
+                documentsEmpty.hidden = false;
+                documentsEmpty.innerHTML = `
+                    <div style="padding: 24px; text-align: center;">
+                        <p style="margin-bottom: 12px; color: #64748b;">No AI agents found for this organization.</p>
+                        <a href="/dashboard/agents/" class="primary-btn" style="display: inline-block; padding: 8px 16px; text-decoration: none;">Create an AI Agent First</a>
+                    </div>
+                `;
+            }
         }
 
     }
@@ -985,6 +1050,71 @@
 
     }
 
+    async function crawlWebpage(event) {
+        event.preventDefault();
+        const urlInput = document.getElementById('crawlUrlInput');
+        const crawlButton = document.getElementById('crawlButton');
+        const crawlStatus = document.getElementById('crawlStatus');
+
+        function setCrawlStatus(msg, type = '') {
+            crawlStatus.hidden = !msg;
+            crawlStatus.textContent = msg;
+            crawlStatus.className = type;
+        }
+
+        if (!selectedBotId) {
+            setCrawlStatus('Please select an AI agent first.', 'error');
+            return;
+        }
+
+        const url = String(urlInput?.value || '').trim();
+        if (!url) {
+            setCrawlStatus('Please enter a valid website URL.', 'error');
+            return;
+        }
+
+        crawlButton.disabled = true;
+        setCrawlStatus('Crawling webpage, extracting clean content, and generating embeddings in Qdrant...', 'loading');
+
+        try {
+            const response = await fetch('/api/knowledge/crawl.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    bot_id: selectedBotId,
+                    url: url
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || 'Failed to crawl and index website.');
+            }
+
+            setCrawlStatus(
+                data.already_indexed
+                    ? 'Webpage content is already up-to-date in knowledge base.'
+                    : `Webpage indexed successfully! ${Number(data.chunks || 0)} chunks vectorized into Qdrant.`,
+                'success'
+            );
+
+            if (urlInput) {
+                urlInput.value = '';
+            }
+
+            await loadDocuments();
+        } catch (error) {
+            setCrawlStatus(error.message || 'Failed to crawl and index website.', 'error');
+        } finally {
+            crawlButton.disabled = false;
+        }
+    }
+
 
     function setUploadStatus(
         message,
@@ -1065,10 +1195,12 @@
             Number(documentId);
 
 
-        documentName.textContent =
-            nameElement
-                ? nameElement.textContent.trim()
-                : 'Document';
+        if (documentName) {
+            documentName.textContent =
+                nameElement
+                    ? nameElement.textContent.trim()
+                    : 'Document';
+        }
 
 
         error.hidden = true;
@@ -1241,28 +1373,33 @@
             );
 
 
-        closeButton.addEventListener(
-            'click',
-            closeDeleteDocumentModal
-        );
+        if (closeButton) {
+            closeButton.addEventListener(
+                'click',
+                closeDeleteDocumentModal
+            );
+        }
 
+        if (cancelButton) {
+            cancelButton.addEventListener(
+                'click',
+                closeDeleteDocumentModal
+            );
+        }
 
-        cancelButton.addEventListener(
-            'click',
-            closeDeleteDocumentModal
-        );
+        if (backdrop) {
+            backdrop.addEventListener(
+                'click',
+                closeDeleteDocumentModal
+            );
+        }
 
-
-        backdrop.addEventListener(
-            'click',
-            closeDeleteDocumentModal
-        );
-
-
-        confirmButton.addEventListener(
-            'click',
-            confirmDeleteDocument
-        );
+        if (confirmButton) {
+            confirmButton.addEventListener(
+                'click',
+                confirmDeleteDocument
+            );
+        }
 
     }
 
@@ -1272,11 +1409,8 @@
             'Loading Knowledge Base...'
         );
 
-        initDeleteDocumentModal();
-
-
         try {
-
+            initDeleteDocumentModal();
             await loadAgents();
 
         } catch (error) {
@@ -1304,8 +1438,11 @@
 
     }
 
-
-    init();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
 
 })();
 

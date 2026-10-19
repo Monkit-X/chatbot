@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 
 use App\Database\Database;
 use App\Services\ContactService;
+use App\Security\RateLimiter;
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -29,6 +30,11 @@ try {
         ]);
         exit;
     }
+
+    // Rate Limiting: max 10 lead submissions per hour per IP
+    $clientIp = RateLimiter::getClientIp();
+    $rateLimitKey = 'submit_lead:' . $clientIp;
+    RateLimiter::enforce($rateLimitKey, 10, 3600, false);
 
     $apiKey = trim((string)($input['api_key'] ?? ''));
     $sessionId = trim((string)($input['session_id'] ?? ''));

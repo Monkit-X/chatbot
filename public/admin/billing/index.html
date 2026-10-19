@@ -59,7 +59,12 @@
             <!-- Plans Catalog -->
             <div class="admin-card">
                 <div class="admin-card-header">
-                    <h2 class="admin-card-title">Configured Subscription Plans & Tiers</h2>
+                    <div>
+                        <h2 class="admin-card-title">Configured Subscription Plans & Tiers</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">
+                            Configure pricing, quotas (messages, agents, team members), and storage limits for all customer tiers.
+                        </p>
+                    </div>
                 </div>
                 <div class="admin-card-body" style="padding: 0;">
                     <table class="admin-table">
@@ -69,12 +74,15 @@
                                 <th>Monthly Price</th>
                                 <th>Message Quota</th>
                                 <th>Agent Limit</th>
-                                <th>Active Subscribers</th>
-                                <th>Total MRR Contribution</th>
+                                <th>Team Members</th>
+                                <th>KB Storage</th>
+                                <th>Subscribers</th>
+                                <th>MRR Contribution</th>
+                                <th style="text-align:right;">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="billingPlansTableBody">
-                            <tr><td colspan="6" style="text-align:center;">Loading plans...</td></tr>
+                            <tr><td colspan="9" style="text-align:center;">Loading plans...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -83,7 +91,12 @@
             <!-- Active Subscriptions Table -->
             <div class="admin-card">
                 <div class="admin-card-header">
-                    <h2 class="admin-card-title">Tenant Subscriptions</h2>
+                    <div>
+                        <h2 class="admin-card-title">Tenant Subscriptions</h2>
+                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">
+                            View all customer subscriptions. Super Admin can override subscription status (active, past_due, canceled) or upgrade/downgrade plans directly.
+                        </p>
+                    </div>
                 </div>
                 <div class="admin-card-body" style="padding: 0;">
                     <table class="admin-table">
@@ -95,10 +108,11 @@
                                 <th>Billing Cycle Period</th>
                                 <th>Razorpay Subscription ID</th>
                                 <th>Created</th>
+                                <th style="text-align:right;">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="billingSubsTableBody">
-                            <tr><td colspan="6" style="text-align:center;">Loading subscriptions...</td></tr>
+                            <tr><td colspan="7" style="text-align:center;">Loading subscriptions...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -114,10 +128,10 @@
                     <div class="admin-card-body" style="padding: 0;">
                         <table class="admin-table">
                             <thead>
-                                <tr><th>Invoice</th><th>Tenant</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+                                <tr><th>Invoice</th><th>Tenant</th><th>Amount</th><th>Status</th><th>Date</th><th style="text-align:right;">Action</th></tr>
                             </thead>
                             <tbody id="billingInvoicesTableBody">
-                                <tr><td colspan="5" style="text-align:center;">Loading invoices...</td></tr>
+                                <tr><td colspan="6" style="text-align:center;">Loading invoices...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -141,6 +155,138 @@
                 </div>
             </div>
         </main>
+    </div>
+
+    <!-- Modal 1: Edit Plan Features & Pricing -->
+    <div id="editPlanModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Edit Plan Features & Pricing</h3>
+                <button type="button" class="admin-modal-close" onclick="closeEditPlanModal()">✕</button>
+            </div>
+            <div class="admin-modal-body">
+                <form id="editPlanForm" onsubmit="return false;">
+                    <input type="hidden" id="editPlanId">
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Plan Display Name *</label>
+                        <input type="text" id="editPlanName" class="admin-form-input" required>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Monthly Price (₹ INR) *</label>
+                            <input type="number" id="editPlanPriceInr" class="admin-form-input" min="0" step="1" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Max AI Agents *</label>
+                            <input type="number" id="editPlanMaxAgents" class="admin-form-input" min="-1" required placeholder="-1 for Unlimited">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Monthly Messages Quota *</label>
+                            <input type="number" id="editPlanMessages" class="admin-form-input" min="0" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Max Team Members *</label>
+                            <input type="number" id="editPlanTeamMembers" class="admin-form-input" min="1" required>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Knowledge Base Storage (MB) *</label>
+                            <input type="number" id="editPlanKbStorage" class="admin-form-input" min="0" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Plan Status *</label>
+                            <select id="editPlanActive" class="admin-select" style="width:100%;">
+                                <option value="1">Active (Available for Signup / Upgrades)</option>
+                                <option value="0">Inactive / Hidden</option>
+                            </select>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeEditPlanModal()">Cancel</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSavePlan" onclick="savePlanChanges()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Override Subscription Status & Plan -->
+    <div id="editSubModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Override Subscription & Plan</h3>
+                <button type="button" class="admin-modal-close" onclick="closeEditSubModal()">✕</button>
+            </div>
+            <div class="admin-modal-body">
+                <form id="editSubForm" onsubmit="return false;">
+                    <input type="hidden" id="editSubId">
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Tenant Organization</label>
+                        <input type="text" id="editSubTenantName" class="admin-form-input" readonly style="background:#f8fafc; font-weight:600;">
+                    </div>
+
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Assigned Plan *</label>
+                        <select id="editSubPlanSelect" class="admin-select" style="width:100%;"></select>
+                    </div>
+
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Subscription Status *</label>
+                        <select id="editSubStatusSelect" class="admin-select" style="width:100%;">
+                            <option value="active">Active (Paid / Operational)</option>
+                            <option value="past_due">Past Due (Pending Payment)</option>
+                            <option value="trialing">Trialing (Evaluation Period)</option>
+                            <option value="incomplete">Incomplete (Awaiting First Payment)</option>
+                            <option value="canceled">Canceled (Suspended / Inactive)</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeEditSubModal()">Cancel</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSaveSub" onclick="saveSubChanges()">Save Subscription</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Update Invoice Status -->
+    <div id="editInvoiceModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Update Invoice Payment Status</h3>
+                <button type="button" class="admin-modal-close" onclick="closeEditInvoiceModal()">✕</button>
+            </div>
+            <div class="admin-modal-body">
+                <form id="editInvoiceForm" onsubmit="return false;">
+                    <input type="hidden" id="editInvoiceId">
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Invoice Details</label>
+                        <div id="editInvoiceSummary" style="font-size:0.9rem; padding:10px 14px; background:#f8fafc; border:1px solid var(--admin-card-border); border-radius:var(--admin-radius);">
+                            -
+                        </div>
+                    </div>
+
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Invoice Status *</label>
+                        <select id="editInvoiceStatusSelect" class="admin-select" style="width:100%;">
+                            <option value="paid">Paid (Payment Received)</option>
+                            <option value="pending">Pending (Unpaid / Awaiting Settlement)</option>
+                            <option value="void">Void (Canceled / Nullified)</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeEditInvoiceModal()">Cancel</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSaveInvoice" onclick="saveInvoiceChanges()">Save Status</button>
+            </div>
+        </div>
     </div>
 
     <script src="/admin/components/admin-shell.js"></script>

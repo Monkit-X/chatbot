@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Security\RateLimiter;
 
 AdminAuth::startSession();
 
@@ -32,28 +33,52 @@ try {
         exit;
     }
 
+    $ip = RateLimiter::getClientIp();
+    $rateLimitKey = 'admin_login:' . $ip;
+
+    if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        $retryAfter = max(1, RateLimiter::availableIn($rateLimitKey));
+        http_response_code(429);
+        header("Retry-After: {$retryAfter}");
+        echo json_encode([
+            'success' => false,
+            'error' => "Too many failed login attempts. Please try again in {$retryAfter} seconds.",
+            'retry_after' => $retryAfter
+        ]);
+        exit;
+    }
+
     $pdo = Database::getConnection();
-    $stmt = $pdo->prepare('SELECT id, name, email, password_hash, status FROM admins WHERE email = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, name, email, role, password_hash, status FROM admins WHERE email = ? LIMIT 1');
     $stmt->execute([$email]);
     $admin = $stmt->fetch();
 
     if (!$admin || $admin['status'] !== 'active' || !password_verify($password, $admin['password_hash'])) {
+        RateLimiter::hit($rateLimitKey, 300);
         http_response_code(401);
         echo json_encode(['success' => false, 'error' => 'Invalid admin credentials or account inactive']);
         exit;
     }
 
+    RateLimiter::reset($rateLimitKey);
+
+    $role = (string) ($admin['role'] ?? 'sub_admin');
+
     // Set isolated AdminAuth session
-    AdminAuth::login((int) $admin['id'], (string) $admin['name'], (string) $admin['email']);
+    AdminAuth::login((int) $admin['id'], (string) $admin['name'], (string) $admin['email'], $role);
 
     echo json_encode([
         'success' => true,
         'message' => 'Admin authentication successful',
         'redirect' => '/admin/',
+        'role' => $role,
+        'is_super_admin' => ($role === 'super_admin'),
         'admin' => [
             'id' => (int) $admin['id'],
             'name' => $admin['name'],
-            'email' => $admin['email']
+            'email' => $admin['email'],
+            'role' => $role,
+            'is_super_admin' => ($role === 'super_admin')
         ]
     ]);
 } catch (\Throwable $e) {

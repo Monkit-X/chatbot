@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\RateLimiter;
 
 SaaSAuth::startSession();
 
@@ -61,6 +62,21 @@ try {
         exit;
     }
 
+    $ip = RateLimiter::getClientIp();
+    $rateLimitKey = 'auth_login:' . $ip;
+
+    if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        $retryAfter = max(1, RateLimiter::availableIn($rateLimitKey));
+        http_response_code(429);
+        header("Retry-After: {$retryAfter}");
+        echo json_encode([
+            'success' => false,
+            'error' => "Too many failed login attempts. Please try again in {$retryAfter} seconds.",
+            'retry_after' => $retryAfter
+        ]);
+        exit;
+    }
+
     $pdo = Database::getConnection();
 
     $stmt = $pdo->prepare(
@@ -102,6 +118,7 @@ try {
             $user['password_hash']
         )
     ) {
+        RateLimiter::hit($rateLimitKey, 300);
         http_response_code(401);
 
         echo json_encode([
@@ -111,6 +128,8 @@ try {
 
         exit;
     }
+
+    RateLimiter::reset($rateLimitKey);
 
     SaaSAuth::login(
         (int) $user['user_id'],

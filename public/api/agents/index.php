@@ -38,6 +38,7 @@ try {
                     status,
                     system_prompt,
                     welcome_message,
+                    COALESCE(model, "qwen3:1.7b") AS model,
                     created_at,
                     updated_at
                  FROM bots
@@ -78,6 +79,7 @@ try {
                 name,
                 slug,
                 status,
+                COALESCE(model, "qwen3:1.7b") AS model,
                 created_at,
                 updated_at
              FROM bots
@@ -128,6 +130,10 @@ try {
         $systemPrompt = trim((string) ($input['system_prompt'] ?? ''));
         $welcomeMessage = trim((string) ($input['welcome_message'] ?? ''));
         $status = trim((string) ($input['status'] ?? 'active'));
+        $model = trim((string) ($input['model'] ?? 'qwen3:1.7b'));
+        if (!in_array($model, ['qwen3:1.7b', 'qwen3:0.6b'], true)) {
+            $model = 'qwen3:1.7b';
+        }
 
         if ($name === '') {
             http_response_code(422);
@@ -202,9 +208,10 @@ try {
                 slug,
                 status,
                 system_prompt,
-                welcome_message
+                welcome_message,
+                model
              )
-             VALUES (?, ?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
 
         $stmt->execute([
@@ -213,7 +220,8 @@ try {
             $slug,
             $status,
             $systemPrompt !== '' ? $systemPrompt : null,
-            $welcomeMessage !== '' ? $welcomeMessage : null
+            $welcomeMessage !== '' ? $welcomeMessage : null,
+            $model
         ]);
 
         $agentId = (int) $pdo->lastInsertId();
@@ -226,6 +234,7 @@ try {
                 status,
                 system_prompt,
                 welcome_message,
+                COALESCE(model, "qwen3:1.7b") AS model,
                 created_at,
                 updated_at
              FROM bots
@@ -323,6 +332,10 @@ try {
         $systemPrompt = trim((string) ($input['system_prompt'] ?? ''));
         $welcomeMessage = trim((string) ($input['welcome_message'] ?? ''));
         $status = trim((string) ($input['status'] ?? 'active'));
+        $model = trim((string) ($input['model'] ?? ''));
+        if ($model !== '' && !in_array($model, ['qwen3:1.7b', 'qwen3:0.6b'], true)) {
+            $model = 'qwen3:1.7b';
+        }
 
         if ($name === '') {
             http_response_code(422);
@@ -403,7 +416,8 @@ try {
                 slug = ?,
                 status = ?,
                 system_prompt = ?,
-                welcome_message = ?
+                welcome_message = ?,
+                model = COALESCE(NULLIF(?, ""), model)
              WHERE id = ?
                AND organization_id = ?'
         );
@@ -414,6 +428,7 @@ try {
             $status,
             $systemPrompt !== '' ? $systemPrompt : null,
             $welcomeMessage !== '' ? $welcomeMessage : null,
+            $model,
             $agentId,
             $organizationId
         ]);
@@ -426,6 +441,7 @@ try {
                 status,
                 system_prompt,
                 welcome_message,
+                COALESCE(model, "qwen3:1.7b") AS model,
                 created_at,
                 updated_at
              FROM bots

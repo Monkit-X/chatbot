@@ -25,6 +25,13 @@ storage/app/public/*
 # Temporary files
 *.tmp
 *.temp
+*cookie*.txt
+temp_edge_*
+
+# Database Backups & Dumps
+storage/backups/*
+*.sql
+!database/migrations/*.sql
 
 # Empty accidental files
 ,

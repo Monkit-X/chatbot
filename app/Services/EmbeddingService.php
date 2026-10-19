@@ -2,10 +2,15 @@
 
 class EmbeddingService
 {
-    private string $baseUrl = 'http://ollama:11434';
+    private string $baseUrl;
+    private string $model = 'nomic-embed-text';
 
-    private string $model =
-        'nomic-embed-text';
+    public function __construct(?string $host = null, ?int $port = null)
+    {
+        $h = $host ?? \App\Config\Config::get('OLLAMA_HOST', 'ollama');
+        $p = $port ?? \App\Config\Config::getInt('OLLAMA_PORT', 11434);
+        $this->baseUrl = "http://{$h}:{$p}";
+    }
 
     /**
      * Generate an embedding for a single text.

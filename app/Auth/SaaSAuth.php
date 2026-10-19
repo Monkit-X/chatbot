@@ -11,17 +11,67 @@ class SaaSAuth
     private const SESSION_ORGANIZATION_ID = 'saas_organization_id';
     private const SESSION_ROLE_ID = 'saas_role_id';
     private const SESSION_AUTHENTICATED = 'saas_authenticated';
+    private const SESSION_CSRF_TOKEN = 'saas_csrf_token';
 
     public static function startSession(): void
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {
+            if (empty($_COOKIE['monkitx_saas_session']) && !empty($_COOKIE['PHPSESSID'])) {
+                session_name('PHPSESSID');
+            } else {
+                session_name('monkitx_saas_session');
+            }
+
+            $isSecure = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ||
+                        (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+
             session_set_cookie_params([
                 'httponly' => true,
                 'samesite' => 'Lax',
-                'secure' => false
+                'secure' => $isSecure
             ]);
 
             session_start();
+        }
+    }
+
+    public static function csrfToken(): string
+    {
+        self::startSession();
+        if (empty($_SESSION[self::SESSION_CSRF_TOKEN])) {
+            $_SESSION[self::SESSION_CSRF_TOKEN] = bin2hex(random_bytes(32));
+        }
+        return (string) $_SESSION[self::SESSION_CSRF_TOKEN];
+    }
+
+    public static function validateCsrfToken(?string $token): bool
+    {
+        self::startSession();
+        $sessionToken = $_SESSION[self::SESSION_CSRF_TOKEN] ?? '';
+        if (empty($sessionToken) || empty($token)) {
+            return false;
+        }
+        return hash_equals($sessionToken, $token);
+    }
+
+    public static function requireCsrfToken(): void
+    {
+        self::startSession();
+
+        // Allow API tokens to bypass CSRF (Authorization Bearer / X-API-KEY)
+        if (!empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['HTTP_X_API_KEY'])) {
+            return;
+        }
+
+        $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf_token'] ?? null);
+        if (!self::validateCsrfToken($token)) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'error' => 'Invalid or missing CSRF token'
+            ]);
+            exit;
         }
     }
 

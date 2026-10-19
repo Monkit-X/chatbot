@@ -9,6 +9,8 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../app/Services/OllamaService.php';
 require_once __DIR__ . '/../../app/Services/RAGService.php';
 
+use App\Security\RateLimiter;
+
 try {
 
     /*
@@ -51,6 +53,11 @@ try {
     $apiKey = trim(
         $input['api_key'] ?? ''
     );
+
+    // Rate Limiting: max 30 requests per minute per IP
+    $clientIp = RateLimiter::getClientIp();
+    $rateLimitKey = 'chat_stream:' . $clientIp;
+    RateLimiter::enforce($rateLimitKey, 30, 60, true);
 
     /*
      * ==========================================
@@ -111,18 +118,8 @@ try {
      * ==========================================
      */
 
-    $pdo = new PDO(
-        'mysql:host=mysql;port=3306;dbname=chatbot',
-        'chatbot_user',
-        'chatbot_password',
-        [
-            PDO::ATTR_ERRMODE =>
-                PDO::ERRMODE_EXCEPTION,
+    $pdo = \App\Database\Database::getConnection();
 
-            PDO::ATTR_DEFAULT_FETCH_MODE =>
-                PDO::FETCH_ASSOC
-        ]
-    );
 
     /*
      * ==========================================
@@ -235,7 +232,7 @@ try {
      */
 
     $stmt = $pdo->prepare(
-        'SELECT id, organization_id, system_prompt, welcome_message
+        'SELECT id, organization_id, system_prompt, welcome_message, model
          FROM bots
          WHERE id = ?
          AND status = "active"
@@ -615,7 +612,8 @@ try {
      * ==========================================
      */
 
-    $ollama = new OllamaService();
+    $botModel = !empty($bot['model']) ? (string) $bot['model'] : null;
+    $ollama = new OllamaService($botModel);
 
     $fullReply = '';
 

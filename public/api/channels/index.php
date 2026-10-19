@@ -57,6 +57,17 @@ try {
         $widgetStatus = 'setup_required';
     }
 
+    // 2. Fetch active omnichannel integrations
+    $ciStmt = $db->prepare('SELECT channel_type, status, bot_id, updated_at FROM channel_integrations WHERE organization_id = :org_id');
+    $ciStmt->execute([':org_id' => $organizationId]);
+    $integrationsMap = [];
+    while ($r = $ciStmt->fetch(PDO::FETCH_ASSOC)) {
+        $integrationsMap[$r['channel_type']] = $r;
+    }
+
+    $waActive = isset($integrationsMap['whatsapp']) && $integrationsMap['whatsapp']['status'] === 'active';
+    $tgActive = isset($integrationsMap['telegram']) && $integrationsMap['telegram']['status'] === 'active';
+
     $channels = [
         [
             'id' => 'website_widget',
@@ -79,16 +90,16 @@ try {
             'name' => 'WhatsApp Business',
             'type' => 'whatsapp',
             'category' => 'Messaging Apps',
-            'status' => 'coming_soon',
-            'is_supported' => false,
-            'is_connected' => false,
-            'configured_agents_count' => 0,
+            'status' => $waActive ? 'active' : 'setup_required',
+            'is_supported' => true,
+            'is_connected' => $waActive,
+            'configured_agents_count' => $waActive ? 1 : 0,
             'total_conversations' => 0,
             'total_leads' => 0,
-            'last_activity_at' => null,
+            'last_activity_at' => $waActive ? $integrationsMap['whatsapp']['updated_at'] : null,
             'icon' => 'whatsapp',
             'description' => 'Deploy your AI assistant to official WhatsApp Business accounts via the Meta Cloud API for high-conversion messaging.',
-            'action_label' => 'Coming Soon'
+            'action_label' => $waActive ? 'Manage WhatsApp' : 'Connect WhatsApp'
         ],
         [
             'id' => 'instagram',
@@ -127,16 +138,16 @@ try {
             'name' => 'Telegram Bot',
             'type' => 'telegram',
             'category' => 'Messaging Apps',
-            'status' => 'coming_soon',
-            'is_supported' => false,
-            'is_connected' => false,
-            'configured_agents_count' => 0,
+            'status' => $tgActive ? 'active' : 'setup_required',
+            'is_supported' => true,
+            'is_connected' => $tgActive,
+            'configured_agents_count' => $tgActive ? 1 : 0,
             'total_conversations' => 0,
             'total_leads' => 0,
-            'last_activity_at' => null,
+            'last_activity_at' => $tgActive ? $integrationsMap['telegram']['updated_at'] : null,
             'icon' => 'telegram',
             'description' => 'Connect a Telegram bot token to provide support in group chats and private customer direct messages.',
-            'action_label' => 'Coming Soon'
+            'action_label' => $tgActive ? 'Manage Telegram' : 'Connect Telegram'
         ],
         [
             'id' => 'slack',

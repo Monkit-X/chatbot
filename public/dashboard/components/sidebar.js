@@ -295,6 +295,9 @@
         .then(data => {
             if (data && data.success && data.user) {
                 window.__saasSession = data;
+                if (data.csrf_token) {
+                    window.__csrfToken = data.csrf_token;
+                }
                 return data;
             }
             if (window.location.pathname.startsWith('/dashboard/')) {
@@ -309,6 +312,40 @@
 
         return window.__saasSessionPromise;
     };
+
+    window.getCsrfToken = function() {
+        return window.__csrfToken || (window.__saasSession && window.__saasSession.csrf_token) || '';
+    };
+
+    // Auto-inject X-CSRF-Token on mutating requests (POST, PUT, DELETE, PATCH)
+    if (!window.__fetchCsrfWrapped) {
+        window.__fetchCsrfWrapped = true;
+        const _nativeFetch = window.fetch;
+        window.fetch = function(resource, init = {}) {
+            const options = { ...init };
+            const method = (options.method || 'GET').toUpperCase();
+            if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
+                const token = window.getCsrfToken();
+                if (token) {
+                    if (options.headers instanceof Headers) {
+                        if (!options.headers.has('X-CSRF-Token')) {
+                            options.headers.set('X-CSRF-Token', token);
+                        }
+                    } else if (Array.isArray(options.headers)) {
+                        if (!options.headers.some(([k]) => k.toLowerCase() === 'x-csrf-token')) {
+                            options.headers.push(['X-CSRF-Token', token]);
+                        }
+                    } else {
+                        options.headers = options.headers || {};
+                        if (!options.headers['X-CSRF-Token'] && !options.headers['x-csrf-token']) {
+                            options.headers['X-CSRF-Token'] = token;
+                        }
+                    }
+                }
+            }
+            return _nativeFetch.call(this, resource, options);
+        };
+    }
 
     /**
      * Updates topbar heading and breadcrumb to match current page

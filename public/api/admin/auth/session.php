@@ -21,10 +21,14 @@ if (!$isAuthenticated) {
 
 echo json_encode([
     'authenticated' => true,
+    'csrf_token' => AdminAuth::csrfToken(),
+    'role' => AdminAuth::adminRole(),
+    'is_super_admin' => AdminAuth::isSuperAdmin(),
     'admin' => [
         'id' => AdminAuth::adminId(),
         'name' => AdminAuth::adminName(),
-        'email' => AdminAuth::adminEmail()
+        'email' => AdminAuth::adminEmail(),
+        'role' => AdminAuth::adminRole(),
+        'is_super_admin' => AdminAuth::isSuperAdmin()
     ]
 ]);
-

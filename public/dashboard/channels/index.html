@@ -414,6 +414,91 @@
         </div>
     </div>
 
+    <!-- OMNICHANNEL INTEGRATION MODAL -->
+    <div id="channelConfigModal" class="channel-modal" hidden>
+        <div class="channel-modal-backdrop"></div>
+        <div class="channel-modal-dialog" style="max-width: 540px;">
+            <div class="channel-modal-header" style="display:flex; justify-content:space-between; align-items:center;">
+                <h3 id="channelModalTitle">Configure Channel</h3>
+                <button type="button" id="closeChannelModalBtn" style="background:none; border:none; font-size:20px; cursor:pointer; color:#6b7280;">&times;</button>
+            </div>
+            <div class="channel-modal-body">
+                <input type="hidden" id="channelConfigType" value="">
+
+                <div class="form-group" style="margin-bottom: 16px;">
+                    <label for="channelBotSelect" style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Connected AI Agent *</label>
+                    <select id="channelBotSelect" class="channels-select" style="width:100%; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:13px;">
+                        <option value="">Select an agent...</option>
+                    </select>
+                    <small style="color:#6b7280; font-size:11px;">Select the AI bot that will answer incoming queries on this channel.</small>
+                </div>
+
+                <!-- WhatsApp fields -->
+                <div id="whatsappFields" style="display:none;">
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="waPhoneId" style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Meta Phone Number ID *</label>
+                        <input type="text" id="waPhoneId" class="channels-input" placeholder="e.g. 104829104928102" style="width:100%; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:13px;">
+                        <small style="color:#6b7280; font-size:11px;">Found in Meta WhatsApp App Dashboard &gt; API Setup &gt; Phone Number ID</small>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="waAccessToken" style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Meta Graph API Access Token *</label>
+                        <input type="password" id="waAccessToken" class="channels-input" placeholder="System User or Permanent Access Token" style="width:100%; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:13px;">
+                        <small style="color:#6b7280; font-size:11px;">Permanent Meta System User token with <code>whatsapp_business_messaging</code> permission.</small>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="waVerifyToken" style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Webhook Verify Token</label>
+                        <input type="text" id="waVerifyToken" class="channels-input" placeholder="Custom verification token" style="width:100%; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:13px;">
+                        <small style="color:#6b7280; font-size:11px;">Use this string when registering the webhook in Meta App Dashboard.</small>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Meta Webhook Callback URL</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="waWebhookUrl" class="channels-input" readonly style="flex:1; background:#f9fafb; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:12px; font-family:monospace;">
+                            <button type="button" id="copyWaWebhookBtn" class="secondary-button" style="padding:6px 12px; font-size:12px;">Copy</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Telegram fields -->
+                <div id="telegramFields" style="display:none;">
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="tgBotToken" style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Telegram Bot Token *</label>
+                        <input type="password" id="tgBotToken" class="channels-input" placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ" style="width:100%; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:13px;">
+                        <small style="color:#6b7280; font-size:11px;">Obtain this token by messaging <strong>@BotFather</strong> on Telegram.</small>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Telegram Webhook URL</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="tgWebhookUrl" class="channels-input" readonly style="flex:1; background:#f9fafb; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:12px; font-family:monospace;">
+                            <button type="button" id="copyTgWebhookBtn" class="secondary-button" style="padding:6px 12px; font-size:12px;">Copy</button>
+                        </div>
+                        <small style="color:#6b7280; font-size:11px;">Upon saving, the platform will automatically register this webhook with Telegram API.</small>
+                    </div>
+                </div>
+
+            </div>
+            <div class="channel-modal-actions" style="display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                    <button type="button" id="disconnectChannelBtn" class="danger-button" style="display:none;">
+                        Disconnect
+                    </button>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" id="cancelChannelConfigBtn" class="secondary-button">
+                        Cancel
+                    </button>
+                    <button type="button" id="saveChannelConfigBtn" class="primary-button">
+                        Save Configuration
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification Container -->
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 

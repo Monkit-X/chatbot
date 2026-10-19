@@ -189,6 +189,16 @@
                             </select>
                         </div>
 
+                        <div class="agent-form-group">
+                            <label for="agentModel">AI Model</label>
+
+                            <select id="agentModel" name="model">
+                                <option value="qwen3:1.7b">Qwen 3 (1.7B) — High Accuracy &amp; Reasoning (Default)</option>
+                                <option value="qwen3:0.6b">Qwen 3 (0.6B) — Ultra-Fast &amp; Low Latency</option>
+                            </select>
+                            <small>Choose the underlying LLM powering this agent's conversational responses.</small>
+                        </div>
+
                         <div id="agentFormError" class="agent-form-error" hidden></div>
 
                         <div class="agent-modal-footer">

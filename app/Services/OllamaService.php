@@ -2,13 +2,33 @@
 
 class OllamaService
 {
-    private string $baseUrl = 'http://ollama:11434';
-    private string $model = 'qwen3:1.7b';
+    private string $baseUrl;
+    private string $model;
 
-    public function chat(array $messages): string
+    public function __construct(?string $model = null, ?string $host = null, ?int $port = null)
+    {
+        $h = $host ?? \App\Config\Config::get('OLLAMA_HOST', 'ollama');
+        $p = $port ?? \App\Config\Config::getInt('OLLAMA_PORT', 11434);
+        $this->baseUrl = "http://{$h}:{$p}";
+        $this->model = $model ?? \App\Config\Config::get('OLLAMA_DEFAULT_MODEL', 'qwen3:1.7b');
+    }
+
+    public function setModel(string $model): void
+    {
+        if (trim($model) !== '') {
+            $this->model = trim($model);
+        }
+    }
+
+    public function getModel(): string
+    {
+        return $this->model;
+    }
+
+    public function chat(array $messages, ?string $modelOverride = null): string
     {
         $payload = [
-            'model' => $this->model,
+            'model' => $modelOverride ?? $this->model,
             'messages' => $messages,
             'stream' => false,
             'think' => false,
@@ -71,10 +91,11 @@ class OllamaService
 
     public function streamChat(
         array $messages,
-        callable $onToken
+        callable $onToken,
+        ?string $modelOverride = null
     ): void {
         $payload = [
-            'model' => $this->model,
+            'model' => $modelOverride ?? $this->model,
             'messages' => $messages,
             'stream' => true,
             'think' => false,
@@ -120,26 +141,10 @@ class OllamaService
 
                 $buffer .= $chunk;
 
-                /*
-                 * Process only complete lines.
-                 * Keep incomplete JSON in $buffer
-                 * for the next callback.
-                 */
-                while (($newlinePos = strpos(
-                    $buffer,
-                    "\n"
-                )) !== false) {
+                while (($pos = strpos($buffer, "\n")) !== false) {
 
-                    $line = substr(
-                        $buffer,
-                        0,
-                        $newlinePos
-                    );
-
-                    $buffer = substr(
-                        $buffer,
-                        $newlinePos + 1
-                    );
+                    $line = substr($buffer, 0, $pos);
+                    $buffer = substr($buffer, $pos + 1);
 
                     $line = trim($line);
 
@@ -152,32 +157,18 @@ class OllamaService
                         true
                     );
 
-                    if (!is_array($data)) {
-                        continue;
-                    }
-
-                    /*
-                     * Ollama sends a final chunk with done=true.
-                     * We don't need to emit anything from it.
-                     */
                     if (
-                        isset($data['done']) &&
-                        $data['done'] === true
+                        !is_array($data) ||
+                        !isset($data['message']['content'])
                     ) {
                         continue;
                     }
 
-                    if (
-                        isset(
-                            $data['message']['content']
-                        )
-                    ) {
-                        $content =
-                            $data['message']['content'];
+                    $token =
+                        $data['message']['content'];
 
-                        if ($content !== '') {
-                            $onToken($content);
-                        }
+                    if ($token !== '') {
+                        $onToken($token);
                     }
                 }
 
