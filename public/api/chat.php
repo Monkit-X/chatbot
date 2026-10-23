@@ -80,6 +80,9 @@ try {
         throw new Exception('Bot not found.');
     }
 
+    $botOrgId = (int) ($bot['organization_id'] ?? 1);
+    \App\Services\SubscriptionEntitlementService::enforceMessageLimit($pdo, $botOrgId, false);
+
     /*
     |--------------------------------------------------------------------------
     | Find conversation

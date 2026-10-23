@@ -95,7 +95,12 @@ try {
         exit;
     }
 
-    $originalName = basename(
+    
+    $pdo = Database::getConnection();
+    $orgId = SaaSAuth::organizationId();
+    \App\Services\SubscriptionEntitlementService::enforceStorageLimit($pdo, $orgId, (int) $file['size']);
+
+$originalName = basename(
         $file['name'] ?? ''
     );
 

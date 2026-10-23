@@ -74,8 +74,19 @@ body.admin-body {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.25rem;
-    font-weight: 700;
+    flex-shrink: 0;
+    color: #ffffff;
+}
+
+.admin-brand-icon svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    display: block;
 }
 
 .admin-brand-title {
@@ -140,9 +151,24 @@ body.admin-body {
 }
 
 .admin-nav-icon {
-    font-size: 1.1rem;
     width: 20px;
-    text-align: center;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: currentColor;
+}
+
+.admin-nav-icon svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    display: block;
 }
 
 /* Main Layout Area */
@@ -311,14 +337,25 @@ body.admin-body {
 }
 
 .admin-stat-icon {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     border-radius: var(--admin-radius);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.15rem;
     background: #f1f5f9;
+    flex-shrink: 0;
+}
+
+.admin-stat-icon svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    display: block;
 }
 
 .admin-stat-value {
@@ -554,11 +591,34 @@ body.admin-body {
 }
 
 .admin-modal-close {
-    background: none;
+    background: transparent;
     border: none;
     font-size: 1.25rem;
     cursor: pointer;
     color: var(--admin-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--admin-radius);
+    transition: all 0.15s ease;
+}
+
+.admin-modal-close:hover {
+    background: #f1f5f9;
+    color: var(--admin-text-main);
+}
+
+.admin-modal-close svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    display: block;
 }
 
 .admin-modal-body {

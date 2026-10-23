@@ -9,6 +9,52 @@
 
     let selectedBotId = null;
     let loadedDocuments = [];
+    let currentStorageQuota = null;
+
+    function renderStorageQuota(quota) {
+        currentStorageQuota = quota || null;
+        const box = document.getElementById('storageQuotaBox');
+        if (!box) return;
+
+        if (!quota) {
+            box.innerHTML = '';
+            return;
+        }
+
+        const isUnlimited = quota.is_unlimited || quota.limit_mb === -1;
+        const usedMb = parseFloat(quota.used_mb || 0);
+        const limitMb = isUnlimited ? 'Unlimited' : quota.limit_mb + ' MB';
+        const pct = isUnlimited ? 0 : Math.min(100, Math.round((usedMb / Math.max(1, quota.limit_mb)) * 100));
+        const isExceeded = !quota.allowed;
+        const barColor = isExceeded ? '#ef4444' : (pct > 80 ? '#f59e0b' : '#6366f1');
+
+        box.innerHTML = `
+            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:16px 20px; box-shadow:0 1px 3px rgba(0,0,0,0.05); margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2"><path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v4"/><polyline points="14 2 14 8 20 8"/><path d="M2 15h10"/><path d="m9 18 3-3-3-3"/></svg>
+                        <span style="font-size:13px; font-weight:600; color:#334155;">Knowledge Base Storage Quota</span>
+                    </div>
+                    <div style="font-size:13px; font-weight:700; color:${isExceeded ? '#dc2626' : '#0f172a'};">
+                        ${usedMb} MB / ${limitMb} ${isUnlimited ? '' : `(${pct}%)`}
+                    </div>
+                </div>
+                ${isUnlimited ? '' : `
+                    <div style="height:6px; background:#f1f5f9; border-radius:999px; overflow:hidden; margin-bottom:8px;">
+                        <div style="width:${pct}%; height:100%; background:${barColor}; border-radius:999px; transition:width 0.3s ease;"></div>
+                    </div>
+                `}
+                ${isExceeded ? `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid #fee2e2;">
+                        <span style="font-size:12px; color:#dc2626; font-weight:500;">
+                            Storage limit reached. Upgrade your subscription to add more files or crawl web pages.
+                        </span>
+                        <a href="/dashboard/billing/" class="primary-btn" style="text-decoration:none; padding:4px 10px; font-size:12px; border-radius:6px;">Upgrade Plan</a>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }
 
 
     function escapeHtml(value) {
@@ -62,6 +108,7 @@
             </section>
 
 
+            <div id="storageQuotaBox"></div>
             <section class="knowledge-upload-card">
 
                 <div class="knowledge-card-header">
@@ -815,6 +862,7 @@
 
 
         loadedDocuments = Array.isArray(data.documents) ? data.documents : [];
+        renderStorageQuota(data.storage_quota);
         renderDocuments(loadedDocuments);
 
     }

@@ -92,10 +92,12 @@ try {
         ]);
 
         $bots = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $quota = \App\Services\SubscriptionEntitlementService::canCreateAgent($pdo, $organizationId);
 
         echo json_encode([
             'success' => true,
-            'bots' => $bots
+            'bots' => $bots,
+            'quota' => $quota
         ]);
 
         exit;
@@ -180,6 +182,7 @@ try {
         }
 
         $organizationId = SaaSAuth::organizationId();
+        \App\Services\SubscriptionEntitlementService::enforceAgentLimit($pdo, $organizationId);
 
         $slugCheck = $pdo->prepare(
             'SELECT id

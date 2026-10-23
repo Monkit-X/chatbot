@@ -147,12 +147,32 @@
             font-weight: 600;
         }
 
+        .ai-chatbot-button svg {
+            width: 26px;
+            height: 26px;
+            display: block;
+        }
+
         .ai-chatbot-close {
             border: none;
             background: transparent;
             color: #ffffff;
-            font-size: 22px;
             cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            border-radius: 6px;
+        }
+
+        .ai-chatbot-close:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .ai-chatbot-close svg {
+            width: 20px;
+            height: 20px;
+            display: block;
         }
 
         .ai-chatbot-messages {
@@ -220,8 +240,16 @@
             background: var(--ai-chatbot-primary, #111827);
             color: #ffffff;
             cursor: pointer;
-            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             transition: background 0.2s ease;
+        }
+
+        .ai-chatbot-send svg {
+            width: 18px;
+            height: 18px;
+            display: block;
         }
 
         .ai-chatbot-send:disabled {
@@ -395,6 +423,10 @@
 
     document.head.appendChild(style);
 
+    const launcherSvg = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>';
+    const closeSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+    const sendSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+
     /*
      * ==========================================
      * CREATE BUTTON
@@ -405,7 +437,7 @@
     button.className = "ai-chatbot-button";
     button.type = "button";
     button.setAttribute("aria-label", "Open AI chatbot");
-    button.textContent = "💬";
+    button.innerHTML = launcherSvg;
     document.body.appendChild(button);
 
     /*
@@ -420,7 +452,7 @@
     chatWindow.innerHTML = `
         <div class="ai-chatbot-header">
             <div class="ai-chatbot-title">AI Assistant</div>
-            <button class="ai-chatbot-close" type="button" aria-label="Close chatbot">×</button>
+            <button class="ai-chatbot-close" type="button" aria-label="Close chatbot">${closeSvg}</button>
         </div>
 
         <div class="ai-chatbot-messages"></div>
@@ -434,7 +466,7 @@
                 placeholder="Type your message..."
                 autocomplete="off"
             />
-            <button class="ai-chatbot-send" type="button">➤</button>
+            <button class="ai-chatbot-send" type="button" aria-label="Send message">${sendSvg}</button>
         </div>
 
         <div class="ai-chatbot-lead-view">
@@ -575,12 +607,12 @@
 
             // Launcher text
             if (config.launcher_text) {
-                button.innerHTML = `<span>💬</span><span style="font-size:14px; font-weight:600; margin-left:4px;">${escapeHtml(config.launcher_text)}</span>`;
+                button.innerHTML = `<span style="display:inline-flex;align-items:center;">${launcherSvg}</span><span style="font-size:14px; font-weight:600; margin-left:6px;">${escapeHtml(config.launcher_text)}</span>`;
                 button.style.width = "auto";
                 button.style.borderRadius = "30px";
                 button.style.padding = "0 18px";
             } else {
-                button.innerHTML = "💬";
+                button.innerHTML = launcherSvg;
                 button.style.width = "60px";
                 button.style.borderRadius = "50%";
                 button.style.padding = "0";

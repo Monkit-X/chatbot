@@ -9,7 +9,9 @@ use App\Database\Database;
 
 AdminAuth::requireLogin();
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 try {
     $pdo = Database::getConnection();
@@ -30,16 +32,24 @@ try {
                 p.max_agents,
                 p.max_team_members,
                 p.kb_storage_limit_mb,
+                p.features,
                 p.is_active,
                 p.sort_order,
                 COUNT(s.id) as active_subscribers,
                 COALESCE(SUM(CASE WHEN s.status = "active" THEN p.price_inr ELSE 0 END), 0) as total_revenue_contribution
             FROM plans p
             LEFT JOIN organization_subscriptions s ON s.plan_id = p.id AND s.status = "active"
-            GROUP BY p.id, p.name, p.slug, p.description, p.price_inr, p.price_paise, p.billing_interval, p.monthly_messages_quota, p.max_agents, p.max_team_members, p.kb_storage_limit_mb, p.is_active, p.sort_order
+            GROUP BY p.id, p.name, p.slug, p.description, p.price_inr, p.price_paise, p.billing_interval, p.monthly_messages_quota, p.max_agents, p.max_team_members, p.kb_storage_limit_mb, p.features, p.is_active, p.sort_order
             ORDER BY p.price_inr ASC
         ');
         $plans = $stmtPlans->fetchAll();
+
+        foreach ($plans as &$p) {
+            if (isset($p['features']) && is_string($p['features'])) {
+                $p['features'] = json_decode($p['features'], true) ?: [];
+            }
+        }
+        unset($p);
 
         $mrr = 0.0;
         $activeSubsCount = 0;
@@ -144,6 +154,7 @@ try {
         if ($action === 'update_plan') {
             $planId = (int) ($input['plan_id'] ?? 0);
             $name = trim((string) ($input['name'] ?? ''));
+            $description = isset($input['description']) ? trim((string) $input['description']) : null;
             $priceInr = (float) ($input['price_inr'] ?? 0.0);
             $maxAgents = (int) ($input['max_agents'] ?? 1);
             $monthlyMessages = (int) ($input['monthly_messages_quota'] ?? 500);
@@ -151,7 +162,7 @@ try {
             $kbStorageMb = (int) ($input['kb_storage_limit_mb'] ?? 10);
             $isActive = isset($input['is_active']) ? (int) (bool) $input['is_active'] : 1;
 
-            if ($planId <= 0 || $name === '' || $priceInr < 0 || $maxTeamMembers < 1 || $kbStorageMb < 0) {
+            if ($planId <= 0 || $name === '' || $priceInr < 0 || ($maxTeamMembers < 1 && $maxTeamMembers !== -1) || ($kbStorageMb < 0 && $kbStorageMb !== -1)) {
                 http_response_code(400);
                 echo json_encode(['success' => false, 'error' => 'Invalid plan configuration values provided']);
                 exit;
@@ -159,30 +170,105 @@ try {
 
             $pricePaise = (int) round($priceInr * 100);
 
-            $stmtUpdate = $pdo->prepare('
-                UPDATE plans 
-                SET name = ?,
-                    price_inr = ?,
-                    price_paise = ?,
-                    max_agents = ?,
-                    monthly_messages_quota = ?,
-                    max_team_members = ?,
-                    kb_storage_limit_mb = ?,
-                    is_active = ?,
-                    updated_at = NOW()
-                WHERE id = ?
-            ');
-            $stmtUpdate->execute([
-                $name,
-                $priceInr,
-                $pricePaise,
-                $maxAgents,
-                $monthlyMessages,
-                $maxTeamMembers,
-                $kbStorageMb,
-                $isActive,
-                $planId
-            ]);
+            // Process features if provided
+            $featuresJson = null;
+            if (isset($input['features'])) {
+                $rawFeatures = $input['features'];
+                if (is_string($rawFeatures)) {
+                    $decoded = json_decode($rawFeatures, true);
+                    if (is_array($decoded)) {
+                        $rawFeatures = $decoded;
+                    } else {
+                        $rawFeatures = array_values(array_filter(array_map('trim', explode("\n", $rawFeatures))));
+                    }
+                }
+                if (is_array($rawFeatures)) {
+                    $featuresJson = json_encode($rawFeatures);
+                }
+            }
+
+            if ($featuresJson !== null && $description !== null) {
+                $stmtUpdate = $pdo->prepare('
+                    UPDATE plans 
+                    SET name = ?,
+                        description = ?,
+                        price_inr = ?,
+                        price_paise = ?,
+                        max_agents = ?,
+                        monthly_messages_quota = ?,
+                        max_team_members = ?,
+                        kb_storage_limit_mb = ?,
+                        features = ?,
+                        is_active = ?,
+                        updated_at = NOW()
+                    WHERE id = ?
+                ');
+                $stmtUpdate->execute([
+                    $name,
+                    $description,
+                    $priceInr,
+                    $pricePaise,
+                    $maxAgents,
+                    $monthlyMessages,
+                    $maxTeamMembers,
+                    $kbStorageMb,
+                    $featuresJson,
+                    $isActive,
+                    $planId
+                ]);
+            } elseif ($description !== null) {
+                $stmtUpdate = $pdo->prepare('
+                    UPDATE plans 
+                    SET name = ?,
+                        description = ?,
+                        price_inr = ?,
+                        price_paise = ?,
+                        max_agents = ?,
+                        monthly_messages_quota = ?,
+                        max_team_members = ?,
+                        kb_storage_limit_mb = ?,
+                        is_active = ?,
+                        updated_at = NOW()
+                    WHERE id = ?
+                ');
+                $stmtUpdate->execute([
+                    $name,
+                    $description,
+                    $priceInr,
+                    $pricePaise,
+                    $maxAgents,
+                    $monthlyMessages,
+                    $maxTeamMembers,
+                    $kbStorageMb,
+                    $isActive,
+                    $planId
+                ]);
+            } else {
+                $stmtUpdate = $pdo->prepare('
+                    UPDATE plans 
+                    SET name = ?,
+                        price_inr = ?,
+                        price_paise = ?,
+                        max_agents = ?,
+                        monthly_messages_quota = ?,
+                        max_team_members = ?,
+                        kb_storage_limit_mb = ?,
+                        is_active = ?,
+                        updated_at = NOW()
+                    WHERE id = ?
+                ');
+                $stmtUpdate->execute([
+                    $name,
+                    $priceInr,
+                    $pricePaise,
+                    $maxAgents,
+                    $monthlyMessages,
+                    $maxTeamMembers,
+                    $kbStorageMb,
+                    $isActive,
+                    $planId
+                ]);
+            }
 
             // Audit log
             $stmtAudit = $pdo->prepare('
@@ -211,7 +297,69 @@ try {
             exit;
         }
 
-        // 2. Override Subscription Status & Plan
+        // 2. Create New Pricing Plan
+        if ($action === 'create_plan') {
+            $name = trim((string) ($input['name'] ?? ''));
+            $slug = trim((string) ($input['slug'] ?? ''));
+            if ($slug === '' && $name !== '') {
+                $slug = strtolower(preg_replace('/[^a-z0-9]+/i', '-', $name));
+                $slug = trim($slug, '-');
+            }
+            $description = trim((string) ($input['description'] ?? ''));
+            $priceInr = (float) ($input['price_inr'] ?? 0.0);
+            $maxAgents = (int) ($input['max_agents'] ?? 1);
+            $monthlyMessages = (int) ($input['monthly_messages_quota'] ?? 500);
+            $maxTeamMembers = (int) ($input['max_team_members'] ?? 2);
+            $kbStorageMb = (int) ($input['kb_storage_limit_mb'] ?? 10);
+            $isActive = isset($input['is_active']) ? (int) (bool) $input['is_active'] : 1;
+
+            if ($name === '' || $slug === '' || $priceInr < 0) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Valid plan name, slug, and price are required']);
+                exit;
+            }
+
+            $rawFeatures = $input['features'] ?? [];
+            if (is_string($rawFeatures)) {
+                $decoded = json_decode($rawFeatures, true);
+                if (is_array($decoded)) {
+                    $rawFeatures = $decoded;
+                } else {
+                    $rawFeatures = array_values(array_filter(array_map('trim', explode("\n", $rawFeatures))));
+                }
+            }
+
+            $pricePaise = (int) round($priceInr * 100);
+
+            $stmtInsert = $pdo->prepare('
+                INSERT INTO plans (name, slug, description, price_inr, price_paise, billing_interval, max_agents, monthly_messages_quota, max_team_members, kb_storage_limit_mb, features, is_active, sort_order, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, "monthly", ?, ?, ?, ?, ?, ?, 99, NOW(), NOW())
+            ');
+            $stmtInsert->execute([
+                $name,
+                $slug,
+                $description,
+                $priceInr,
+                $pricePaise,
+                $maxAgents,
+                $monthlyMessages,
+                $maxTeamMembers,
+                $kbStorageMb,
+                json_encode($rawFeatures),
+                $isActive
+            ]);
+
+            $newPlanId = (int) $pdo->lastInsertId();
+
+            echo json_encode([
+                'success' => true,
+                'message' => "Plan '{$name}' created successfully",
+                'plan_id' => $newPlanId
+            ]);
+            exit;
+        }
+
+        // 3. Override Subscription Status & Plan
         if ($action === 'update_subscription') {
             $subscriptionId = (int) ($input['subscription_id'] ?? 0);
             $newStatus = (string) ($input['status'] ?? '');
@@ -271,7 +419,7 @@ try {
             exit;
         }
 
-        // 3. Override Invoice Status
+        // 4. Override Invoice Status
         if ($action === 'update_invoice_status') {
             $invoiceId = (int) ($input['invoice_id'] ?? 0);
             $newStatus = (string) ($input['status'] ?? '');
@@ -322,4 +470,3 @@ try {
     http_response_code(500);
     echo json_encode(['success' => false, 'error' => $e->getMessage()]);
 }
-

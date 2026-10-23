@@ -58,7 +58,9 @@ async function loadBillingData() {
                         <td><strong>${p.active_subscribers}</strong> tenants</td>
                         <td><strong style="color:var(--admin-primary);">₹${rev}</strong></td>
                         <td style="text-align:right;">
-                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="openEditPlanModal(${p.id})">✏️ Edit</button>
+                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="openEditPlanModal(${p.id})">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px;" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>Edit
+                            </button>
                         </td>
                     </tr>
                 `;
@@ -92,7 +94,9 @@ async function loadBillingData() {
                             </td>
                             <td style="font-size:0.8rem; color:var(--admin-text-muted);">${s.created_at ? s.created_at.substring(0, 10) : '-'}</td>
                             <td style="text-align:right;">
-                                <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="openEditSubModal(${s.id})">⚙️ Override</button>
+                                <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="openEditSubModal(${s.id})">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:4px;" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V22h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 8 17a1.7 1.7 0 0 0-1.5-1H6v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 8.6l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V7h2.6v.5a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Override
+                                </button>
                             </td>
                         </tr>
                     `;
@@ -164,6 +168,12 @@ window.openEditPlanModal = function(planId) {
 
     document.getElementById('editPlanId').value = plan.id;
     document.getElementById('editPlanName').value = plan.name;
+    document.getElementById('editPlanDescription').value = plan.description || '';
+    let feats = plan.features || [];
+    if (typeof feats === 'string') {
+        try { feats = JSON.parse(feats); } catch (e) { feats = []; }
+    }
+    document.getElementById('editPlanFeaturesText').value = Array.isArray(feats) ? feats.join('\n') : '';
     document.getElementById('editPlanPriceInr').value = parseFloat(plan.price_inr);
     document.getElementById('editPlanMaxAgents').value = parseInt(plan.max_agents, 10);
     document.getElementById('editPlanMessages').value = parseInt(plan.monthly_messages_quota, 10);
@@ -182,6 +192,12 @@ window.savePlanChanges = async function() {
     const btn = document.getElementById('btnSavePlan');
     const planId = parseInt(document.getElementById('editPlanId').value, 10);
     const name = document.getElementById('editPlanName').value.trim();
+    const description = document.getElementById('editPlanDescription') ? document.getElementById('editPlanDescription').value.trim() : '';
+    const featuresRaw = document.getElementById('editPlanFeaturesText') ? document.getElementById('editPlanFeaturesText').value : '';
+    const featuresList = featuresRaw
+        .split('\n')
+        .map(f => f.trim())
+        .filter(f => f.length > 0);
     const priceInr = parseFloat(document.getElementById('editPlanPriceInr').value);
     const maxAgents = parseInt(document.getElementById('editPlanMaxAgents').value, 10);
     const monthlyMessages = parseInt(document.getElementById('editPlanMessages').value, 10);
@@ -206,6 +222,8 @@ window.savePlanChanges = async function() {
                 action: 'update_plan',
                 plan_id: planId,
                 name: name,
+                description: description,
+                features: featuresList,
                 price_inr: priceInr,
                 max_agents: maxAgents,
                 monthly_messages_quota: monthlyMessages,

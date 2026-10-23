@@ -389,6 +389,32 @@
     line-height: 1.4;
 }
 
+.callout-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #166534;
+}
+
+.callout-icon svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+}
+
+.mockup-launcher-btn svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.mockup-send-btn svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+}
+
 .widget-form {
     display: flex;
     flex-direction: column;

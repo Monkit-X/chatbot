@@ -1,4 +1,4 @@
-﻿#knowledgePageContent {
+#knowledgePageContent {
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -752,6 +752,15 @@
     background: #f2f4f7;
 
     color: var(--text);
+}
+
+.knowledge-modal-close svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: none;
+    display: block;
 }
 
 .knowledge-modal-content {

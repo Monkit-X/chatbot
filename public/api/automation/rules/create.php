@@ -14,6 +14,10 @@ try {
     SaaSAuth::requireLogin();
     SaaSAuth::requirePermission('automation.manage');
 
+    $pdo = Database::getConnection();
+    $orgId = SaaSAuth::organizationId();
+    \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($pdo, $orgId, 'automations');
+
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         http_response_code(405);
         echo json_encode(['success' => false, 'error' => 'Method not allowed']);

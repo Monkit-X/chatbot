@@ -308,9 +308,11 @@
                 ? data.bots
                 : [];
 
+            state.quota = data.quota || null;
             state.filteredAgents = [...state.agents];
 
             updateStats();
+            renderQuotaBanner();
 
             if (!state.agents.length) {
                 showEmpty();
@@ -335,7 +337,38 @@
             .replace(/^-+|-+$/g, '')
             .replace(/-+/g, '-');
     }
+    function renderQuotaBanner() {
+        const banner = document.getElementById('agentsQuotaBanner');
+        if (!banner) return;
+
+        if (state.quota && !state.quota.allowed) {
+            banner.style.display = 'block';
+            banner.innerHTML = `
+                <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; width:100%;">
+                    <div style="display:flex; align-items:center; gap:10px; color:#991b1b; font-size:14px; font-weight:500;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span>${escapeHtml(state.quota.reason)}</span>
+                    </div>
+                    <a href="/dashboard/billing/" class="primary-btn" style="text-decoration:none; white-space:nowrap; padding:6px 14px; font-size:13px;">Upgrade Plan</a>
+                </div>
+            `;
+            if (elements.create) {
+                elements.create.setAttribute('title', state.quota.reason);
+            }
+        } else {
+            banner.style.display = 'none';
+            if (elements.create) {
+                elements.create.removeAttribute('title');
+            }
+        }
+    }
+
     function handleCreate() {
+        if (state.quota && !state.quota.allowed) {
+            alert(state.quota.reason || 'You have reached your plan limit for AI Agents. Please upgrade your subscription.');
+            window.location.href = '/dashboard/billing/';
+            return;
+        }
 
         if (!elements.modal) {
             console.error('Agent modal not found.');
@@ -457,6 +490,12 @@
             const data = await response.json();
 
             if (!response.ok || !data || !data.success) {
+                if (data?.upgrade_required && elements.formError) {
+                    elements.formError.hidden = false;
+                    elements.formError.innerHTML = escapeHtml(data.error) + ' <a href="/dashboard/billing/" style="text-decoration:underline; font-weight:600; color:inherit; margin-left:8px;">Upgrade Plan &rarr;</a>';
+                    return;
+                }
+
                 throw new Error(
                     data?.error ||
                     (

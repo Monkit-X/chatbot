@@ -1,0 +1,4 @@
+scenario,monthly_messages,input_tokens,output_tokens,total_tokens,monthly_cpu_core_hours,avg_ram_mb,peak_ram_mb,monthly_storage_growth_mb,projected_12mo_storage_mb,p50_latency_ms,p95_latency_ms,self_hosted_cost_usd,cloud_ai_api_cost_usd,cloud_hybrid_total_cost_usd
+"Scenario A (10 users × 10 msgs/day)",3000,595800,303300,899100,265.50,2780,2920,2.25,27.00,150628,184330,48.00,0.14,10.14
+"Scenario B (10 users × 50 msgs/day)",15000,2979000,1516500,4495500,1327.50,2780,2920,11.25,135.00,150628,184330,48.00,0.68,10.68
+"Scenario C (10 users × 100 msgs/day)",30000,5958000,3033000,8991000,2655.00,2780,2920,22.50,270.00,150628,184330,48.00,1.36,11.36

@@ -127,6 +127,7 @@ a {
 #sidebar-nav a {
     display: flex;
     align-items: center;
+    gap: 12px;
 
     min-height: 44px;
 
@@ -152,6 +153,27 @@ a {
 #sidebar-nav a.active {
     background: rgba(255, 255, 255, 0.10);
     color: var(--sidebar-active);
+}
+
+.sidebar-icon {
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: currentColor;
+}
+
+.sidebar-icon svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    display: block;
 }
 
 

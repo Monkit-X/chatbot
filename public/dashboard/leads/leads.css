@@ -402,8 +402,20 @@
 }
 
 .leads-empty-icon {
-    font-size: 36px;
-    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+    color: #94a3b8;
+}
+
+.leads-empty-icon svg {
+    width: 44px;
+    height: 44px;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    fill: none;
+    display: block;
 }
 
 .leads-empty-title {

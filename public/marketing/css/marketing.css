@@ -124,6 +124,15 @@ img {
     box-shadow: 0 4px 10px rgba(99, 102, 241, 0.3);
 }
 
+.brand-logo-icon svg {
+    width: 22px;
+    height: 22px;
+    stroke: #ffffff;
+    stroke-width: 2;
+    fill: none;
+    display: block;
+}
+
 .brand-logo span.highlight {
     background: var(--brand-gradient);
     -webkit-background-clip: text;
@@ -228,6 +237,18 @@ img {
     color: var(--text-main);
     font-size: 24px;
     cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+}
+
+.mobile-menu-btn svg {
+    width: 24px;
+    height: 24px;
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: none;
+    display: block;
 }
 
 /* ==============================================================================
@@ -469,6 +490,16 @@ img {
     margin-bottom: 24px;
 }
 
+.feature-icon-wrap svg,
+.feature-icon svg {
+    width: 26px;
+    height: 26px;
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: none;
+    display: block;
+}
+
 .feature-card h3 {
     font-size: 20px;
     font-weight: 700;
@@ -672,6 +703,18 @@ img {
     color: #10b981;
     font-weight: 700;
     flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.check-icon svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    fill: none;
+    display: block;
 }
 
 /* ==============================================================================
@@ -708,9 +751,20 @@ img {
 }
 
 .faq-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     transition: transform 0.2s ease;
-    font-size: 18px;
     color: var(--text-muted);
+}
+
+.faq-chevron svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: none;
+    display: block;
 }
 
 .faq-item.active .faq-chevron {

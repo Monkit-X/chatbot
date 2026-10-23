@@ -139,6 +139,11 @@
         // Modals Open/Close
         if (btnOpenInviteModal) {
             btnOpenInviteModal.addEventListener('click', () => {
+                if (state.teamQuota && !state.teamQuota.allowed) {
+                    alert(state.teamQuota.reason || 'You have reached your plan limit for team members. Please upgrade your subscription.');
+                    window.location.href = '/dashboard/billing/';
+                    return;
+                }
                 openInviteModal();
             });
         }
@@ -248,6 +253,32 @@
         }
     }
 
+    function renderTeamQuotaBanner(quota) {
+        const banner = document.getElementById('teamQuotaNotice');
+        if (!banner) return;
+
+        if (quota && !quota.allowed) {
+            banner.style.display = 'block';
+            banner.innerHTML = `
+                <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; width:100%;">
+                    <div style="display:flex; align-items:center; gap:10px; color:#991b1b; font-size:14px; font-weight:500;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span>${escapeHtml(quota.reason)}</span>
+                    </div>
+                    <a href="/dashboard/billing/" class="btn btn-primary" style="text-decoration:none; white-space:nowrap; padding:6px 14px; font-size:13px;">Upgrade Plan</a>
+                </div>
+            `;
+            if (btnOpenInviteModal) {
+                btnOpenInviteModal.setAttribute('title', quota.reason);
+            }
+        } else {
+            banner.style.display = 'none';
+            if (btnOpenInviteModal) {
+                btnOpenInviteModal.removeAttribute('title');
+            }
+        }
+    }
+
     // Load Overview KPIs
     async function loadOverview() {
         try {
@@ -255,6 +286,9 @@
             const data = await res.json();
             if (data.success && data.overview) {
                 const ov = data.overview;
+                state.teamQuota = ov.team_quota || null;
+                renderTeamQuotaBanner(ov.team_quota);
+
                 document.getElementById('kpiTotalMembers').textContent = ov.total_members;
                 document.getElementById('kpiActiveMembers').textContent = ov.active_members;
                 document.getElementById('kpiPendingInvites').textContent = ov.pending_invites;
@@ -530,7 +564,7 @@
                     editImpactWarning.style.padding = '10px';
                     editImpactWarning.style.borderRadius = '8px';
                     editImpactWarning.style.fontSize = '0.8rem';
-                    editImpactWarning.innerHTML = `⚠️ <strong>Sole Owner Warning:</strong> This is the only Owner in the organization. Demoting or deactivating them is disabled until another Owner is appointed.`;
+                    editImpactWarning.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:text-bottom;margin-right:6px;" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><strong>Sole Owner Warning:</strong> This is the only Owner in the organization. Demoting or deactivating them is disabled until another Owner is appointed.`;
                     editImpactWarning.classList.remove('hidden');
                 }
             }

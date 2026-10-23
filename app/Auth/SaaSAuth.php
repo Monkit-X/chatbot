@@ -102,6 +102,15 @@ class SaaSAuth
         );
     }
 
+    public static function isLoggedIn(): bool
+    {
+        self::startSession();
+
+        return !empty($_SESSION[self::SESSION_AUTHENTICATED]) &&
+            !empty($_SESSION[self::SESSION_USER_ID]) &&
+            !empty($_SESSION[self::SESSION_ORGANIZATION_ID]);
+    }
+
     public static function requireLogin(): void
     {
         self::startSession();

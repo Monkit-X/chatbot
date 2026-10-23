@@ -64,7 +64,8 @@ try {
     echo json_encode([
         'success' => true,
         'bot_id' => $botId,
-        'documents' => $documents
+        'documents' => $documents,
+        'storage_quota' => \App\Services\SubscriptionEntitlementService::canUploadStorage($pdo, SaaSAuth::organizationId(), 0)
     ]);
 
 } catch (Throwable $e) {

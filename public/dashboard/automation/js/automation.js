@@ -84,7 +84,46 @@
     const deleteRuleName = document.getElementById('deleteRuleName');
 
     // Initialize
+    async function checkAutomationEntitlements() {
+        try {
+            const res = await fetch('/api/billing/entitlements.php');
+            const data = await res.json();
+            if (data && data.success && data.data) {
+                const canAutomate = data.data.features && data.data.features.automations;
+                if (!canAutomate) {
+                    const notice = document.getElementById('automationFeatureNotice');
+                    if (notice) {
+                        notice.style.display = 'block';
+                        notice.innerHTML = `
+                            <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:16px 20px; display:flex; justify-content:space-between; align-items:center;">
+                                <div style="display:flex; align-items:center; gap:12px; color:#92400e;">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                    <div>
+                                        <div style="font-weight:700; font-size:14px;">Automation Engine is locked on your ${data.data.plan.name} plan</div>
+                                        <div style="font-size:13px; color:#b45309; margin-top:2px;">Upgrade your subscription to enable automated triggers, routing, and workflows.</div>
+                                    </div>
+                                </div>
+                                <a href="/dashboard/billing/" class="btn btn-primary" style="text-decoration:none; white-space:nowrap; padding:8px 16px; font-size:13px;">Upgrade Plan</a>
+                            </div>
+                        `;
+                    }
+                    const btnCreateRule = document.getElementById('btnCreateRule');
+                    if (btnCreateRule) {
+                        btnCreateRule.addEventListener('click', (e) => {
+                            e.stopImmediatePropagation();
+                            alert(`The Automation Engine is not included in your ${data.data.plan.name} plan. Please upgrade to unlock automations.`);
+                            window.location.href = '/dashboard/billing/';
+                        }, true);
+                    }
+                }
+            }
+        } catch (e) {
+            console.warn('Could not check automation entitlement:', e);
+        }
+    }
+
     async function init() {
+        checkAutomationEntitlements();
         setupTabs();
         setupEventListeners();
         await Promise.all([

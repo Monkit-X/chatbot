@@ -60,7 +60,7 @@ class TeamService
             'active_members' => (int) ($counts['active_members'] ?? 0),
             'inactive_members' => (int) ($counts['inactive_members'] ?? 0),
             'pending_invites' => $pendingInvites,
-            'role_breakdown' => $roleBreakdown
+            'role_breakdown' => $roleBreakdown,'team_quota' => SubscriptionEntitlementService::canInviteTeamMember($pdo, $organizationId)
         ];
     }
 
@@ -193,6 +193,11 @@ class TeamService
         string $email,
         int $roleId
     ): array {
+        $teamQuotaCheck = SubscriptionEntitlementService::canInviteTeamMember($pdo, $organizationId);
+        if (!$teamQuotaCheck['allowed']) {
+            throw new Exception($teamQuotaCheck['reason']);
+        }
+
         $email = trim(strtolower($email));
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new Exception('A valid email address is required.');

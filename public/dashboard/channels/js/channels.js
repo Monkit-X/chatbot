@@ -356,7 +356,10 @@
             <div class="domain-item" data-id="${d.id}">
                 <div>
                     <span class="domain-item-host">${escapeHtml(d.domain)}</span>
-                    <span class="domain-item-badge">✓ Authorized</span>
+                    <span class="domain-item-badge">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                        Authorized
+                    </span>
                 </div>
                 <button type="button" class="domain-remove-btn" title="Remove domain" onclick="window.__removeChannelDomain(${d.id}, ${botId})">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>

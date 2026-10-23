@@ -252,6 +252,11 @@ try {
         );
     }
 
+    $botOrgId = (int) ($bot['organization_id'] ?? 0);
+    if ($botOrgId > 0) {
+        \App\Services\SubscriptionEntitlementService::enforceMessageLimit($pdo, $botOrgId, true);
+    }
+
     /*
      * ==========================================
      * FIND CONVERSATION

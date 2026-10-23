@@ -25,6 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 header('Content-Type: application/json; charset=utf-8');
 
+    $pdo = \App\Database\Database::getConnection();
+    $orgId = SaaSAuth::organizationId();
+    \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($pdo, $orgId, 'api_access');
+
 try {
     $input = json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) {
