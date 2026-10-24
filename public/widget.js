@@ -478,7 +478,7 @@
 
                 <form class="ai-chatbot-lead-form">
                     <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-name">Name</label>
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-name">Name *</label>
                         <input
                             id="ai-chatbot-lead-name"
                             class="ai-chatbot-lead-input"
@@ -487,11 +487,12 @@
                             maxlength="255"
                             autocomplete="name"
                             placeholder="Your name"
+                            required
                         />
                     </div>
 
                     <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-phone">Phone</label>
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-phone">Phone *</label>
                         <input
                             id="ai-chatbot-lead-phone"
                             class="ai-chatbot-lead-input"
@@ -500,11 +501,12 @@
                             maxlength="50"
                             autocomplete="tel"
                             placeholder="Your phone number"
+                            required
                         />
                     </div>
 
                     <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-email">Email</label>
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-email">Email *</label>
                         <input
                             id="ai-chatbot-lead-email"
                             class="ai-chatbot-lead-input"
@@ -513,17 +515,19 @@
                             maxlength="255"
                             autocomplete="email"
                             placeholder="Your email"
+                            required
                         />
                     </div>
 
                     <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-message">Requirement</label>
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-message">Requirement *</label>
                         <textarea
                             id="ai-chatbot-lead-message"
                             class="ai-chatbot-lead-textarea"
                             name="message"
                             maxlength="5000"
                             placeholder="How can we help?"
+                            required
                         ></textarea>
                     </div>
 

@@ -3,139 +3,1236 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Platform System Settings — Monk IT X Platform</title>
+    <title>System Settings — Monk IT X Super Admin</title>
     <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="stylesheet" href="/admin/settings/settings.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body class="admin-body">
 
+    <!-- Super Admin Sidebar Mount Point -->
     <aside class="admin-sidebar" id="adminSidebar"></aside>
 
     <div class="admin-main-wrap">
+        <!-- Super Admin Topbar Mount Point -->
         <header class="admin-topbar" id="adminTopbar"></header>
 
         <main class="admin-content">
-            <div class="admin-card">
-                <div class="admin-card-header">
-                    <div>
-                        <h2 class="admin-card-title">System & Operational Configuration</h2>
-                        <p style="font-size:0.85rem; color:var(--admin-text-muted); margin-top:4px;">Global parameters governing platform branding, session lifetime, default LLM inference, and data retention.</p>
-                    </div>
-                    <button type="button" class="btn-admin btn-admin-primary" id="btnSaveAllSettings">Save All Settings</button>
+            <!-- Page Header Row -->
+            <div class="settings-header-wrap">
+                <div class="settings-header-title-wrap">
+                    <h1 class="settings-page-title">System Settings</h1>
+                    <p class="settings-page-subtitle">Configure platform settings, security, AI services, integrations, and system preferences.</p>
                 </div>
+                <div class="settings-header-actions">
+                    <button type="button" class="btn-save-primary" id="btnHeaderSaveAll">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                        <span class="btn-text">Save Changes</span>
+                    </button>
+                </div>
+            </div>
 
-                <div class="admin-card-body">
-                    <form id="systemSettingsForm">
-                        <!-- Branding & General -->
-                        <div style="margin-bottom: 28px;">
-                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--admin-primary);" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
-                                <span>Branding & Contact Information</span>
-                            </h3>
-                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
-                                <div class="admin-form-group">
-                                    <label class="admin-form-label">Platform Name</label>
-                                    <input type="text" id="setting_platform_name" name="platform_name" class="admin-form-input">
+            <!-- Horizontal Top-Level Category Navigation Bar (Matches Reference Image) -->
+            <nav class="settings-top-nav-bar" role="tablist" aria-label="Settings categories">
+                <button type="button" class="top-cat-btn active" data-top-tab="general" role="tab" aria-selected="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    <span>General</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="aimodels" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                    <span>AI Models</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="tenants" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+                    <span>Platform & Tenants</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="integrations" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="14" y="3" rx="1"/><path d="M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3"/></svg>
+                    <span>Integrations</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="security" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    <span>Security</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="notifications" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                    <span>Notifications</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="billing" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                    <span>Billing</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="privacy" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span>Data & Privacy</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="maintenance" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                    <span>Maintenance</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="advanced" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+                    <span>Advanced</span>
+                </button>
+                <button type="button" class="top-cat-btn" data-top-tab="account" role="tab" aria-selected="false" style="border-color:#c7d2fe; color:#4338ca;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <span>My Account</span>
+                </button>
+            </nav>
+
+            <!-- Two-Column Layout (Sidebar + Main Content Area) -->
+            <div class="settings-two-col-layout">
+
+                <!-- Left Secondary Settings Sidebar (Matches Reference Image) -->
+                <aside class="settings-secondary-sidebar" role="tablist" aria-label="Settings navigation">
+                    <button type="button" class="sec-nav-item active" data-section="general" role="tab" aria-selected="true">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">General Settings</div>
+                            <div class="sec-nav-desc">Company profile, branding and basic info</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="platform" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Platform Configuration</div>
+                            <div class="sec-nav-desc">Core platform behavior and features</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="notifications" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Email & Notifications</div>
+                            <div class="sec-nav-desc">SMTP settings and notification rules</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="access" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">User & Access Management</div>
+                            <div class="sec-nav-desc">Admin roles and permissions</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="aimodels" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">AI Model Settings</div>
+                            <div class="sec-nav-desc">Model providers and inference configs</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="integrations" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 22 4-10 4 10"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Integrations</div>
+                            <div class="sec-nav-desc">Third-party service connections</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="limits" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Usage & Limits</div>
+                            <div class="sec-nav-desc">Token, message and rate limits</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="billing" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Billing & Gateway</div>
+                            <div class="sec-nav-desc">Razorpay, currency & invoice rules</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="privacy" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Data & Privacy</div>
+                            <div class="sec-nav-desc">Retention, export and data controls</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="preferences" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">System Preferences</div>
+                            <div class="sec-nav-desc">Locale, timezone and general preferences</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="maintenance" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Maintenance</div>
+                            <div class="sec-nav-desc">Service health and maintenance mode</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="advanced" role="tab" aria-selected="false">
+                        <div class="sec-nav-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title">Advanced Settings</div>
+                            <div class="sec-nav-desc">System internals and engine tuning</div>
+                        </div>
+                    </button>
+
+                    <button type="button" class="sec-nav-item" data-section="account" role="tab" aria-selected="false" style="border-top:1px solid #f1f5f9; margin-top:6px; padding-top:14px;">
+                        <div class="sec-nav-icon" style="background:#eef2ff; color:#4f46e5;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        </div>
+                        <div class="sec-nav-text">
+                            <div class="sec-nav-title" style="color:#4f46e5;">My Account & Password</div>
+                            <div class="sec-nav-desc">Change password & super admin profile</div>
+                        </div>
+                    </button>
+                </aside>
+
+                <!-- Right Main Content Area (DISPLAYS ONLY THE SELECTED SECTION) -->
+                <div class="settings-main-container">
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 1: GENERAL SETTINGS (DEFAULT ACTIVE)            -->
+                    <!-- ======================================================== -->
+                    <div id="paneGeneral" class="settings-pane active" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
                                 </div>
-                                <div class="admin-form-group">
-                                    <label class="admin-form-label">Platform Tagline</label>
-                                    <input type="text" id="setting_platform_tagline" name="platform_tagline" class="admin-form-input">
+                                <div>
+                                    <h2 class="pane-header-title">General Settings</h2>
+                                    <p class="pane-header-desc">Manage your company information, branding and basic platform details.</p>
                                 </div>
-                                <div class="admin-form-group">
-                                    <label class="admin-form-label">Global Support Email</label>
-                                    <input type="email" id="setting_support_email" name="support_email" class="admin-form-input">
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="general">Save Changes</button>
+                        </div>
+
+                        <!-- Card 1: Company Information -->
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/></svg>
                                 </div>
-                                <div class="admin-form-group">
-                                    <label class="admin-form-label">Phone Hotline</label>
-                                    <input type="text" id="setting_contact_phone" name="contact_phone" class="admin-form-input">
+                                <div class="card-title-wrap">
+                                    <h3>Company Information</h3>
+                                    <p>Basic information about your platform organization.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-split">
+                                <div>
+                                    <div class="form-grid-2">
+                                        <div class="admin-form-group">
+                                            <label class="admin-form-label">Company Name <span class="req">*</span></label>
+                                            <input type="text" id="setting_platform_name" name="platform_name" class="admin-form-input" placeholder="Monk IT X Platform" required>
+                                        </div>
+                                        <div class="admin-form-group">
+                                            <label class="admin-form-label">Company Email <span class="req">*</span></label>
+                                            <input type="email" id="setting_support_email" name="support_email" class="admin-form-input" placeholder="support@monkitx.com" required>
+                                        </div>
+                                        <div class="admin-form-group">
+                                            <label class="admin-form-label">Phone Number</label>
+                                            <div class="phone-field-group">
+                                                <select id="setting_contact_phone_country" class="phone-country-select">
+                                                    <option value="+91" selected>🇮🇳 +91</option>
+                                                    <option value="+1">🇺🇸 +1</option>
+                                                    <option value="+44">🇬🇧 +44</option>
+                                                    <option value="+65">🇸🇬 +65</option>
+                                                    <option value="+971">🇦🇪 +971</option>
+                                                </select>
+                                                <input type="tel" id="setting_contact_phone" name="contact_phone" class="admin-form-input" placeholder="98765 43210">
+                                            </div>
+                                        </div>
+                                        <div class="admin-form-group">
+                                            <label class="admin-form-label">Website</label>
+                                            <input type="url" id="setting_platform_website" name="platform_website" class="admin-form-input" placeholder="https://www.monkitx.com">
+                                        </div>
+                                    </div>
+
+                                    <div class="admin-form-group textarea-with-counter" style="margin-top: 6px;">
+                                        <label class="admin-form-label">Company Address</label>
+                                        <textarea id="setting_company_address" name="company_address" class="admin-form-textarea" rows="3" maxlength="300" placeholder="Sector 62, Noida, Uttar Pradesh, India - 201309"></textarea>
+                                        <span id="companyAddressCounter" class="char-counter">0/300</span>
+                                    </div>
+                                </div>
+
+                                <!-- Company Logo Upload Box (Matches Reference Image) -->
+                                <div class="media-upload-card">
+                                    <div class="media-upload-label">Company Logo</div>
+                                    <div class="media-preview-box">
+                                        <div class="media-preview-square" id="companyLogoPreview">
+                                            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                                            <span style="font-size:0.65rem; font-weight:700; margin-top:2px;">Monk IT X</span>
+                                        </div>
+                                        <label class="media-dropzone" for="companyLogoInput">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                                            <span class="media-drop-text">Click to upload</span>
+                                            <span class="media-drop-subtext">PNG, JPG or SVG (Max 2MB)</span>
+                                            <input type="file" id="companyLogoInput" accept="image/png, image/jpeg, image/svg+xml" style="display:none;">
+                                        </label>
+                                    </div>
+                                    <button type="button" class="btn-remove-media" id="btnRemoveLogo">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                        <span>Remove</span>
+                                    </button>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Platform AI & Vector Defaults -->
-                        <div style="margin-bottom: 28px;">
-                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--admin-primary);" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-                                <span>Platform AI & Inference Defaults</span>
-                            </h3>
-                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
-                                <div class="admin-form-group">
-                                    <label class="admin-form-label">Default Local LLM Model</label>
-                                    <input type="text" id="setting_default_llm_model" name="default_llm_model" class="admin-form-input" placeholder="e.g. llama3:8b">
+                        <!-- Card 2: Branding (Matches Reference Image) -->
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2z"/></svg>
                                 </div>
-                                <div class="admin-form-group">
-                                    <label class="admin-form-label">Default Embedding Model</label>
-                                    <input type="text" id="setting_default_embedding_model" name="default_embedding_model" class="admin-form-input" placeholder="e.g. nomic-embed-text">
+                                <div class="card-title-wrap">
+                                    <h3>Branding</h3>
+                                    <p>Customize your brand identity used across the platform.</p>
                                 </div>
+                            </div>
+
+                            <div class="form-grid-split">
+                                <div>
+                                    <div class="color-picker-group">
+                                        <div class="admin-form-group">
+                                            <label class="admin-form-label">Primary Color</label>
+                                            <div class="color-input-box">
+                                                <input type="color" id="picker_primary_color" value="#5B3DF5" class="color-swatch-picker">
+                                                <input type="text" id="setting_brand_primary_color" name="brand_primary_color" value="#5B3DF5" class="color-hex-text">
+                                            </div>
+                                        </div>
+
+                                        <div class="admin-form-group">
+                                            <label class="admin-form-label">Secondary Color</label>
+                                            <div class="color-input-box">
+                                                <input type="color" id="picker_secondary_color" value="#A78BFA" class="color-swatch-picker">
+                                                <input type="text" id="setting_brand_secondary_color" name="brand_secondary_color" value="#A78BFA" class="color-hex-text">
+                                            </div>
+                                        </div>
+
+                                        <div class="admin-form-group">
+                                            <label class="admin-form-label">Accent Color</label>
+                                            <div class="color-input-box">
+                                                <input type="color" id="picker_accent_color" value="#EC4899" class="color-swatch-picker">
+                                                <input type="text" id="setting_brand_accent_color" name="brand_accent_color" value="#EC4899" class="color-hex-text">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Favicon Upload Box -->
+                                <div class="media-upload-card">
+                                    <div class="media-upload-label">Favicon</div>
+                                    <div class="media-preview-box">
+                                        <div class="media-preview-square" id="faviconPreview">
+                                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/></svg>
+                                        </div>
+                                        <label class="media-dropzone" for="faviconInput">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                                            <span class="media-drop-text">Upload Favicon</span>
+                                            <span class="media-drop-subtext">PNG or ICO (Max 1MB)</span>
+                                            <input type="file" id="faviconInput" accept="image/png, image/x-icon, image/vnd.microsoft.icon" style="display:none;">
+                                        </label>
+                                    </div>
+                                    <button type="button" class="btn-remove-media" id="btnRemoveFavicon">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                        <span>Remove</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 3: Default Settings (Matches Reference Image) -->
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Default Settings</h3>
+                                    <p>Set your default language, timezone, date format and currency.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-3">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Time Zone</label>
+                                    <select id="setting_default_timezone" name="default_timezone" class="admin-select">
+                                        <option value="Asia/Kolkata" selected>(GMT+05:30) Asia/Kolkata</option>
+                                        <option value="UTC">UTC (Universal Time)</option>
+                                        <option value="America/New_York">(GMT-05:00) America/New_York</option>
+                                        <option value="America/Los_Angeles">(GMT-08:00) America/Los_Angeles</option>
+                                        <option value="Europe/London">(GMT+00:00) Europe/London</option>
+                                        <option value="Asia/Dubai">(GMT+04:00) Asia/Dubai</option>
+                                        <option value="Asia/Singapore">(GMT+08:00) Asia/Singapore</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Date Format</label>
+                                    <select id="setting_default_date_format" name="default_date_format" class="admin-select">
+                                        <option value="MMMM DD, YYYY" selected>September 30, 2024 (MMMM DD, YYYY)</option>
+                                        <option value="YYYY-MM-DD">2024-09-30 (YYYY-MM-DD)</option>
+                                        <option value="DD/MM/YYYY">30/09/2024 (DD/MM/YYYY)</option>
+                                        <option value="MM/DD/YYYY">09/30/2024 (MM/DD/YYYY)</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Currency</label>
+                                    <select id="setting_default_currency" name="default_currency" class="admin-select">
+                                        <option value="INR" selected>INR (₹) - Indian Rupee</option>
+                                        <option value="USD">USD ($) - US Dollar</option>
+                                        <option value="EUR">EUR (€) - Euro</option>
+                                        <option value="GBP">GBP (£) - British Pound</option>
+                                        <option value="AED">AED (د.إ) - UAE Dirham</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Language</label>
+                                    <select id="setting_default_language" name="default_language" class="admin-select">
+                                        <option value="en" selected>English</option>
+                                        <option value="hi">Hindi (हिन्दी)</option>
+                                        <option value="es">Spanish (Español)</option>
+                                        <option value="fr">French (Français)</option>
+                                        <option value="de">German (Deutsch)</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Dashboard</label>
+                                    <select id="setting_default_dashboard_view" name="default_dashboard_view" class="admin-select">
+                                        <option value="dashboard" selected>Dashboard</option>
+                                        <option value="conversations">Conversations</option>
+                                        <option value="analytics">Analytics</option>
+                                        <option value="agents">AI Agents</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default AI Agent</label>
+                                    <select id="setting_default_ai_agent" name="default_ai_agent" class="admin-select">
+                                        <option value="customer_support" selected>Customer Support Bot</option>
+                                        <option value="sales_qualifier">Sales Qualifier Bot</option>
+                                        <option value="lead_capture">Lead Capture Agent</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Info Callout Banner (Matches Reference Image) -->
+                            <div class="info-callout">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>
+                                <span>These settings apply to the entire platform. Changes will be reflected for all tenants and users.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 2: PLATFORM CONFIGURATION & TENANTS              -->
+                    <!-- ======================================================== -->
+                    <div id="panePlatform" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Platform Configuration</h2>
+                                    <p class="pane-header-desc">Core platform behavior, registration policies, and default multi-tenant quotas.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="platform">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Tenant Registration & Defaults</h3>
+                                    <p>Policies applied to newly created tenant organizations.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
                                 <div class="admin-form-group">
                                     <label class="admin-form-label">Default Free Messages Quota</label>
-                                    <input type="number" id="setting_default_free_messages_quota" name="default_free_messages_quota" class="admin-form-input">
+                                    <input type="number" id="setting_default_free_messages_quota" name="default_free_messages_quota" class="admin-form-input" min="10" max="100000" placeholder="100">
                                 </div>
+
                                 <div class="admin-form-group">
                                     <label class="admin-form-label">Default Free Documents Limit</label>
-                                    <input type="number" id="setting_default_free_docs_quota" name="default_free_docs_quota" class="admin-form-input">
+                                    <input type="number" id="setting_default_free_docs_quota" name="default_free_docs_quota" class="admin-form-input" min="1" max="1000" placeholder="2">
                                 </div>
-                            </div>
-                        </div>
 
-                        <!-- Security & Session Policies -->
-                        <div style="margin-bottom: 28px;">
-                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--admin-primary);" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
-                                <span>Security & Session Policy</span>
-                            </h3>
-                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
                                 <div class="admin-form-group">
-                                    <label class="admin-form-label">Session Inactivity Timeout (Minutes)</label>
-                                    <input type="number" id="setting_session_timeout_minutes" name="session_timeout_minutes" class="admin-form-input">
+                                    <label class="admin-form-label">Default Storage Limit per Tenant (MB)</label>
+                                    <input type="number" id="setting_default_storage_mb" name="default_storage_mb" class="admin-form-input" min="10" max="50000" placeholder="50">
                                 </div>
+
                                 <div class="admin-form-group">
-                                    <label class="admin-form-label">Require 2FA for Administrators</label>
-                                    <select id="setting_enforce_2fa_for_admins" name="enforce_2fa_for_admins" class="admin-select" style="width:100%;">
-                                        <option value="false">Optional</option>
-                                        <option value="true">Enforced</option>
+                                    <label class="admin-form-label">Allow Self-Serve Tenant Signup</label>
+                                    <select id="setting_allow_self_serve_signup" name="allow_self_serve_signup" class="admin-select">
+                                        <option value="true" selected>Enabled (Open Public Registration)</option>
+                                        <option value="false">Disabled (Invite / Admin Only)</option>
                                     </select>
                                 </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Auto-Provision AI Bot on Signup</label>
+                                    <select id="setting_auto_provision_bot" name="auto_provision_bot" class="admin-select">
+                                        <option value="true" selected>Yes (Create default AI Agent automatically)</option>
+                                        <option value="false">No (Manual creation)</option>
+                                    </select>
+                                </div>
+
                                 <div class="admin-form-group">
                                     <label class="admin-form-label">Allow Wildcard Origin in Dev Mode</label>
-                                    <select id="setting_allowed_origins_wildcard" name="allowed_origins_wildcard" class="admin-select" style="width:100%;">
-                                        <option value="false">Strict Allowlist Only</option>
-                                        <option value="true">Allow Wildcard (Localhost/127.0.0.1)</option>
+                                    <select id="setting_allowed_origins_wildcard" name="allowed_origins_wildcard" class="admin-select">
+                                        <option value="false" selected>Strict Allowlist Only</option>
+                                        <option value="true">Allow Wildcard (Localhost / 127.0.0.1)</option>
                                     </select>
                                 </div>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- Data Retention -->
-                        <div>
-                            <h3 style="font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--admin-primary);" aria-hidden="true"><rect width="20" height="8" x="2" y="3" rx="2"/><rect width="20" height="8" x="2" y="13" rx="2"/><line x1="10" y1="7" x2="14" y2="7"/><line x1="10" y1="17" x2="14" y2="17"/></svg>
-                                <span>Data Retention & Privacy</span>
-                            </h3>
-                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                    <!-- ======================================================== -->
+                    <!-- SECTION 3: EMAIL & NOTIFICATIONS                         -->
+                    <!-- ======================================================== -->
+                    <div id="paneNotifications" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Email & Notifications</h2>
+                                    <p class="pane-header-desc">SMTP server configuration and automated platform alert dispatch.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="notifications">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>SMTP Server Configuration</h3>
+                                    <p>Configure outbound email delivery for verification codes, invitations, and alerts.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">SMTP Host</label>
+                                    <input type="text" id="setting_smtp_host" name="smtp_host" class="admin-form-input" placeholder="smtp.mailgun.org">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">SMTP Port</label>
+                                    <input type="number" id="setting_smtp_port" name="smtp_port" class="admin-form-input" placeholder="587">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">SMTP Username</label>
+                                    <input type="text" id="setting_smtp_username" name="smtp_username" class="admin-form-input" placeholder="postmaster@mg.monkitx.com">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">SMTP Password / Token</label>
+                                    <input type="password" id="setting_smtp_password" name="smtp_password" class="admin-form-input" placeholder="••••••••••••••••">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Encryption Protocol</label>
+                                    <select id="setting_smtp_encryption" name="smtp_encryption" class="admin-select">
+                                        <option value="tls" selected>TLS (STARTTLS)</option>
+                                        <option value="ssl">SSL</option>
+                                        <option value="none">None (Plaintext)</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Sender Email (From)</label>
+                                    <input type="email" id="setting_smtp_from_email" name="smtp_from_email" class="admin-form-input" placeholder="no-reply@monkitx.com">
+                                </div>
+                            </div>
+
+                            <!-- Send Test Email -->
+                            <div style="margin-top:16px; padding-top:16px; border-top:1px solid #f1f5f9; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                                <input type="email" id="testEmailRecipient" class="admin-form-input" placeholder="Enter recipient email for test..." style="max-width:320px;">
+                                <button type="button" class="btn-admin btn-admin-secondary" id="btnSendTestEmail">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" x2="11" y1="2" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                                    <span>Send Test Email</span>
+                                </button>
+                                <span id="testEmailStatus" style="font-size:0.8rem; color:#64748b;"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 4: USER & ACCESS MANAGEMENT / SECURITY           -->
+                    <!-- ======================================================== -->
+                    <div id="paneAccess" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Security & Access Management</h2>
+                                    <p class="pane-header-desc">Session timeouts, 2FA enforcement, and administrator access control.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="security">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Session & Access Policies</h3>
+                                    <p>Platform authentication safeguards and inactivity rules.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Session Inactivity Timeout (Minutes)</label>
+                                    <input type="number" id="setting_session_timeout_minutes" name="session_timeout_minutes" class="admin-form-input" min="15" max="10080" placeholder="1440">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Require 2FA for Administrators</label>
+                                    <select id="setting_enforce_2fa_for_admins" name="enforce_2fa_for_admins" class="admin-select">
+                                        <option value="false" selected>Optional</option>
+                                        <option value="true">Enforced (TOTP Authenticator)</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Max Failed Login Attempts Before Lockout</label>
+                                    <input type="number" id="setting_max_failed_logins" name="max_failed_logins" class="admin-form-input" min="3" max="20" placeholder="5">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Lockout Duration (Minutes)</label>
+                                    <input type="number" id="setting_lockout_minutes" name="lockout_minutes" class="admin-form-input" min="5" max="1440" placeholder="15">
+                                </div>
+                            </div>
+
+                            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; margin-top:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                                <div>
+                                    <strong style="font-size:0.9rem; color:#1e293b;">Super Admin Password</strong>
+                                    <p style="font-size:0.8rem; color:#64748b; margin:2px 0 0 0;">Need to update your personal administrator credentials?</p>
+                                </div>
+                                <button type="button" class="btn-admin btn-admin-primary" onclick="window.navigateToSection('account')">Go to Change Password &rarr;</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 5: AI MODEL SETTINGS                             -->
+                    <!-- ======================================================== -->
+                    <div id="paneAiModels" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">AI Model Settings</h2>
+                                    <p class="pane-header-desc">Default inference LLM, embeddings model, and connection status.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="aimodels">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Default Inference Models & Vector Dimensions</h3>
+                                    <p>Platform default models used across tenant knowledge bases and chatbots.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default LLM Inference Model</label>
+                                    <input type="text" id="setting_default_llm_model" name="default_llm_model" class="admin-form-input" placeholder="llama3:8b">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Embedding Model</label>
+                                    <input type="text" id="setting_default_embedding_model" name="default_embedding_model" class="admin-form-input" placeholder="nomic-embed-text">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Vector Embedding Dimension</label>
+                                    <input type="number" id="setting_vector_dimension" name="vector_dimension" class="admin-form-input input-readonly" value="768" readonly>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default LLM Temperature (0.0 - 1.0)</label>
+                                    <input type="number" id="setting_llm_temperature" name="llm_temperature" class="admin-form-input" step="0.1" min="0" max="1" placeholder="0.7">
+                                </div>
+                            </div>
+
+                            <div style="margin-top:16px; padding:14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; display:flex; justify-content:space-between; align-items:center;">
+                                <div style="display:flex; align-items:center; gap:10px;">
+                                    <span class="health-dot-pill"></span>
+                                    <span style="font-size:0.85rem; font-weight:600; color:#1e293b;">Local Inference Engine (Ollama:11434)</span>
+                                </div>
+                                <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" id="btnTestOllama">Ping Service</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 6: INTEGRATIONS                                  -->
+                    <!-- ======================================================== -->
+                    <div id="paneIntegrations" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Integrations & Connected Channels</h2>
+                                    <p class="pane-header-desc">Global webhook relays, third-party connectors, and widget embed domains.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="integrations">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Webhooks Relay & Dispatch Rules</h3>
+                                    <p>Global parameters for asynchronous event delivery.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Outbound Webhook Max Retries</label>
+                                    <input type="number" id="setting_webhook_retries" name="webhook_retries" class="admin-form-input" min="1" max="10" placeholder="3">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Delivery Timeout (Seconds)</label>
+                                    <input type="number" id="setting_webhook_timeout" name="webhook_timeout" class="admin-form-input" min="3" max="60" placeholder="10">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 7: USAGE & LIMITS                                -->
+                    <!-- ======================================================== -->
+                    <div id="paneLimits" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Usage & Limits</h2>
+                                    <p class="pane-header-desc">Message rate limits, token thresholds, and storage caps.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="limits">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Platform Rate Limiting & Throttling</h3>
+                                    <p>Prevent API abuse and ensure multi-tenant quality of service.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Max Requests per Minute per IP</label>
+                                    <input type="number" id="setting_rate_limit_rpm" name="rate_limit_rpm" class="admin-form-input" placeholder="60">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Max Concurrent Streaming Sessions per Tenant</label>
+                                    <input type="number" id="setting_max_concurrent_streams" name="max_concurrent_streams" class="admin-form-input" placeholder="10">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 8: BILLING & GATEWAY                             -->
+                    <!-- ======================================================== -->
+                    <div id="paneBilling" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Billing & Payment Gateway</h2>
+                                    <p class="pane-header-desc">Razorpay credentials, currency formats, and invoice legal entity details.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="billing">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Razorpay Integration</h3>
+                                    <p>Configure live or test keys for subscription processing.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Razorpay Key ID</label>
+                                    <input type="text" id="setting_razorpay_key_id" name="razorpay_key_id" class="admin-form-input" placeholder="rzp_test_...">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Gateway Mode</label>
+                                    <select id="setting_razorpay_env" name="razorpay_env" class="admin-select">
+                                        <option value="test" selected>Test / Sandbox</option>
+                                        <option value="live">Production / Live</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Default Tax / GST Rate (%)</label>
+                                    <input type="number" id="setting_billing_tax_rate" name="billing_tax_rate" class="admin-form-input" value="18" placeholder="18">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Invoice Number Prefix</label>
+                                    <input type="text" id="setting_invoice_prefix" name="invoice_prefix" class="admin-form-input" value="INV-MNK-" placeholder="INV-MNK-">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 9: DATA RETENTION & PRIVACY                      -->
+                    <!-- ======================================================== -->
+                    <div id="panePrivacy" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Data Retention & Privacy</h2>
+                                    <p class="pane-header-desc">Tenant data isolation, conversation retention periods, and audit trail scrubbing.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="privacy">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Data Lifecycle & Retention Rules</h3>
+                                    <p>Retention limits for chats, documents, and audit logs.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
                                 <div class="admin-form-group">
                                     <label class="admin-form-label">Conversation Data Retention (Days)</label>
-                                    <input type="number" id="setting_data_retention_days" name="data_retention_days" class="admin-form-input">
+                                    <input type="number" id="setting_data_retention_days" name="data_retention_days" class="admin-form-input" min="30" max="3650" placeholder="365">
                                 </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Audit Log Retention (Days)</label>
+                                    <input type="number" id="setting_audit_retention_days" name="audit_retention_days" class="admin-form-input" min="90" max="3650" placeholder="730">
+                                </div>
+
                                 <div class="admin-form-group">
                                     <label class="admin-form-label">Log Raw Prompts in Audit Trail</label>
-                                    <select id="setting_log_raw_prompts" name="log_raw_prompts" class="admin-select" style="width:100%;">
-                                        <option value="true">Enabled</option>
+                                    <select id="setting_log_raw_prompts" name="log_raw_prompts" class="admin-select">
+                                        <option value="true" selected>Enabled (Full logging)</option>
                                         <option value="false">Redacted / Anonymized</option>
                                     </select>
                                 </div>
                             </div>
                         </div>
-                    </form>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 10: SYSTEM PREFERENCES                           -->
+                    <!-- ======================================================== -->
+                    <div id="panePreferences" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">System Preferences</h2>
+                                    <p class="pane-header-desc">Platform localization, calendar formatting, and general defaults.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="preferences">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Localization Preferences</h3>
+                                    <p>Configure default timezone and language options for tenants.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">System Timezone</label>
+                                    <select id="pref_timezone_mirror" class="admin-select" onchange="document.getElementById('setting_default_timezone').value = this.value;">
+                                        <option value="Asia/Kolkata" selected>(GMT+05:30) Asia/Kolkata</option>
+                                        <option value="UTC">UTC (Universal Time)</option>
+                                        <option value="America/New_York">(GMT-05:00) America/New_York</option>
+                                        <option value="Europe/London">(GMT+00:00) Europe/London</option>
+                                    </select>
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">System Default Language</label>
+                                    <select id="pref_language_mirror" class="admin-select" onchange="document.getElementById('setting_default_language').value = this.value;">
+                                        <option value="en" selected>English</option>
+                                        <option value="hi">Hindi (हिन्दी)</option>
+                                        <option value="es">Spanish (Español)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 11: MAINTENANCE & OPERATIONS                     -->
+                    <!-- ======================================================== -->
+                    <div id="paneMaintenance" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Maintenance & Health Operations</h2>
+                                    <p class="pane-header-desc">Platform operational state, service health telemetry, and cache maintenance.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="maintenance">Save Changes</button>
+                        </div>
+
+                        <div class="health-status-grid">
+                            <div class="health-status-box">
+                                <span class="health-dot-pill"></span>
+                                <div>
+                                    <strong style="font-size:0.85rem; color:#0f172a;">MySQL Database</strong>
+                                    <div style="font-size:0.75rem; color:#10b981;">Connected (3306)</div>
+                                </div>
+                            </div>
+                            <div class="health-status-box">
+                                <span class="health-dot-pill"></span>
+                                <div>
+                                    <strong style="font-size:0.85rem; color:#0f172a;">Qdrant Vector DB</strong>
+                                    <div style="font-size:0.75rem; color:#10b981;">Online (6333)</div>
+                                </div>
+                            </div>
+                            <div class="health-status-box">
+                                <span class="health-dot-pill"></span>
+                                <div>
+                                    <strong style="font-size:0.85rem; color:#0f172a;">Ollama LLM Engine</strong>
+                                    <div style="font-size:0.75rem; color:#10b981;">Online (11434)</div>
+                                </div>
+                            </div>
+                            <div class="health-status-box">
+                                <span class="health-dot-pill"></span>
+                                <div>
+                                    <strong style="font-size:0.85rem; color:#0f172a;">Nginx Server</strong>
+                                    <div style="font-size:0.75rem; color:#10b981;">Operational (8080)</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" x2="12" y1="2" y2="12"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Platform Maintenance Mode</h3>
+                                    <p>Temporarily pause public access during upgrades or database migrations.</p>
+                                </div>
+                            </div>
+
+                            <div class="admin-form-group">
+                                <label class="admin-form-label">Platform State</label>
+                                <select id="setting_system_status" name="system_status" class="admin-select" style="max-width:320px;">
+                                    <option value="operational" selected>Operational (All Systems Live)</option>
+                                    <option value="maintenance">Maintenance Mode (Visitors see maintenance message)</option>
+                                </select>
+                            </div>
+
+                            <div class="admin-form-group" style="margin-top:14px;">
+                                <label class="admin-form-label">Maintenance Banner Notice</label>
+                                <input type="text" id="setting_maintenance_message" name="maintenance_message" class="admin-form-input" placeholder="We are currently performing scheduled maintenance. Please check back shortly.">
+                            </div>
+
+                            <div style="margin-top:20px; padding-top:16px; border-top:1px solid #f1f5f9; display:flex; gap:12px; flex-wrap:wrap;">
+                                <button type="button" class="btn-admin btn-admin-secondary" id="btnClearCache">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                                    <span>Clear Application Cache</span>
+                                </button>
+                                <button type="button" class="btn-admin btn-admin-secondary" id="btnOptimizeDb">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                                    <span>Optimize Database Tables</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 12: ADVANCED CONFIGURATION                       -->
+                    <!-- ======================================================== -->
+                    <div id="paneAdvanced" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">Advanced Settings</h2>
+                                    <p class="pane-header-desc">Internal engine tuning, vector similarity thresholds, and low-level runtime configs.</p>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-save-primary btn-save-section" data-section="advanced">Save Changes</button>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Runtime & Search Engine Parameters</h3>
+                                    <p>Low-level thresholds governing vector search accuracy and streaming timeouts.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Vector Similarity Threshold (0.0 - 1.0)</label>
+                                    <input type="number" id="setting_vector_similarity_threshold" name="vector_similarity_threshold" class="admin-form-input" step="0.05" min="0" max="1" placeholder="0.70">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">SSE Streaming Response Timeout (Seconds)</label>
+                                    <input type="number" id="setting_sse_timeout_seconds" name="sse_timeout_seconds" class="admin-form-input" min="10" max="300" placeholder="60">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Max Document Upload Size (MB)</label>
+                                    <input type="number" id="setting_max_upload_size_mb" name="max_upload_size_mb" class="admin-form-input" min="1" max="100" placeholder="10">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Debug Logging Level</label>
+                                    <select id="setting_debug_log_level" name="debug_log_level" class="admin-select">
+                                        <option value="info" selected>Info (Recommended)</option>
+                                        <option value="warn">Warnings Only</option>
+                                        <option value="error">Errors Only</option>
+                                        <option value="debug">Verbose Debug</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- SECTION 13: MY ACCOUNT & SUPER ADMIN CHANGE PASSWORD     -->
+                    <!-- ======================================================== -->
+                    <div id="paneAccount" class="settings-pane" role="tabpanel">
+                        <div class="pane-header-row">
+                            <div class="pane-header-left">
+                                <div class="pane-header-icon">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                </div>
+                                <div>
+                                    <h2 class="pane-header-title">My Account & Password</h2>
+                                    <p class="pane-header-desc">Manage your Super Admin credentials and change your account password.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card: Administrator Profile Overview -->
+                        <div class="settings-card">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Super Admin Profile</h3>
+                                    <p>Authenticated administrator session credentials.</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Full Name</label>
+                                    <input type="text" id="accountAdminName" class="admin-form-input input-readonly" readonly disabled value="Super admin">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Email Address</label>
+                                    <input type="email" id="accountAdminEmail" class="admin-form-input input-readonly" readonly disabled value="taruun93@gmail.com">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Role & Security Clearance</label>
+                                    <input type="text" id="accountAdminRole" class="admin-form-input input-readonly" readonly disabled value="Super Admin (Root Access)">
+                                </div>
+
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label">Session Status</label>
+                                    <input type="text" id="accountSessionStatus" class="admin-form-input input-readonly" readonly disabled value="Active Secure HTTPS/Cookie Session">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card: Dedicated Change Password Form (MANDATORY REQUIREMENT) -->
+                        <div class="settings-card" style="border-left: 4px solid #5B3DF5;">
+                            <div class="card-title-row">
+                                <div class="card-icon-badge">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                </div>
+                                <div class="card-title-wrap">
+                                    <h3>Change Super Admin Password</h3>
+                                    <p>Update your master password to keep your administrator access secure.</p>
+                                </div>
+                            </div>
+
+                            <form id="adminChangePasswordForm" novalidate style="max-width: 680px;">
+                                <div class="admin-form-group">
+                                    <label class="admin-form-label" for="adminCurrentPassword">Current Password <span class="req">*</span></label>
+                                    <div class="input-password-wrap">
+                                        <input type="password" id="adminCurrentPassword" name="current_password" class="admin-form-input" placeholder="Enter your current password" required autocomplete="current-password">
+                                        <button type="button" class="btn-toggle-password" data-target="adminCurrentPassword" aria-label="Toggle password visibility">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="form-grid-2" style="margin-top: 14px;">
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="adminNewPassword">New Password <span class="req">*</span></label>
+                                        <div class="input-password-wrap">
+                                            <input type="password" id="adminNewPassword" name="new_password" class="admin-form-input" placeholder="Minimum 8 characters" required minlength="8" autocomplete="new-password">
+                                            <button type="button" class="btn-toggle-password" data-target="adminNewPassword" aria-label="Toggle password visibility">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                            </button>
+                                        </div>
+                                        <div id="adminPwStrengthWrap" class="password-strength-bar" style="display:none;">
+                                            <div id="adminPwStrengthMeter" class="strength-meter"></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="adminConfirmPassword">Confirm New Password <span class="req">*</span></label>
+                                        <div class="input-password-wrap">
+                                            <input type="password" id="adminConfirmPassword" name="confirm_password" class="admin-form-input" placeholder="Re-enter new password" required minlength="8" autocomplete="new-password">
+                                            <button type="button" class="btn-toggle-password" data-target="adminConfirmPassword" aria-label="Toggle password visibility">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Password Policy Guidance -->
+                                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px; margin-top:4px; font-size:0.8rem; color:#475569; line-height:1.5;">
+                                    <strong>Password Policy:</strong> Minimum 8 characters. Must contain uppercase & lowercase letters, numbers, or symbols, and differ from your current password.
+                                </div>
+
+                                <div style="margin-top:20px; display:flex; align-items:center;">
+                                    <button type="submit" class="btn-save-primary" id="btnChangeAdminPassword">
+                                        <span class="btn-text">Update Password</span>
+                                        <span class="btn-spinner" style="display:none;"></span>
+                                    </button>
+                                    <span id="adminPwStatusMsg" class="form-status-msg" aria-live="polite"></span>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
                 </div>
             </div>
         </main>
     </div>
 
+    <!-- Scripts -->
     <script src="/admin/components/admin-shell.js"></script>
     <script src="/admin/settings/js/settings.js"></script>
 </body>
 </html>
-

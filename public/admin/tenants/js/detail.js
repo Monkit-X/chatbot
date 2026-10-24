@@ -1,12 +1,13 @@
 let currentOrgId = 0;
 let currentTenant = null;
+let currentAvailablePlans = [];
 
 document.addEventListener('DOMContentLoaded', async () => {
     'use strict';
 
     await AdminShell.init('tenants');
     const titleEl = document.getElementById('adminPageTitle');
-    if (titleEl) titleEl.textContent = 'Tenant 360° Inspection';
+    if (titleEl) titleEl.textContent = 'Tenant Details & Overview';
 
     const urlParams = new URLSearchParams(window.location.search);
     currentOrgId = parseInt(urlParams.get('id') || '0', 10);
@@ -17,22 +18,42 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
 
-    loadTenantDetail();
+    // Bind Modals & Action Events
+    setupEventListeners();
 
-    document.getElementById('btnToggleStatus')?.addEventListener('click', () => {
-        if (!currentTenant) return;
-        const newStatus = currentTenant.status === 'active' ? 'suspended' : 'active';
-        if (confirm(`Change tenant status to ${newStatus}?`)) {
-            toggleStatus(newStatus);
-        }
-    });
+    // Load initial data
+    loadTenantDetail();
 });
+
+function setupEventListeners() {
+    // Header status toggle button
+    document.getElementById('btnToggleStatus')?.addEventListener('click', confirmStatusToggle);
+    document.getElementById('btnQuickStatusToggle')?.addEventListener('click', confirmStatusToggle);
+
+    // Edit Tenant Profile Modal
+    document.getElementById('btnOpenEditModal')?.addEventListener('click', openEditModal);
+    document.getElementById('btnCloseEditModal')?.addEventListener('click', closeEditModal);
+    document.getElementById('btnCancelEditModal')?.addEventListener('click', closeEditModal);
+    document.getElementById('btnSaveEditTenant')?.addEventListener('click', saveTenantProfile);
+
+    // Change Plan Modal
+    document.getElementById('btnOpenPlanModal')?.addEventListener('click', openPlanModal);
+    document.getElementById('btnClosePlanModal')?.addEventListener('click', closePlanModal);
+    document.getElementById('btnCancelPlanModal')?.addEventListener('click', closePlanModal);
+    document.getElementById('btnSavePlanChange')?.addEventListener('click', savePlanChange);
+
+    // Impersonate / Open Customer Workspace
+    document.getElementById('btnImpersonateTenant')?.addEventListener('click', () => {
+        if (!currentTenant) return;
+        window.open(`/dashboard/`, '_blank');
+    });
+}
 
 function switchDetailTab(tabId) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
 
-    const btn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick')?.includes(tabId));
+    const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
     if (btn) btn.classList.add('active');
 
     const pane = document.getElementById(tabId);
@@ -47,12 +68,15 @@ async function loadTenantDetail() {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            AdminShell.showToast(data.error || 'Failed to load tenant detail', 'error');
+            AdminShell.showToast(data.error || 'Failed to load tenant details', 'error');
             return;
         }
 
         currentTenant = data.tenant;
+        currentAvailablePlans = data.available_plans || [];
+
         renderHeader(data.tenant);
+        renderOverview(data);
         renderUsers(data.users);
         renderAgents(data.bots);
         renderDocs(data.documents);
@@ -60,6 +84,8 @@ async function loadTenantDetail() {
         renderLeads(data.leads);
         renderInvoices(data.invoices);
         renderWebhooks(data.webhooks);
+        renderUsageTab(data.quotas);
+        renderApiTokens(data.api_tokens, data.bots);
         renderAudit(data.audit_logs);
 
     } catch (err) {
@@ -70,18 +96,116 @@ async function loadTenantDetail() {
 function renderHeader(t) {
     document.getElementById('tenantName').textContent = t.name;
     const isSuspended = t.status === 'suspended';
+
+    // Status pill
     const sBadge = document.getElementById('tenantStatusBadge');
-    sBadge.className = isSuspended ? 'badge badge-danger' : 'badge badge-success';
+    sBadge.className = isSuspended ? 'badge-pill-danger' : 'badge-pill-success';
     sBadge.textContent = isSuspended ? 'Suspended' : 'Active';
 
+    // Plan pill
     const pBadge = document.getElementById('tenantPlanBadge');
-    pBadge.textContent = t.plan_name ? `${t.plan_name} Plan` : 'No Plan';
+    pBadge.textContent = t.plan_name ? `${t.plan_name} Plan` : 'Free Plan';
 
-    document.getElementById('tenantMetaInfo').textContent = 
-        `Org ID: ${t.id} | Slug: ${t.slug} | Support Email: ${t.support_email || 'Not configured'} | Registered: ${t.created_at ? t.created_at.substring(0, 10) : '-'}`;
+    // Meta row
+    document.getElementById('metaOrgId').textContent = `#${t.id}`;
+    document.getElementById('metaSlug').textContent = t.slug;
+    document.getElementById('metaSupportEmail').textContent = t.support_email || 'Not configured';
+    document.getElementById('metaCreatedAt').textContent = formatDate(t.created_at);
 
-    const toggleBtn = document.getElementById('btnToggleStatus');
-    toggleBtn.textContent = isSuspended ? 'Activate Workspace' : 'Suspend Workspace';
+    // Action button text and styling
+    const textStatus = document.getElementById('textStatusBtn');
+    const btnToggle = document.getElementById('btnToggleStatus');
+    const textQuickStatus = document.getElementById('textQuickStatusBtn');
+    const btnQuickStatus = document.getElementById('btnQuickStatusToggle');
+
+    if (isSuspended) {
+        textStatus.textContent = 'Activate';
+        btnToggle.className = 'btn-action-outline btn-action-activate';
+        textQuickStatus.textContent = 'Activate Tenant';
+        btnQuickStatus.className = 'btn-quick-action btn-quick-action-success';
+    } else {
+        textStatus.textContent = 'Suspend';
+        btnToggle.className = 'btn-action-outline btn-action-suspend';
+        textQuickStatus.textContent = 'Suspend Tenant';
+        btnQuickStatus.className = 'btn-quick-action btn-quick-action-danger';
+    }
+}
+
+function renderOverview(data) {
+    const t = data.tenant;
+    const q = data.quotas;
+    const stats = data.summary_stats;
+    const owner = data.owner;
+
+    // --- Column 1: Company Information ---
+    const initialChar = (t.name || 'A').trim().charAt(0).toUpperCase();
+    document.getElementById('companyInitialAvatar').textContent = initialChar || 'A';
+    document.getElementById('infoCompanyName').textContent = t.name;
+    document.getElementById('infoDomain').textContent = t.website || (t.slug ? `app.${t.slug}.com` : 'Not configured');
+    
+    const infoPlanBadge = document.getElementById('infoPlanBadge');
+    infoPlanBadge.textContent = t.plan_name ? `${t.plan_name}` : 'Free';
+    
+    const infoStatusBadge = document.getElementById('infoStatusBadge');
+    infoStatusBadge.className = t.status === 'suspended' ? 'badge-pill-danger' : 'badge-pill-success';
+    infoStatusBadge.textContent = t.status === 'suspended' ? 'Suspended' : 'Active';
+
+    document.getElementById('infoCreatedAt').textContent = formatDate(t.created_at);
+    document.getElementById('infoNextBilling').textContent = t.current_period_end ? formatDate(t.current_period_end) : 'N/A';
+    document.getElementById('infoTimezone').textContent = t.timezone || 'UTC';
+
+    document.getElementById('infoOwnerName').textContent = owner ? owner.name : 'No Owner Assigned';
+    document.getElementById('infoOwnerEmail').textContent = owner ? owner.email : 'N/A';
+
+    // --- Column 2: Usage Overview ---
+    if (q) {
+        // AI Messages
+        document.getElementById('statMsgText').textContent = q.messages.display;
+        setProgressBar('barMsg', q.messages.percentage);
+
+        // Conversations
+        document.getElementById('statConvsText').textContent = q.conversations.display;
+        setProgressBar('barConvs', q.conversations.percentage);
+
+        // Storage
+        document.getElementById('statStorageText').textContent = q.storage.display;
+        setProgressBar('barStorage', q.storage.percentage);
+
+        // Team Members
+        document.getElementById('statTeamText').textContent = q.team.display;
+        setProgressBar('barTeam', q.team.percentage);
+
+        // AI Agents
+        document.getElementById('statAgentsText').textContent = q.agents.display;
+        setProgressBar('barAgents', q.agents.percentage);
+    }
+
+    // --- Bottom Row: Summary Statistic Cards ---
+    if (stats) {
+        document.getElementById('sumTotalUsers').textContent = (stats.total_users || 0).toLocaleString();
+        document.getElementById('sumTotalAgents').textContent = (stats.total_agents || 0).toLocaleString();
+        document.getElementById('sumTotalConvs').textContent = (stats.total_conversations || 0).toLocaleString();
+        document.getElementById('sumTotalLeads').textContent = (stats.leads_generated || 0).toLocaleString();
+    }
+
+    // Update Tab Badges
+    document.getElementById('badgeUsersCount').textContent = (data.users || []).length;
+    document.getElementById('badgeAgentsCount').textContent = (data.bots || []).length;
+    document.getElementById('badgeDocsCount').textContent = (data.documents || []).length;
+    document.getElementById('badgeLeadsCount').textContent = (data.leads || []).length;
+}
+
+function setProgressBar(elementId, percentage) {
+    const bar = document.getElementById(elementId);
+    if (!bar) return;
+    const clamped = Math.min(100, Math.max(0, percentage || 0));
+    bar.style.width = clamped + '%';
+    bar.classList.remove('progress-bar-warning', 'progress-bar-danger');
+    if (clamped >= 95) {
+        bar.classList.add('progress-bar-danger');
+    } else if (clamped >= 80) {
+        bar.classList.add('progress-bar-warning');
+    }
 }
 
 function renderUsers(users) {
@@ -94,11 +218,11 @@ function renderUsers(users) {
     users.forEach(u => {
         html += `
             <tr>
-                <td><strong>${u.name}</strong></td>
-                <td>${u.email}</td>
-                <td><span class="badge badge-info">${u.role_name}</span></td>
-                <td><span class="badge badge-${u.status === 'active' ? 'success' : 'neutral'}">${u.status}</span></td>
-                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${u.last_login_at || 'Never'}</td>
+                <td><strong>${escapeHtml(u.name)}</strong></td>
+                <td>${escapeHtml(u.email)}</td>
+                <td><span class="badge badge-info">${escapeHtml(u.role_name)}</span></td>
+                <td><span class="badge badge-${u.status === 'active' ? 'success' : 'neutral'}">${escapeHtml(u.status)}</span></td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${u.last_login_at ? formatDate(u.last_login_at) : 'Never'}</td>
             </tr>
         `;
     });
@@ -115,9 +239,9 @@ function renderAgents(bots) {
     bots.forEach(b => {
         html += `
             <tr>
-                <td><strong>${b.name}</strong></td>
-                <td><span class="badge badge-${b.status === 'active' ? 'success' : 'neutral'}">${b.status}</span></td>
-                <td><code style="font-size:0.75rem; background:#f1f5f9; padding:2px 6px; border-radius:4px;">${b.public_key || 'No key'}</code></td>
+                <td><strong>${escapeHtml(b.name)}</strong></td>
+                <td><span class="badge badge-${b.status === 'active' ? 'success' : 'neutral'}">${escapeHtml(b.status)}</span></td>
+                <td><code style="font-size:0.75rem; background:#f1f5f9; padding:2px 6px; border-radius:4px; font-family:monospace;">${escapeHtml(b.public_key || 'No key')}</code></td>
                 <td>${b.domain_count} allowlisted</td>
                 <td>${b.conversation_count} conversations</td>
             </tr>
@@ -129,17 +253,21 @@ function renderAgents(bots) {
 function renderDocs(docs) {
     const tbody = document.getElementById('detailDocsBody');
     if (!docs || docs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--admin-text-muted);">No documents uploaded yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--admin-text-muted);">No documents uploaded yet.</td></tr>';
         return;
     }
     let html = '';
     docs.forEach(d => {
+        const sizeFormatted = d.file_size_bytes 
+            ? (d.file_size_bytes >= 1048576 ? (d.file_size_bytes / 1048576).toFixed(1) + ' MB' : Math.round(d.file_size_bytes / 1024) + ' KB')
+            : '-';
         html += `
             <tr>
-                <td><strong>${d.filename}</strong></td>
-                <td><span class="badge badge-neutral">${d.file_type || 'file'}</span></td>
-                <td><span class="badge badge-success">${d.status}</span></td>
-                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${d.created_at ? d.created_at.substring(0, 10) : '-'}</td>
+                <td><strong>${escapeHtml(d.filename)}</strong></td>
+                <td><span class="badge badge-neutral">${escapeHtml(d.file_type || 'file')}</span></td>
+                <td><span class="badge badge-success">${escapeHtml(d.status)}</span></td>
+                <td style="font-size:0.8rem; color:#64748b;">${sizeFormatted}</td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${formatDate(d.created_at)}</td>
             </tr>
         `;
     });
@@ -156,11 +284,11 @@ function renderConvs(convs) {
     convs.forEach(c => {
         html += `
             <tr>
-                <td>#${c.id}</td>
-                <td>${c.bot_name}</td>
-                <td><span class="badge badge-neutral">${c.status}</span></td>
-                <td>${c.message_count} messages</td>
-                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${c.updated_at || c.created_at}</td>
+                <td><strong>#${c.id}</strong></td>
+                <td>${escapeHtml(c.bot_name || 'Agent')}</td>
+                <td><span class="badge badge-neutral">${escapeHtml(c.status)}</span></td>
+                <td><strong>${c.message_count}</strong> messages</td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${formatDate(c.updated_at || c.created_at)}</td>
             </tr>
         `;
     });
@@ -177,12 +305,12 @@ function renderLeads(leads) {
     leads.forEach(l => {
         html += `
             <tr>
-                <td><strong>${l.name || 'Anonymous'}</strong></td>
-                <td>${l.email || '-'}</td>
-                <td>${l.phone || '-'}</td>
+                <td><strong>${escapeHtml(l.name || 'Anonymous')}</strong></td>
+                <td>${escapeHtml(l.email || '-')}</td>
+                <td>${escapeHtml(l.phone || '-')}</td>
                 <td><span class="badge badge-${(l.score || 0) >= 70 ? 'success' : 'neutral'}">${l.score || 0}</span></td>
-                <td><span class="badge badge-info">${l.status}</span></td>
-                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${l.created_at ? l.created_at.substring(0, 10) : '-'}</td>
+                <td><span class="badge badge-info">${escapeHtml(l.status)}</span></td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${formatDate(l.created_at)}</td>
             </tr>
         `;
     });
@@ -199,11 +327,11 @@ function renderInvoices(invoices) {
     invoices.forEach(i => {
         html += `
             <tr>
-                <td><strong>${i.invoice_number}</strong></td>
+                <td><strong>${escapeHtml(i.invoice_number)}</strong></td>
                 <td>₹${Math.round(parseFloat(i.amount || 0)).toLocaleString('en-IN')}</td>
-                <td><span class="badge badge-success">${i.status}</span></td>
-                <td>${i.billing_reason || 'Subscription'}</td>
-                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${i.invoice_date || '-'}</td>
+                <td><span class="badge badge-success">${escapeHtml(i.status)}</span></td>
+                <td>${escapeHtml(i.billing_reason || 'Subscription')}</td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${formatDate(i.invoice_date)}</td>
             </tr>
         `;
     });
@@ -220,10 +348,76 @@ function renderWebhooks(whs) {
     whs.forEach(w => {
         html += `
             <tr>
-                <td><strong>${w.name}</strong></td>
-                <td><code style="font-size:0.8rem;">${w.target_url}</code></td>
-                <td>${w.events}</td>
-                <td><span class="badge badge-${w.status === 'active' ? 'success' : 'neutral'}">${w.status}</span></td>
+                <td><strong>${escapeHtml(w.name)}</strong></td>
+                <td><code style="font-size:0.8rem; font-family:monospace;">${escapeHtml(w.target_url)}</code></td>
+                <td>${typeof w.events === 'string' ? escapeHtml(w.events) : JSON.stringify(w.events)}</td>
+                <td><span class="badge badge-${w.status === 'active' ? 'success' : 'neutral'}">${escapeHtml(w.status)}</span></td>
+            </tr>
+        `;
+    });
+    tbody.innerHTML = html;
+}
+
+function renderUsageTab(q) {
+    if (!q) return;
+    document.getElementById('usageDetailMsgStat').textContent = q.messages.display;
+    setProgressBar('usageDetailMsgBar', q.messages.percentage);
+
+    document.getElementById('usageDetailStorageStat').textContent = q.storage.display;
+    setProgressBar('usageDetailStorageBar', q.storage.percentage);
+
+    document.getElementById('usageDetailTeamStat').textContent = q.team.display;
+    setProgressBar('usageDetailTeamBar', q.team.percentage);
+
+    document.getElementById('usageDetailAgentStat').textContent = q.agents.display;
+    setProgressBar('usageDetailAgentBar', q.agents.percentage);
+}
+
+function renderApiTokens(tokens, bots) {
+    const tbody = document.getElementById('detailApiTokensBody');
+    const items = [];
+
+    // Bot Public Widget Keys
+    (bots || []).forEach(b => {
+        if (b.public_key) {
+            items.push({
+                name: b.name,
+                type: 'Widget Key',
+                prefix: b.public_key,
+                status: b.status || 'active',
+                last_used: 'Active in widget',
+                created: b.created_at
+            });
+        }
+    });
+
+    // REST API Tokens
+    (tokens || []).forEach(t => {
+        items.push({
+            name: t.name,
+            type: 'REST Token',
+            prefix: t.token_prefix ? t.token_prefix + '...' : 'pk_live_...',
+            status: t.status,
+            last_used: t.last_used_at ? formatDate(t.last_used_at) : 'Never',
+            created: t.created_at
+        });
+    });
+
+    if (items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--admin-text-muted);">No API keys or tokens generated.</td></tr>';
+        return;
+    }
+
+    let html = '';
+    items.forEach(item => {
+        html += `
+            <tr>
+                <td><strong>${escapeHtml(item.name)}</strong></td>
+                <td><span class="badge badge-info">${escapeHtml(item.type)}</span></td>
+                <td><code style="font-family:monospace; font-size:0.75rem; background:#f1f5f9; padding:2px 6px; border-radius:4px;">${escapeHtml(item.prefix)}</code></td>
+                <td><span class="badge badge-${item.status === 'active' ? 'success' : 'neutral'}">${escapeHtml(item.status)}</span></td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${escapeHtml(item.last_used)}</td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${formatDate(item.created)}</td>
             </tr>
         `;
     });
@@ -240,19 +434,31 @@ function renderAudit(logs) {
     logs.forEach(a => {
         html += `
             <tr>
-                <td><span class="badge badge-info">${a.action}</span></td>
-                <td>${a.resource_type || '-'}</td>
-                <td style="font-family:monospace; font-size:0.8rem;">${a.ip_address || '-'}</td>
-                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${a.created_at}</td>
+                <td><span class="badge badge-info">${escapeHtml(a.action)}</span></td>
+                <td>${escapeHtml(a.resource_type || '-')}</td>
+                <td style="font-family:monospace; font-size:0.8rem;">${escapeHtml(a.ip_address || '-')}</td>
+                <td style="font-size:0.8rem; color:var(--admin-text-muted);">${formatDate(a.created_at)}</td>
             </tr>
         `;
     });
     tbody.innerHTML = html;
 }
 
-async function toggleStatus(newStatus) {
+// -------------------------------------------------------------
+// STATUS TOGGLE CONFIRMATION & API
+// -------------------------------------------------------------
+async function confirmStatusToggle() {
+    if (!currentTenant) return;
+    const isSuspended = currentTenant.status === 'suspended';
+    const newStatus = isSuspended ? 'active' : 'suspended';
+    const actionVerb = isSuspended ? 'activate' : 'suspend';
+
+    if (!confirm(`Are you sure you want to ${actionVerb} this tenant organization (${currentTenant.name})?`)) {
+        return;
+    }
+
     try {
-        const res = await fetch('/api/admin/tenants/index.php', {
+        const res = await fetch('/api/admin/tenants/detail.php', {
             method: 'POST',
             credentials: 'same-origin',
             headers: {
@@ -267,13 +473,175 @@ async function toggleStatus(newStatus) {
         });
         const data = await res.json();
         if (res.ok && data.success) {
-            AdminShell.showToast(data.message || 'Tenant updated');
+            AdminShell.showToast(data.message || `Tenant ${actionVerb}d successfully`);
             loadTenantDetail();
         } else {
-            AdminShell.showToast(data.error || 'Failed to update tenant', 'error');
+            AdminShell.showToast(data.error || 'Failed to update tenant status', 'error');
         }
     } catch (_) {
-        AdminShell.showToast('Network error updating tenant', 'error');
+        AdminShell.showToast('Network error updating tenant status', 'error');
     }
 }
 
+// -------------------------------------------------------------
+// EDIT TENANT PROFILE MODAL
+// -------------------------------------------------------------
+function openEditModal() {
+    if (!currentTenant) return;
+    document.getElementById('editOrgName').value = currentTenant.name || '';
+    document.getElementById('editOrgSlug').value = currentTenant.slug || '';
+    document.getElementById('editOrgWebsite').value = currentTenant.website || '';
+    document.getElementById('editOrgSupportEmail').value = currentTenant.support_email || '';
+    
+    const tzSelect = document.getElementById('editOrgTimezone');
+    if (tzSelect) {
+        tzSelect.value = currentTenant.timezone || 'UTC';
+    }
+
+    document.getElementById('editTenantModal').style.display = 'flex';
+}
+
+function closeEditModal() {
+    document.getElementById('editTenantModal').style.display = 'none';
+}
+
+async function saveTenantProfile() {
+    const name = document.getElementById('editOrgName').value.trim();
+    const slug = document.getElementById('editOrgSlug').value.trim();
+    const website = document.getElementById('editOrgWebsite').value.trim();
+    const supportEmail = document.getElementById('editOrgSupportEmail').value.trim();
+    const timezone = document.getElementById('editOrgTimezone').value;
+
+    if (!name) {
+        AdminShell.showToast('Organization name is required', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnSaveEditTenant');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    try {
+        const res = await fetch('/api/admin/tenants/detail.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                action: 'update_profile',
+                organization_id: currentOrgId,
+                name,
+                slug,
+                website,
+                support_email: supportEmail,
+                timezone
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            AdminShell.showToast('Tenant profile updated successfully');
+            closeEditModal();
+            loadTenantDetail();
+        } else {
+            AdminShell.showToast(data.error || 'Failed to update tenant profile', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error updating tenant', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
+    }
+}
+
+// -------------------------------------------------------------
+// CHANGE PLAN MODAL
+// -------------------------------------------------------------
+function openPlanModal() {
+    if (!currentTenant) return;
+    document.getElementById('modalOrgName').value = currentTenant.name;
+
+    const select = document.getElementById('modalPlanSelect');
+    select.innerHTML = '';
+    currentAvailablePlans.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name} — ₹${Math.round(p.price_inr).toLocaleString('en-IN')}/mo`;
+        if (currentTenant.plan_id && parseInt(currentTenant.plan_id, 10) === parseInt(p.id, 10)) {
+            opt.selected = true;
+        }
+        select.appendChild(opt);
+    });
+
+    document.getElementById('planModal').style.display = 'flex';
+}
+
+function closePlanModal() {
+    document.getElementById('planModal').style.display = 'none';
+}
+
+async function savePlanChange() {
+    const planId = parseInt(document.getElementById('modalPlanSelect').value, 10);
+    const btn = document.getElementById('btnSavePlanChange');
+
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    try {
+        const res = await fetch('/api/admin/tenants/detail.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                action: 'change_plan',
+                organization_id: currentOrgId,
+                plan_id: planId
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            AdminShell.showToast(data.message || 'Subscription plan changed');
+            closePlanModal();
+            loadTenantDetail();
+        } else {
+            AdminShell.showToast(data.error || 'Failed to change plan', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error changing plan', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Confirm Plan Change';
+    }
+}
+
+// -------------------------------------------------------------
+// FORMATTING HELPERS
+// -------------------------------------------------------------
+function formatDate(str) {
+    if (!str) return '-';
+    try {
+        const d = new Date(str.replace(' ', 'T'));
+        if (isNaN(d.getTime())) return str.substring(0, 10);
+        return d.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+        });
+    } catch (_) {
+        return str.substring(0, 10);
+    }
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}

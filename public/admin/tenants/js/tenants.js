@@ -60,13 +60,12 @@ async function loadTenants() {
 
             const toggleActionText = isSuspended ? 'Activate' : 'Suspend';
             const toggleNewStatus = isSuspended ? 'active' : 'suspended';
-            const toggleBtnClass = isSuspended ? 'badge-success' : 'badge-danger';
 
             html += `
-                <tr>
+                <tr class="tenant-row" data-href="/admin/tenants/detail.html?id=${t.id}" style="cursor: pointer;">
                     <td>
-                        <div style="font-weight:700;">${t.name}</div>
-                        <div style="font-size:0.75rem; color:var(--admin-text-muted); font-family:monospace;">${t.slug} (ID: ${t.id})</div>
+                        <a href="/admin/tenants/detail.html?id=${t.id}" class="tenant-title-link" style="font-weight:700; color:var(--admin-text-main, #0f172a); text-decoration:none;">${t.name}</a>
+                        <div style="font-size:0.75rem; color:var(--admin-text-muted); font-family:monospace; margin-top:2px;">${t.slug} (ID: ${t.id})</div>
                     </td>
                     <td>${statusBadge}</td>
                     <td>${planBadge}</td>
@@ -77,9 +76,9 @@ async function loadTenants() {
                     <td style="font-size:0.8rem; color:var(--admin-text-muted);">${t.created_at ? t.created_at.substring(0, 10) : '-'}</td>
                     <td style="text-align:right;">
                         <div style="display:inline-flex; gap:6px;">
-                            <a href="/admin/tenants/detail.html?id=${t.id}" class="btn-admin btn-admin-secondary btn-admin-sm">Inspect 360°</a>
-                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="openPlanModal(${t.id}, '${escapeHtml(t.name)}')">Plan</button>
-                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="toggleTenantStatus(${t.id}, '${toggleNewStatus}')">
+                            <a href="/admin/tenants/detail.html?id=${t.id}" class="btn-admin btn-admin-secondary btn-admin-sm">Details</a>
+                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="event.stopPropagation(); openPlanModal(${t.id}, '${escapeHtml(t.name)}')">Plan</button>
+                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="event.stopPropagation(); toggleTenantStatus(${t.id}, '${toggleNewStatus}')">
                                 ${toggleActionText}
                             </button>
                         </div>
@@ -88,6 +87,19 @@ async function loadTenants() {
             `;
         });
         tbody.innerHTML = html;
+
+        // Row-click navigation without conflicting with action buttons
+        tbody.querySelectorAll('tr.tenant-row').forEach(row => {
+            row.addEventListener('click', (e) => {
+                if (e.target.closest('button, a, input, select')) {
+                    return;
+                }
+                const href = row.dataset.href;
+                if (href) {
+                    window.location.href = href;
+                }
+            });
+        });
 
     } catch (err) {
         AdminShell.showToast('Failed to communicate with tenant API', 'error');
