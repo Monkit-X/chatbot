@@ -3,88 +3,278 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Login | Monk IT X</title>
-
+    <title>Sign In | Monk IT X</title>
+    <meta name="description" content="Sign in to your Monk IT X account to access your workspace, AI agents, and business data.">
     <link rel="stylesheet" href="/login/css/login.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 </head>
-
 <body>
 
-    <main class="login-page">
+    <div class="auth-viewport">
+        <!-- Ambient Background Gradients -->
+        <div class="bg-ambient-shape-1" aria-hidden="true"></div>
+        <div class="bg-ambient-shape-2" aria-hidden="true"></div>
 
-        <section class="login-card">
+        <div class="auth-split-container">
+            
+            <!-- LEFT COLUMN: Brand Hero & Value Proposition (Desktop / Tablet) -->
+            <div class="auth-hero-col">
+                <div class="auth-tag">AI THAT WORKS FOR YOUR BUSINESS</div>
+                <h1 class="auth-hero-title">Welcome to Monk IT X</h1>
+                <p class="auth-hero-subtitle">Your AI-powered platform for smarter conversations, automation and growth.</p>
 
-            <div class="login-brand">
-                <h1>Monk IT X</h1>
-                <p>AI Chatbot Platform</p>
-            </div>
+                <!-- 3 Feature Highlight Cards -->
+                <div class="auth-features-grid">
+                    <!-- Feature 1: AI Agents -->
+                    <div class="auth-feature-card">
+                        <div class="feature-icon-badge">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                        </div>
+                        <div class="feature-info">
+                            <h4>AI Agents</h4>
+                            <p>Deploy intelligent agents across multiple channels.</p>
+                            <div class="feature-channels">
+                                <span class="channel-badge whatsapp" title="WhatsApp Integration">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21"/></svg>
+                                </span>
+                                <span class="channel-badge instagram" title="Instagram Integration">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
 
+                    <!-- Feature 2: Knowledge Base -->
+                    <div class="auth-feature-card">
+                        <div class="feature-icon-badge">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                            </svg>
+                        </div>
+                        <div class="feature-info">
+                            <h4>Knowledge Base</h4>
+                            <p>Connect your data, documents and integrations.</p>
+                        </div>
+                    </div>
 
-            <div class="login-header">
-                <h2>Welcome back</h2>
-                <p>Sign in to your workspace.</p>
-            </div>
-
-
-            <form id="loginForm">
-
-                <div class="form-group">
-                    <label for="email">
-                        Email
-                    </label>
-
-                    <input
-                        type="email"
-                        id="email"
-                        name="email"
-                        placeholder="you@example.com"
-                        autocomplete="email"
-                        required
-                    >
+                    <!-- Feature 3: Track & Scale -->
+                    <div class="auth-feature-card full-width">
+                        <div class="feature-icon-badge">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="20" x2="18" y2="10"></line>
+                                <line x1="12" y1="20" x2="12" y2="4"></line>
+                                <line x1="6" y1="20" x2="6" y2="14"></line>
+                            </svg>
+                        </div>
+                        <div class="feature-info">
+                            <h4>Track & Scale</h4>
+                            <p>Monitor usage, performance and business impact.</p>
+                        </div>
+                    </div>
                 </div>
 
+                <!-- 3D Laptop Preview Mockup Graphic -->
+                <div class="hero-mockup-wrapper">
+                    <div class="hero-laptop-screen">
+                        <div class="mockup-header-bar">
+                            <div class="mockup-brand">
+                                <span style="display:inline-block; width:10px; height:10px; background:#4f46e5; border-radius:50%;"></span>
+                                Acme Corp — AI Analytics
+                            </div>
+                            <span style="font-size:11px; color:#10b981; font-weight:700;">● Active</span>
+                        </div>
+                        <div class="mockup-stats-row">
+                            <div class="mockup-stat-card">
+                                <div class="label">Messages</div>
+                                <div class="val">124,320</div>
+                            </div>
+                            <div class="mockup-stat-card">
+                                <div class="label">Leads</div>
+                                <div class="val">2,840</div>
+                            </div>
+                            <div class="mockup-stat-card">
+                                <div class="label">Resolution</div>
+                                <div class="val">94.2%</div>
+                            </div>
+                        </div>
+                        <div class="mockup-chart-preview"></div>
+                    </div>
 
-                <div class="form-group">
-                    <label for="password">
-                        Password
-                    </label>
-
-                    <input
-                        type="password"
-                        id="password"
-                        name="password"
-                        placeholder="Enter your password"
-                        autocomplete="current-password"
-                        required
-                    >
+                    <!-- Floating Badge Card -->
+                    <div class="floating-pill-card">
+                        <div class="floating-pill-icon">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+                        </div>
+                        <div class="floating-pill-text">
+                            <h5>Grow faster with AI Agents</h5>
+                            <p>Automate support, sales and operations.</p>
+                        </div>
+                    </div>
                 </div>
-
-
-                <button
-                    type="submit"
-                    id="loginButton"
-                >
-                    Sign In
-                </button>
-
-
-                <div
-                    id="loginStatus"
-                    class="login-status"
-                    hidden
-                ></div>
-
-            </form>
-
-            <div style="margin-top: 24px; text-align: center; font-size: 0.875rem; color: #737987;">
-                Don't have an account? <a href="/signup/" style="color: #2563eb; font-weight: 600; text-decoration: none;">Sign up free</a>
             </div>
 
-        </section>
+            <!-- RIGHT COLUMN: Centered White Login Card -->
+            <div class="auth-form-col">
+                <section class="auth-card">
+                    <!-- Brand Header -->
+                    <div class="card-brand-header">
+                        <div class="brand-icon-m">
+                            <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+                                <path d="M7 27V11L14 19L18 14L22 19L29 11V27" stroke="url(#m_grad)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                <defs>
+                                    <linearGradient id="m_grad" x1="7" y1="11" x2="29" y2="27" gradientUnits="userSpaceOnUse">
+                                        <stop stop-color="#4f46e5"/>
+                                        <stop offset="1" stop-color="#3b82f6"/>
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                        </div>
+                        <div class="brand-title-text">Monk IT <span class="accent-x">X</span></div>
+                    </div>
 
-    </main>
+                    <!-- Card Header -->
+                    <div class="card-header-block">
+                        <h2 class="card-title">Sign in to your account</h2>
+                        <p class="card-subtitle">Access your workspace, AI agents and business data.</p>
+                    </div>
 
+                    <!-- Main Login Form -->
+                    <form id="loginForm" novalidate>
+                        <!-- Email Input -->
+                        <div class="form-group">
+                            <label for="email">Email</label>
+                            <div class="input-wrap">
+                                <span class="input-icon-left" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                                        <polyline points="22,6 12,13 2,6"></polyline>
+                                    </svg>
+                                </span>
+                                <input
+                                    type="email"
+                                    id="email"
+                                    name="email"
+                                    class="auth-input"
+                                    placeholder="Enter your email"
+                                    autocomplete="email"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <!-- Password Input -->
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label for="password">Password</label>
+                                <a href="/forgot-password/" class="link-forgot">Forgot Password?</a>
+                            </div>
+                            <div class="input-wrap">
+                                <span class="input-icon-left" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                    </svg>
+                                </span>
+                                <input
+                                    type="password"
+                                    id="password"
+                                    name="password"
+                                    class="auth-input has-toggle"
+                                    placeholder="Enter your password"
+                                    autocomplete="current-password"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    id="togglePasswordBtn"
+                                    class="password-toggle-btn"
+                                    aria-label="Show password"
+                                    title="Show password"
+                                >
+                                    <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                        <circle cx="12" cy="12" r="3"></circle>
+                                    </svg>
+                                    <svg class="eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" style="display:none;">
+                                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                        <line x1="1" y1="1" x2="23" y2="23"></line>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Remember Me Row -->
+                        <label class="remember-row" for="rememberMe">
+                            <span class="custom-checkbox-wrap">
+                                <input type="checkbox" id="rememberMe" name="remember" class="custom-checkbox">
+                                <svg class="custom-checkbox-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                </svg>
+                            </span>
+                            <span class="remember-label-text">Remember me</span>
+                        </label>
+
+                        <!-- Sign In Button -->
+                        <button type="submit" id="loginButton" class="btn-primary-gradient">
+                            <span>Sign In</span>
+                            <svg class="btn-arrow-icon" viewBox="0 0 24 24">
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                                <polyline points="12 5 19 12 12 19"></polyline>
+                            </svg>
+                        </button>
+
+                        <!-- OR Divider -->
+                        <div class="auth-divider">
+                            <span>OR</span>
+                        </div>
+
+                        <!-- Continue with Google Button -->
+                        <button type="button" id="googleSignInBtn" class="btn-google-auth">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
+                                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
+                                <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.97 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
+                                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+                            </svg>
+                            <span>Continue with Google</span>
+                        </button>
+
+                        <!-- Status Message -->
+                        <div id="loginStatus" class="auth-status-msg" hidden></div>
+                    </form>
+
+                    <!-- Inline OTP Verification Box (shown if email is unverified) -->
+                    <div id="otpSection" class="otp-box" style="display: none;">
+                        <h3 style="margin: 0 0 6px; font-size: 16px; font-weight: 700; color: #0f172a;">Email Verification</h3>
+                        <p id="otpPrompt" style="margin: 0 0 12px; font-size: 13px; color: var(--text-muted);">Enter the 6-digit code sent to your email to activate your account.</p>
+                        <input type="text" id="otpInput" class="otp-input-code" maxlength="6" placeholder="------" pattern="\d{6}" inputmode="numeric">
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <button type="button" id="verifyOtpBtn" class="btn-primary-gradient" style="height: 44px; font-size: 14px;">Verify Code</button>
+                            <div class="resend-link-wrap">
+                                Didn't receive code? <button type="button" id="resendOtpBtn">Resend Code</button>
+                                <span id="cooldownTimer" style="display: none;"> (wait <span id="cooldownSeconds">60</span>s)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer: Contact Administrator & Signup link -->
+                    <div class="auth-card-footer">
+                        Don't have an account? <a href="/signup/">Create a free account</a>
+                    </div>
+                </section>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Firebase SDK (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="/login/js/login.js"></script>
 
 </body>

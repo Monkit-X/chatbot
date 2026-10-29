@@ -278,6 +278,11 @@ async function selectConversation(id) {
 
     renderConversations();
 
+    const layout = document.getElementById('conversationsLayout');
+    if (layout) {
+        layout.classList.add('mobile-active');
+    }
+
     const conversation =
         conversations.find(
             item =>
@@ -448,6 +453,14 @@ function renderConversationMessages(
             <div class="conversation-thread-header">
 
                 <div>
+                    <button type="button" class="btn-conversations-back" id="btnConversationsBack" aria-label="Back to conversations list">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="19" y1="12" x2="5" y2="12"></line>
+                            <polyline points="12 19 5 12 12 5"></polyline>
+                        </svg>
+                        <span>Back</span>
+                    </button>
+
                     <div class="conversation-thread-title">
                         ${title}
                     </div>
@@ -555,6 +568,16 @@ function renderConversationMessages(
     if (messagesContainer) {
         messagesContainer.scrollTop =
             messagesContainer.scrollHeight;
+    }
+
+    const backBtn = document.getElementById('btnConversationsBack');
+    if (backBtn) {
+        backBtn.addEventListener('click', () => {
+            const layout = document.getElementById('conversationsLayout');
+            if (layout) {
+                layout.classList.remove('mobile-active');
+            }
+        });
     }
 
     loadAndRenderAssignees(

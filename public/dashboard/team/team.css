@@ -214,6 +214,7 @@
 /* Data Table */
 .data-table {
     width: 100%;
+    min-width: 820px;
     border-collapse: collapse;
     text-align: left;
     font-size: 0.875rem;
@@ -223,16 +224,17 @@
     background: #f9fafb;
     color: #475467;
     font-weight: 600;
-    padding: 12px 20px;
+    padding: 12px 14px;
     border-bottom: 1px solid #eaecf0;
     white-space: nowrap;
 }
 
 .data-table td {
-    padding: 14px 20px;
+    padding: 12px 14px;
     border-bottom: 1px solid #f2f4f7;
     color: #344054;
     vertical-align: middle;
+    white-space: nowrap;
 }
 
 .data-table tbody tr:hover {

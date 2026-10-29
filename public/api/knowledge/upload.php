@@ -67,8 +67,7 @@ try {
 
         exit;
     }
-// Limit file size to 10 MB
-    $maxFileSize = 10 * 1024 * 1024;
+
 
     if (
         !isset($file['size']) ||
@@ -84,16 +83,7 @@ try {
         exit;
     }
 
-    if ($file['size'] > $maxFileSize) {
-        http_response_code(400);
 
-        echo json_encode([
-            'success' => false,
-            'error' => 'Maximum file size is 10 MB'
-        ]);
-
-        exit;
-    }
 
     
     $pdo = Database::getConnection();

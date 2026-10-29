@@ -647,3 +647,100 @@
     color: #ffffff;
 }
 
+/* ==========================================================================
+   Responsive Split-Pane Collapse for Tablet and Mobile
+   ========================================================================== */
+.btn-conversations-back {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    margin-bottom: 8px;
+}
+
+.btn-conversations-back:hover {
+    background: #e2e8f0;
+}
+
+@media (max-width: 900px) {
+    #conversationsPageContent {
+        padding: 16px 12px;
+    }
+
+    .btn-conversations-back {
+        display: inline-flex;
+    }
+
+    .conversations-layout {
+        display: block;
+        position: relative;
+        height: calc(100vh - 180px);
+        min-height: 480px;
+    }
+
+    .conversations-list-panel {
+        width: 100%;
+        height: 100%;
+        border-right: none;
+    }
+
+    .conversation-detail-panel {
+        display: none;
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        z-index: 10;
+        width: 100%;
+        height: 100%;
+    }
+
+    .conversations-layout.mobile-active .conversations-list-panel {
+        display: none;
+    }
+
+    .conversations-layout.mobile-active .conversation-detail-panel {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .convos-tab-bar {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 10px !important;
+    }
+
+    .convos-filter-pills {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px;
+    }
+}
+
+@media (max-width: 640px) {
+    .conversation-thread-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 12px 14px;
+    }
+
+    .conversation-thread-actions {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .conversation-input-box {
+        padding: 10px 12px;
+    }
+}
+

@@ -48,15 +48,19 @@ try {
     );
 
     if (!$botId || $botId < 1) {
+        $db = Database::getConnection();
+        $fallbackStmt = $db->prepare('SELECT id FROM bots WHERE organization_id = :org_id ORDER BY CASE WHEN status = "active" THEN 1 ELSE 2 END, id ASC LIMIT 1');
+        $fallbackStmt->execute([':org_id' => $organizationId]);
+        $botId = (int)$fallbackStmt->fetchColumn();
 
-        http_response_code(422);
-
-        echo json_encode([
-            'success' => false,
-            'error' => 'Agent is required.'
-        ]);
-
-        exit;
+        if (!$botId) {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'error' => 'No agent found for your organization.'
+            ]);
+            exit;
+        }
     }
 
     $name = trim(
@@ -230,6 +234,7 @@ try {
         'NEW',
         'CONTACTED',
         'QUALIFIED',
+        'PROPOSAL',
         'CONVERTED',
         'LOST'
     ];

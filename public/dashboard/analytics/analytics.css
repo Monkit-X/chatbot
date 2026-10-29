@@ -441,6 +441,51 @@
     border-radius: 6px;
 }
 
+/* Interactive Chart Range Select with Calendar Icon */
+.chart-range-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.chart-calendar-icon {
+    position: absolute;
+    left: 10px;
+    pointer-events: none;
+    color: #64748b;
+    z-index: 1;
+}
+
+.chart-range-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background: #ffffff url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%2364748b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+    border: 1px solid #d0d5dd;
+    border-radius: 8px;
+    padding: 5px 28px 5px 28px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #344054;
+    cursor: pointer;
+    outline: none;
+    transition: all 0.15s ease;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+    font-family: inherit;
+    line-height: 1.3;
+}
+
+.chart-range-select:hover {
+    border-color: #7f56d9;
+    color: #101828;
+    background-color: #fafbfc;
+}
+
+.chart-range-select:focus {
+    border-color: #7f56d9;
+    box-shadow: 0 0 0 3px rgba(127, 86, 217, 0.12);
+}
+
 .chart-canvas-container {
     height: 230px;
     position: relative;
@@ -470,27 +515,39 @@
 }
 
 .chart-axis-text {
-    font-size: 10.5px;
+    font-size: 11px;
     fill: #667085;
     font-family: inherit;
     font-weight: 500;
 }
 
-.chart-bar {
-    fill: #7f56d9;
-    rx: 4px;
-    transition: fill 0.15s ease, opacity 0.15s ease;
+.chart-bar-track {
+    fill: #f8fafc;
+    transition: fill 0.15s ease;
+}
+
+.chart-column-group {
     cursor: pointer;
 }
 
-.chart-bar:hover {
-    fill: #6941c6;
-    opacity: 0.9;
+.chart-column-group:hover .chart-bar-track {
+    fill: #eef2ff;
+}
+
+.chart-column-group:hover .chart-bar {
+    filter: brightness(1.12);
+}
+
+.chart-bar {
+    fill: url(#volBarGradient);
+    rx: 4px;
+    transition: fill 0.15s ease, filter 0.15s ease;
+    cursor: pointer;
 }
 
 .chart-area {
     fill: url(#areaGradient);
-    opacity: 0.6;
+    opacity: 0.85;
 }
 
 .chart-line {
@@ -506,7 +563,7 @@
     stroke: #ffffff;
     stroke-width: 2;
     cursor: pointer;
-    transition: r 0.15s ease;
+    transition: r 0.15s ease, fill 0.15s ease;
 }
 
 .chart-point:hover {
@@ -514,22 +571,58 @@
     fill: #53389e;
 }
 
-/* Tooltip */
-.chart-tooltip {
+.chart-hover-line {
+    stroke: #94a3b8;
+    stroke-width: 1.5;
+    stroke-dasharray: 4, 3;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.chart-hover-dot {
+    fill: #7f56d9;
+    stroke: #ffffff;
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 6px rgba(127, 86, 217, 0.6));
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+/* Modern Floating Dark Tooltip */
+.chart-tooltip,
+.chart-floating-tooltip {
     position: absolute;
-    background: #101828;
+    background: rgba(15, 23, 42, 0.95);
+    backdrop-filter: blur(8px);
     color: #ffffff;
-    padding: 8px 12px;
+    padding: 9px 13px;
     border-radius: 8px;
     font-size: 12px;
-    font-weight: 500;
-    line-height: 1.4;
+    line-height: 1.45;
     pointer-events: none;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.35), 0 8px 10px -6px rgba(15, 23, 42, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     z-index: 100;
     white-space: nowrap;
+    opacity: 0;
     transform: translate(-50%, -125%);
-    transition: opacity 0.1s ease;
+    transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.chart-tooltip.show,
+.chart-floating-tooltip.show {
+    opacity: 1;
+}
+
+.chart-tooltip strong,
+.chart-floating-tooltip strong {
+    font-size: 12.5px;
+    color: #f8fafc;
+    display: block;
+    margin-bottom: 2px;
+    font-weight: 600;
 }
 
 /* ==========================================
@@ -582,6 +675,20 @@
     border: 1px solid #eaecf0;
     padding: 12px 14px;
     border-radius: 10px;
+    transition: all 0.15s ease;
+    cursor: pointer;
+}
+
+.agent-perf-item:hover {
+    background: #f4f3ff;
+    border-color: #d6bbfb;
+    transform: translateY(-1px);
+}
+
+.agent-perf-item.selected {
+    background: #f9f5ff;
+    border-color: #7f56d9;
+    box-shadow: 0 0 0 2px rgba(127, 86, 217, 0.2);
 }
 
 .agent-perf-info {
@@ -604,16 +711,28 @@
 
 .agent-status-badge {
     font-size: 10px;
-    padding: 1px 6px;
+    padding: 2px 8px;
     border-radius: 999px;
     font-weight: 600;
     background: #f2f4f7;
     color: #667085;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
 }
 
 .agent-status-badge.active {
     background: #ecfdf3;
     color: #027a48;
+}
+
+.agent-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #12b76a;
+    display: inline-block;
+    box-shadow: 0 0 0 2px rgba(18, 183, 106, 0.2);
 }
 
 .agent-metrics-row {

@@ -182,10 +182,10 @@ a {
 ========================= */
 
 #main {
+    flex: 1;
+    min-width: 0;
     width: calc(100% - var(--sidebar-width));
-
     margin-left: var(--sidebar-width);
-
     min-height: 100vh;
 }
 
@@ -214,6 +214,7 @@ a {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
 
     z-index: 50;
 }
@@ -223,6 +224,8 @@ a {
     display: flex;
     align-items: center;
     gap: 14px;
+    min-width: 0;
+    flex-shrink: 0;
 }
 
 .topbar-title-wrap {
@@ -261,12 +264,14 @@ a {
 .topbar-controls {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
+    flex-shrink: 0;
 }
 
 /* Date Range Picker */
 .date-picker-container {
     position: relative;
+    flex-shrink: 0;
 }
 
 .date-picker-btn {
@@ -283,6 +288,8 @@ a {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     cursor: pointer;
     transition: all 0.15s ease;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .date-picker-btn:hover {
@@ -301,11 +308,12 @@ a {
     right: 0;
     background: #ffffff;
     border: 1px solid var(--border, #e2e8f0);
-    border-radius: 10px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    border-radius: 12px;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
     min-width: 160px;
-    z-index: 100;
+    z-index: 1000;
     overflow: hidden;
+    animation: dropdownFadeIn 0.15s ease-out;
 }
 
 .date-picker-dropdown.show {
@@ -331,7 +339,12 @@ a {
     color: var(--primary, #6366f1);
 }
 
-/* Notification Bell */
+/* Notifications Container & Dropdown */
+.notif-dropdown-container {
+    position: relative;
+    flex-shrink: 0;
+}
+
 .notif-bell-btn {
     position: relative;
     width: 38px;
@@ -357,11 +370,206 @@ a {
     position: absolute;
     top: 8px;
     right: 8px;
-    width: 7px;
-    height: 7px;
-    background: var(--primary, #6366f1);
+    width: 8px;
+    height: 8px;
+    background: #ef4444;
     border-radius: 50%;
     border: 2px solid #ffffff;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.notif-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    background: #ffffff;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 14px;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+    z-index: 1000;
+    overflow: hidden;
+    animation: dropdownFadeIn 0.15s ease-out;
+}
+
+.notif-dropdown.show {
+    display: block;
+}
+
+@keyframes dropdownFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.notif-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+    background: #f8fafc;
+}
+
+.notif-header-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--dash-text-main, #0f172a);
+}
+
+.notif-count-badge {
+    background: #ede9fe;
+    color: #6366f1;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 12px;
+}
+
+.notif-count-badge.zero {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.notif-mark-read-btn {
+    background: transparent;
+    border: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: #6366f1;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.notif-mark-read-btn:hover {
+    background: #ede9fe;
+    color: #4f46e5;
+}
+
+.notif-body {
+    max-height: 330px;
+    overflow-y: auto;
+}
+
+.notif-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #f1f5f9;
+    cursor: pointer;
+    transition: background 0.15s ease;
+    position: relative;
+    text-align: left;
+}
+
+.notif-item:last-child {
+    border-bottom: none;
+}
+
+.notif-item:hover {
+    background: #f8fafc;
+}
+
+.notif-item.unread {
+    background: #faf5ff;
+}
+
+.notif-icon-wrap {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.notif-icon-lead {
+    background: #ecfdf5;
+    color: #10b981;
+}
+
+.notif-icon-agent {
+    background: #ede9fe;
+    color: #6366f1;
+}
+
+.notif-icon-system {
+    background: #eff6ff;
+    color: #3b82f6;
+}
+
+.notif-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.notif-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.3;
+    margin-bottom: 2px;
+}
+
+.notif-desc {
+    font-size: 12px;
+    color: #64748b;
+    line-height: 1.4;
+    margin-bottom: 4px;
+    word-break: break-word;
+}
+
+.notif-time {
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+.notif-unread-dot {
+    width: 7px;
+    height: 7px;
+    background: #6366f1;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 6px;
+}
+
+.notif-item:not(.unread) .notif-unread-dot {
+    display: none;
+}
+
+.notif-footer {
+    padding: 10px 16px;
+    text-align: center;
+    border-top: 1px solid var(--border, #e2e8f0);
+    background: #f8fafc;
+}
+
+.notif-footer-link {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6366f1;
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.notif-footer-link:hover {
+    color: #4f46e5;
+    text-decoration: underline;
 }
 
 /* User Profile Pill */
@@ -375,6 +583,8 @@ a {
     padding: 4px 12px 4px 4px;
     cursor: pointer;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .user-profile-avatar,
@@ -401,6 +611,7 @@ a {
     color: var(--text, #0f172a);
     font-size: 13px;
     font-weight: 600;
+    white-space: nowrap;
 }
 
 #logoutButton {
@@ -417,6 +628,8 @@ a {
     font-weight: 600;
     cursor: pointer;
     transition: background 0.15s ease;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 #logoutButton:hover {
@@ -492,13 +705,43 @@ a {
 
 
 /* =========================
-   RESPONSIVE
+   RESPONSIVE UTILITIES & BACKDROP
+========================= */
+
+.sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: 95;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+}
+
+.sidebar-backdrop.active {
+    display: block;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+
+/* =========================
+   RESPONSIVE BREAKPOINTS
 ========================= */
 
 @media (max-width: 900px) {
 
     :root {
-        --sidebar-width: 230px;
+        --sidebar-width: 250px;
     }
 
     #sidebarToggle {
@@ -509,7 +752,9 @@ a {
 
     #sidebar {
         transform: translateX(-100%);
-        transition: transform 0.2s ease;
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        z-index: 100;
+        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2);
     }
 
     #sidebar.open {
@@ -521,24 +766,104 @@ a {
         margin-left: 0;
     }
 
+    #topbar {
+        padding: 0 18px;
+        gap: 12px;
+    }
+
 }
 
 @media (max-width: 640px) {
 
     #topbar {
-        padding: 0 16px;
+        padding: 0 12px;
+        gap: 8px;
+        min-height: 60px;
     }
 
-    #content {
-        padding: 20px 16px;
+    .topbar-controls {
+        gap: 8px;
     }
 
-    .page-header h1 {
-        font-size: 24px;
+    #datePickerBtn #dateRangeText,
+    #datePickerBtn svg:last-child {
+        display: none;
+    }
+
+    #datePickerBtn {
+        padding: 8px 10px;
+        min-width: 38px;
+        justify-content: center;
+    }
+
+    .user-profile-pill {
+        padding: 3px;
+        border-radius: 50%;
     }
 
     #userName {
         display: none;
+    }
+
+    .breadcrumb {
+        display: none;
+    }
+
+    #pageTitle {
+        font-size: 15px;
+    }
+
+    #logoutButton {
+        padding: 7px 10px;
+        font-size: 12px;
+    }
+
+    .notif-dropdown {
+        width: 320px;
+        right: -60px;
+    }
+
+    .date-picker-dropdown {
+        right: -40px;
+    }
+
+    #content {
+        padding: 16px 12px;
+    }
+
+    .page-header h1 {
+        font-size: 22px;
+    }
+
+}
+
+@media (max-width: 400px) {
+
+    #topbar {
+        padding: 0 8px;
+        gap: 6px;
+    }
+
+    .topbar-controls {
+        gap: 6px;
+    }
+
+    #logoutButton {
+        padding: 6px 8px;
+        font-size: 11px;
+    }
+
+    .notif-dropdown {
+        width: min(290px, calc(100vw - 16px));
+        right: -50px;
+    }
+
+    .date-picker-dropdown {
+        right: -50px;
+    }
+
+    #content {
+        padding: 12px 8px;
     }
 
 }

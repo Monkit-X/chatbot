@@ -52,6 +52,9 @@ try {
         exit;
     }
 
+    $pdo = App\Database\Database::getConnection();
+    \App\Services\SubscriptionEntitlementService::enforceStorageLimit($pdo, SaaSAuth::organizationId(), 10240);
+
     $scraper = new WebScraperService();
     $result = $scraper->crawlAndIngest($botId, $url);
 

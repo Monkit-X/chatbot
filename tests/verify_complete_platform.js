@@ -120,6 +120,22 @@ async function runVerification() {
 
     assert('Auto-Provisioned AI Agent & Key', !!(signupData.bot && signupData.bot.public_key));
 
+    // If email verification is enabled, complete OTP verification to establish customer session
+    if (signupData.verification_required && signupData.mock_otp) {
+        const verifyRes = await request('/api/auth/verify-otp.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: {
+                email: testEmail,
+                otp_code: signupData.mock_otp,
+                type: 'signup_otp'
+            }
+        });
+        if (verifyRes.cookies && verifyRes.cookies.length > 0) {
+            customerCookie = verifyRes.cookies[0].split(';')[0];
+        }
+    }
+
     // Verify session established for customer
     const sessionRes = await request('/api/auth/session.php', {
         headers: { Cookie: customerCookie }

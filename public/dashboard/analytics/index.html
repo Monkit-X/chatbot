@@ -264,9 +264,23 @@
                             <div class="chart-header">
                                 <div>
                                     <h3>Conversation Volume</h3>
-                                    <p class="chart-subtitle">Daily conversation creation and resolution trends</p>
+                                    <p class="chart-subtitle" id="volSubtitle">Daily conversation creation and resolution trends</p>
                                 </div>
-                                <div class="chart-badge" id="badgeVolumeInterval">Daily</div>
+                                <div class="chart-range-select-wrap">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chart-calendar-icon" aria-hidden="true">
+                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                                    </svg>
+                                    <select class="dash-chart-select chart-range-select" id="convosRangeSelect" aria-label="Conversation Volume Date Range">
+                                        <option value="30d" selected>Last 30 Days</option>
+                                        <option value="7d">Last 7 Days</option>
+                                        <option value="today">Today (Hourly)</option>
+                                        <option value="90d">Last 90 Days</option>
+                                        <option value="custom">Custom Range...</option>
+                                    </select>
+                                </div>
                             </div>
                             <div class="chart-canvas-container" id="containerConvVolume">
                                 <!-- Rendered interactive SVG chart -->
@@ -279,9 +293,23 @@
                             <div class="chart-header">
                                 <div>
                                     <h3>Response Time</h3>
-                                    <p class="chart-subtitle">Average latency for AI responses over time</p>
+                                    <p class="chart-subtitle" id="respSubtitle">Average latency for AI responses over time</p>
                                 </div>
-                                <div class="chart-badge" id="badgeResponseRange">Last 30 Days</div>
+                                <div class="chart-range-select-wrap">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chart-calendar-icon" aria-hidden="true">
+                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                                    </svg>
+                                    <select class="dash-chart-select chart-range-select" id="responseTimeRangeSelect" aria-label="Response Time Date Range">
+                                        <option value="30d" selected>Last 30 Days</option>
+                                        <option value="7d">Last 7 Days</option>
+                                        <option value="today">Today (Hourly)</option>
+                                        <option value="90d">Last 90 Days</option>
+                                        <option value="custom">Custom Range...</option>
+                                    </select>
+                                </div>
                             </div>
                             <div class="chart-canvas-container" id="containerResponseTime">
                                 <!-- Rendered interactive SVG chart -->

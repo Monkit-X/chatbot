@@ -22,21 +22,29 @@
         }
 
         const isUnlimited = quota.is_unlimited || quota.limit_mb === -1;
-        const usedMb = parseFloat(quota.used_mb || 0);
-        const limitMb = isUnlimited ? 'Unlimited' : quota.limit_mb + ' MB';
-        const pct = isUnlimited ? 0 : Math.min(100, Math.round((usedMb / Math.max(1, quota.limit_mb)) * 100));
-        const isExceeded = !quota.allowed;
+        const usedFormatted = quota.used_formatted || (quota.used_bytes ? formatFileSize(quota.used_bytes) : '0 KB');
+        const limitFormatted = isUnlimited ? 'Unlimited' : (quota.limit_formatted || (quota.limit_mb + ' MB'));
+        const pct = isUnlimited ? 0 : Math.min(100, Math.round(quota.percent_used !== undefined ? quota.percent_used : (quota.limit_bytes ? (quota.used_bytes / quota.limit_bytes) * 100 : 0)));
+        const isExceeded = !quota.allowed || (quota.remaining_bytes !== undefined && quota.remaining_bytes <= 0 && !isUnlimited);
         const barColor = isExceeded ? '#ef4444' : (pct > 80 ? '#f59e0b' : '#6366f1');
 
+        // Dynamic update of upload file size hint in dropzone
+        const fileHint = document.getElementById('selectedFileName');
+        const fileInput = document.getElementById('documentFile');
+        if (fileHint && (!fileInput || !fileInput.files || fileInput.files.length === 0)) {
+            const maxSingleFormatted = quota.max_file_size_formatted || (quota.limit_mb ? (quota.limit_mb + ' MB') : '1 MB');
+            fileHint.textContent = `PDF, TXT or MD • Maximum ${maxSingleFormatted}`;
+        }
+
         box.innerHTML = `
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:16px 20px; box-shadow:0 1px 3px rgba(0,0,0,0.05); margin-bottom:16px;">
+            <div style="background:#ffffff; border:1px solid ${isExceeded ? '#fecaca' : '#e2e8f0'}; border-radius:10px; padding:16px 20px; box-shadow:0 1px 3px rgba(0,0,0,0.05); margin-bottom:16px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2"><path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v4"/><polyline points="14 2 14 8 20 8"/><path d="M2 15h10"/><path d="m9 18 3-3-3-3"/></svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${isExceeded ? '#dc2626' : '#6366f1'}" stroke-width="2"><path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v4"/><polyline points="14 2 14 8 20 8"/><path d="M2 15h10"/><path d="m9 18 3-3-3-3"/></svg>
                         <span style="font-size:13px; font-weight:600; color:#334155;">Knowledge Base Storage Quota</span>
                     </div>
                     <div style="font-size:13px; font-weight:700; color:${isExceeded ? '#dc2626' : '#0f172a'};">
-                        ${usedMb} MB / ${limitMb} ${isUnlimited ? '' : `(${pct}%)`}
+                        ${usedFormatted} / ${limitFormatted} ${isUnlimited ? '' : `(${pct}%)`}
                     </div>
                 </div>
                 ${isUnlimited ? '' : `
@@ -47,7 +55,7 @@
                 ${isExceeded ? `
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid #fee2e2;">
                         <span style="font-size:12px; color:#dc2626; font-weight:500;">
-                            Storage limit reached. Upgrade your subscription to add more files or crawl web pages.
+                            Storage limit reached (${limitFormatted}). Upgrade your subscription to add more files or crawl web pages.
                         </span>
                         <a href="/dashboard/billing/" class="primary-btn" style="text-decoration:none; padding:4px 10px; font-size:12px; border-radius:6px;">Upgrade Plan</a>
                     </div>
@@ -141,7 +149,11 @@
                     >
 
                         <div class="knowledge-upload-icon" aria-hidden="true">
-                            ?
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="17 8 12 3 7 8"/>
+                                <line x1="12" y1="3" x2="12" y2="15"/>
+                            </svg>
                         </div>
 
                         <div class="knowledge-upload-copy">
@@ -162,7 +174,7 @@
                             </label>
 
                             <small id="selectedFileName">
-                                PDF, TXT or MD ï¿½ Maximum 10 MB
+                                PDF, TXT or MD • Maximum 1 MB
                             </small>
 
                         </div>
@@ -253,7 +265,10 @@
                                 class="knowledge-search-icon"
                                 aria-hidden="true"
                             >
-                                ?
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="11" cy="11" r="8"/>
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                </svg>
                             </span>
 
                             <input
@@ -298,9 +313,10 @@
                             <tr>
                                 <th>Document</th>
                                 <th>Type</th>
+                                <th>Size</th>
                                 <th>Status</th>
                                 <th>Created</th>
-                                <th>Action</th>
+                                <th>Actions</th>
                             </tr>
 
                         </thead>
@@ -370,16 +386,16 @@
         function updateSelectedFile(file) {
 
             if (!file) {
-
+                const maxFormatted = currentStorageQuota?.max_file_size_formatted || (currentStorageQuota?.limit_mb ? (currentStorageQuota.limit_mb + ' MB') : '1 MB');
                 selectedFileName.textContent =
-                    'PDF, TXT or MD ï¿½ Maximum 10 MB';
+                    `PDF, TXT or MD • Maximum ${maxFormatted}`;
 
                 return;
 
             }
 
             selectedFileName.textContent =
-                `${file.name} ï¿½ ${formatFileSize(file.size)}`;
+                `${file.name} • ${formatFileSize(file.size)}`;
 
         }
 
@@ -409,18 +425,45 @@
 
             }
 
-            if (file.size > 10 * 1024 * 1024) {
+            // Check current plan quotas & limitations
+            if (currentStorageQuota) {
+                const maxFileBytes = currentStorageQuota.max_file_size_bytes || (currentStorageQuota.limit_mb ? currentStorageQuota.limit_mb * 1024 * 1024 : 1024 * 1024);
+                const maxFileFormatted = currentStorageQuota.max_file_size_formatted || formatFileSize(maxFileBytes);
+                const planName = currentStorageQuota.plan_name || 'Free';
 
-                setUploadStatus(
-                    'File size cannot exceed 10 MB.',
-                    'error'
-                );
+                // Check 1: Quota fully exhausted or subscription inactive
+                if (!currentStorageQuota.allowed || (currentStorageQuota.remaining_bytes !== undefined && currentStorageQuota.remaining_bytes <= 0 && !currentStorageQuota.is_unlimited)) {
+                    setUploadStatus(
+                        `Storage limit reached (${currentStorageQuota.limit_formatted || '1 MB'}). Upgrade your plan or delete existing documents to upload new files.`,
+                        'error'
+                    );
+                    fileInput.value = '';
+                    updateSelectedFile(null);
+                    return;
+                }
 
-                fileInput.value = '';
-                updateSelectedFile(null);
+                // Check 2: Single file size exceeds plan's single file limit
+                if (!currentStorageQuota.is_unlimited && file.size > maxFileBytes) {
+                    setUploadStatus(
+                        `File size (${formatFileSize(file.size)}) exceeds your ${planName} plan limit of ${maxFileFormatted}.`,
+                        'error'
+                    );
+                    fileInput.value = '';
+                    updateSelectedFile(null);
+                    return;
+                }
 
-                return;
-
+                // Check 3: File size exceeds remaining storage capacity
+                if (!currentStorageQuota.is_unlimited && currentStorageQuota.remaining_bytes !== undefined && file.size > currentStorageQuota.remaining_bytes) {
+                    const remainingFormatted = currentStorageQuota.remaining_formatted || formatFileSize(currentStorageQuota.remaining_bytes);
+                    setUploadStatus(
+                        `Uploading this file would exceed your storage quota. You only have ${remainingFormatted} remaining of your ${currentStorageQuota.limit_formatted || '1 MB'} limit.`,
+                        'error'
+                    );
+                    fileInput.value = '';
+                    updateSelectedFile(null);
+                    return;
+                }
             }
 
             updateSelectedFile(file);
@@ -594,11 +637,14 @@
                         return;
                     }
 
-                    deleteDocument(
-                        Number(
-                            button.dataset.documentId
-                        )
-                    );
+                    const action = button.dataset.action;
+                    const docId = Number(button.dataset.documentId);
+
+                    if (action === 'view') {
+                        openViewDocumentModal(docId);
+                    } else {
+                        deleteDocument(docId);
+                    }
 
                 }
             );
@@ -761,7 +807,13 @@
                 </td>
 
                 <td>
-                    ${escapeHtml(doc.file_type)}
+                    ${escapeHtml(doc.file_type || 'Document')}
+                </td>
+
+                <td>
+                    <span class="document-size-badge">
+                        ${escapeHtml(doc.file_size_formatted || '0 KB')}
+                    </span>
                 </td>
 
                 <td>
@@ -775,13 +827,34 @@
                 </td>
 
                 <td>
-                    <button
-                        type="button"
-                        class="document-delete"
-                        data-document-id="${Number(doc.id)}"
-                    >
-                        Delete
-                    </button>
+                    <div class="document-actions-cell">
+                        <button
+                            type="button"
+                            class="document-btn document-view-btn"
+                            data-action="view"
+                            data-document-id="${Number(doc.id)}"
+                            title="View Document Details & Content"
+                        >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                            <span>View</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="document-btn document-delete-btn"
+                            data-action="delete"
+                            data-document-id="${Number(doc.id)}"
+                            title="Delete Document"
+                        >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="3 6 5 6 21 6"></polyline>
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            </svg>
+                            <span>Delete</span>
+                        </button>
+                    </div>
                 </td>
 
             `;
@@ -1002,15 +1075,35 @@
         }
 
 
-        if (file.size > 10 * 1024 * 1024) {
+        if (currentStorageQuota) {
+            const maxFileBytes = currentStorageQuota.max_file_size_bytes || (currentStorageQuota.limit_mb ? currentStorageQuota.limit_mb * 1024 * 1024 : 1024 * 1024);
+            const maxFileFormatted = currentStorageQuota.max_file_size_formatted || formatFileSize(maxFileBytes);
+            const planName = currentStorageQuota.plan_name || 'Free';
 
-            setUploadStatus(
-                'File size cannot exceed 10 MB.',
-                'error'
-            );
+            if (!currentStorageQuota.allowed || (currentStorageQuota.remaining_bytes !== undefined && currentStorageQuota.remaining_bytes <= 0 && !currentStorageQuota.is_unlimited)) {
+                setUploadStatus(
+                    `Storage limit reached (${currentStorageQuota.limit_formatted || '1 MB'}). Upgrade your plan or delete existing documents to upload new files.`,
+                    'error'
+                );
+                return;
+            }
 
-            return;
+            if (!currentStorageQuota.is_unlimited && file.size > maxFileBytes) {
+                setUploadStatus(
+                    `File size (${formatFileSize(file.size)}) exceeds your ${planName} plan limit of ${maxFileFormatted}.`,
+                    'error'
+                );
+                return;
+            }
 
+            if (!currentStorageQuota.is_unlimited && currentStorageQuota.remaining_bytes !== undefined && file.size > currentStorageQuota.remaining_bytes) {
+                const remainingFormatted = currentStorageQuota.remaining_formatted || formatFileSize(currentStorageQuota.remaining_bytes);
+                setUploadStatus(
+                    `Uploading this file would exceed your storage quota. You only have ${remainingFormatted} remaining of your ${currentStorageQuota.limit_formatted || '1 MB'} limit.`,
+                    'error'
+                );
+                return;
+            }
         }
 
 
@@ -1451,6 +1544,140 @@
 
     }
 
+    let currentViewingDoc = null;
+
+    async function openViewDocumentModal(documentId) {
+        if (!documentId) return;
+
+        const modal = document.getElementById('viewDocumentModal');
+        const modalTitle = document.getElementById('viewDocumentModalTitle');
+        const metaBox = document.getElementById('viewDocumentMeta');
+        const info = document.getElementById('viewDocumentInfo');
+        const contentPre = document.getElementById('viewDocumentContent');
+        const charCount = document.getElementById('viewDocCharCount');
+        const downloadBtn = document.getElementById('downloadDocFileBtn');
+        const copyBtn = document.getElementById('copyDocContentBtn');
+        const copyLabel = document.getElementById('copyDocTextLabel');
+
+        if (!modal) return;
+
+        currentViewingDoc = null;
+        if (modalTitle) modalTitle.textContent = 'Document Viewer';
+        if (metaBox) metaBox.innerHTML = '<span class="meta-pill">Loading document details...</span>';
+        if (info) info.textContent = 'Retrieving document from server...';
+        if (contentPre) contentPre.textContent = 'Loading content...';
+        if (charCount) charCount.textContent = '0 characters';
+        if (downloadBtn) {
+            downloadBtn.style.display = 'none';
+            downloadBtn.href = '#';
+        }
+        if (copyBtn) copyBtn.disabled = true;
+        if (copyLabel) copyLabel.textContent = 'Copy Text';
+
+        modal.hidden = false;
+        modal.style.display = 'flex';
+
+        try {
+            const res = await fetch(`/api/knowledge/view.php?document_id=${documentId}`, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.document) {
+                throw new Error(data.error || 'Failed to load document content.');
+            }
+
+            const doc = data.document;
+            currentViewingDoc = doc;
+
+            if (modalTitle) modalTitle.textContent = doc.name;
+
+            if (metaBox) {
+                metaBox.innerHTML = `
+                    <span class="meta-pill meta-pill-primary">${escapeHtml(doc.bot_name || 'AI Agent')}</span>
+                    <span class="meta-pill">${escapeHtml(doc.file_type || doc.extension || 'Document')}</span>
+                    <span class="meta-pill">${escapeHtml(doc.file_size_formatted || '0 KB')}</span>
+                    <span class="meta-pill meta-pill-success">${escapeHtml(doc.status)}</span>
+                    <span class="meta-pill">${escapeHtml(doc.created_at)}</span>
+                `;
+            }
+
+            if (info) {
+                info.textContent = doc.is_truncated
+                    ? 'Showing first 60,000 characters (truncated preview for performance)'
+                    : 'Full content extract';
+            }
+
+            if (contentPre) {
+                contentPre.textContent = doc.content || '[Empty document content]';
+            }
+
+            if (charCount) {
+                charCount.textContent = `${(doc.content || '').length} characters`;
+            }
+
+            if (downloadBtn) {
+                downloadBtn.href = doc.download_url;
+                downloadBtn.style.display = 'inline-flex';
+            }
+
+            if (copyBtn) {
+                copyBtn.disabled = false;
+            }
+
+        } catch (err) {
+            console.error('Error viewing document:', err);
+            if (info) info.textContent = 'Error loading document';
+            if (contentPre) contentPre.textContent = `Unable to load document content: ${err.message}`;
+        }
+    }
+
+    function closeViewDocumentModal() {
+        const modal = document.getElementById('viewDocumentModal');
+        if (modal) {
+            modal.hidden = true;
+            modal.style.display = 'none';
+        }
+        currentViewingDoc = null;
+    }
+
+    function initViewDocumentModal() {
+        const closeBtn = document.getElementById('closeViewDocumentModalBtn');
+        const footerCloseBtn = document.getElementById('closeViewDocBtn');
+        const backdrop = document.querySelector('[data-view-document-modal-close]');
+        const copyBtn = document.getElementById('copyDocContentBtn');
+        const copyLabel = document.getElementById('copyDocTextLabel');
+
+        if (closeBtn) closeBtn.addEventListener('click', closeViewDocumentModal);
+        if (footerCloseBtn) footerCloseBtn.addEventListener('click', closeViewDocumentModal);
+        if (backdrop) backdrop.addEventListener('click', closeViewDocumentModal);
+
+        if (copyBtn) {
+            copyBtn.addEventListener('click', async () => {
+                if (!currentViewingDoc || !currentViewingDoc.content) return;
+                try {
+                    await navigator.clipboard.writeText(currentViewingDoc.content);
+                    if (copyLabel) copyLabel.textContent = 'Copied!';
+                    setTimeout(() => {
+                        if (copyLabel) copyLabel.textContent = 'Copy Text';
+                    }, 2000);
+                } catch (e) {
+                    console.error('Clipboard copy failed:', e);
+                }
+            });
+        }
+
+        // Global Esc key listener for modals
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeViewDocumentModal();
+                closeDeleteDocumentModal();
+            }
+        });
+    }
+
     async function init() {
 
         setPageLoading(
@@ -1459,6 +1686,7 @@
 
         try {
             initDeleteDocumentModal();
+            initViewDocumentModal();
             await loadAgents();
 
         } catch (error) {

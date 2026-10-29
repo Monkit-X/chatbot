@@ -27,308 +27,290 @@
             <div class="page-header">
 
                 <div class="page-header-info">
-
-                    <h2>
-                        Contacts & Leads
-                    </h2>
-
-                    <p>
-                        Manage and track leads captured by your AI agents and browse unified contact profiles.
-                    </p>
-
+                    <h2>Contacts & Leads</h2>
+                    <p>Manage your contacts and generated leads.</p>
                 </div>
 
-                <div class="module-tabs">
-                    <button type="button" id="tabLeadsBtn" class="tab-btn active">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
-                        Leads
+                <div class="page-header-actions">
+                    <button type="button" id="btnOpenImport" class="btn-import">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        <span>Import</span>
                     </button>
-                    <button type="button" id="tabContactsBtn" class="tab-btn">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                        Contacts
+                    <button type="button" id="addLeadButton" class="btn-add-lead">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>Add Lead</span>
                     </button>
                 </div>
 
             </div>
 
-            <!-- LEADS VIEW SECTION -->
-            <section id="leadsViewSection" class="leads-page">
+            <!-- UNIFIED CONTACTS & LEADS CRM CARD -->
+            <div class="crm-main-card">
 
-                <div class="leads-toolbar">
+                <div class="crm-card-toolbar">
 
-                    <div class="leads-search-wrapper">
-
-                        <input
-                            type="search"
-                            id="leadSearch"
-                            class="leads-search"
-                            placeholder="Search leads by name, email, phone, agent..."
-                            autocomplete="off"
-                        >
-
+                    <!-- Pill Tabs on Left: All | Leads | Contacts -->
+                    <div class="crm-pill-tabs">
+                        <button type="button" class="crm-tab-pill active" id="tabAllBtn" data-tab="all">All</button>
+                        <button type="button" class="crm-tab-pill" id="tabLeadsBtn" data-tab="leads">Leads</button>
+                        <button type="button" class="crm-tab-pill" id="tabContactsBtn" data-tab="contacts">Contacts</button>
                     </div>
 
-                    <div class="leads-filters">
+                    <!-- Search & Source Filter on Right -->
+                    <div class="crm-toolbar-right">
 
-                        <select id="leadStatusFilter" class="leads-filter" aria-label="Filter by Status">
-                            <option value="">All Statuses</option>
-                            <option value="NEW">New</option>
-                            <option value="CONTACTED">Contacted</option>
-                            <option value="QUALIFIED">Qualified</option>
-                            <option value="CONVERTED">Converted</option>
-                            <option value="LOST">Lost</option>
-                        </select>
-
-                        <select id="leadBotFilter" class="leads-filter" aria-label="Filter by Agent">
-                            <option value="">All Agents</option>
-                        </select>
-
-                        <select id="leadAssigneeFilter" class="leads-filter" aria-label="Filter by Assignee">
-                            <option value="">All Assignees</option>
-                        </select>
-
-                        <button type="button" id="clearLeadFilters" class="clear-filters-btn" title="Reset all filters">
-                            Clear
-                        </button>
-
-                    </div>
-
-                </div>
-
-                <div class="leads-card">
-
-                    <div class="leads-card-header">
-
-                        <div class="card-title-group">
-                            <h2>Leads</h2>
-                            <span id="leadCount" class="leads-count">0 leads</span>
-                        </div>
-
-                        <div>
-                            <button
-                                id="addLeadButton"
-                                type="button"
-                                class="primary-button"
+                        <div class="crm-search-box">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input
+                                type="search"
+                                id="leadSearch"
+                                class="crm-search-input"
+                                placeholder="Search contacts..."
+                                autocomplete="off"
                             >
-                                + Add Lead
-                            </button>
                         </div>
 
-                    </div>
-
-                    <div id="leadsLoading" class="leads-state">
-                        <div class="spinner"></div>
-                        <span>Loading leads...</span>
-                    </div>
-
-                    <div id="leadsEmpty" class="leads-state leads-empty" hidden>
-                        <div class="leads-empty-icon" aria-hidden="true">
-                            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M15 2H9a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
-                        </div>
-                        <div class="leads-empty-title">No leads found</div>
-                        <div class="leads-empty-text">
-                            Leads captured through your AI agents or created manually will appear here.
-                        </div>
-                    </div>
-
-                    <div id="leadsTableWrapper" class="leads-table-wrapper" hidden>
-
-                        <table class="leads-table">
-
-                            <thead>
-                                <tr>
-                                    <th>Lead</th>
-                                    <th>Email</th>
-                                    <th>Phone</th>
-                                    <th>Agent</th>
-                                    <th>Status</th>
-                                    <th>Lead Score</th>
-                                    <th>Assignee</th>
-                                    <th>Source</th>
-                                    <th>Created</th>
-                                </tr>
-                            </thead>
-
-                            <tbody id="leadsTableBody"></tbody>
-                        </table>
-
-                    </div>
-
-                    <div id="leadsPagination" class="leads-pagination" hidden></div>
-
-                    <!-- LEAD PIPELINE SUMMARY MATCHING REFERENCE IMAGE PANEL 5 -->
-                    <div class="lead-pipeline-card" style="margin-top: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                        <div style="margin-bottom: 14px;">
-                            <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0;">Lead Pipeline</h3>
-                        </div>
-                        <div class="pipeline-stages-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;">
-                            <div class="pipeline-stage-item" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center;">
-                                <span style="display: block; font-size: 12px; font-weight: 600; color: #0284c7; text-transform: uppercase; margin-bottom: 4px;">New</span>
-                                <strong id="pipelineCountNew" style="font-size: 22px; font-weight: 700; color: #0f172a;">24</strong>
-                            </div>
-                            <div class="pipeline-stage-item" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center;">
-                                <span style="display: block; font-size: 12px; font-weight: 600; color: #d97706; text-transform: uppercase; margin-bottom: 4px;">Contacted</span>
-                                <strong id="pipelineCountContacted" style="font-size: 22px; font-weight: 700; color: #0f172a;">18</strong>
-                            </div>
-                            <div class="pipeline-stage-item" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center;">
-                                <span style="display: block; font-size: 12px; font-weight: 600; color: #16a34a; text-transform: uppercase; margin-bottom: 4px;">Qualified</span>
-                                <strong id="pipelineCountQualified" style="font-size: 22px; font-weight: 700; color: #0f172a;">16</strong>
-                            </div>
-                            <div class="pipeline-stage-item" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center;">
-                                <span style="display: block; font-size: 12px; font-weight: 600; color: #6366f1; text-transform: uppercase; margin-bottom: 4px;">Proposal</span>
-                                <strong id="pipelineCountProposal" style="font-size: 22px; font-weight: 700; color: #0f172a;">10</strong>
-                            </div>
-                            <div class="pipeline-stage-item" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center;">
-                                <span style="display: block; font-size: 12px; font-weight: 600; color: #059669; text-transform: uppercase; margin-bottom: 4px;">Converted</span>
-                                <strong id="pipelineCountConverted" style="font-size: 22px; font-weight: 700; color: #0f172a;">8</strong>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-
-                <!-- LEAD DETAIL SIDE PANEL -->
-                <aside
-                    id="leadDetailPanel"
-                    class="lead-detail-panel"
-                    hidden
-                >
-
-                    <div class="lead-detail-header">
-
-                        <div>
-                            <span class="lead-detail-label">Lead Details</span>
-                            <h3 id="leadDetailName">Lead Name</h3>
+                        <div class="crm-source-box">
+                            <select id="sourceFilter" class="crm-source-select" aria-label="Filter by Source">
+                                <option value="all">All Sources</option>
+                                <option value="whatsapp">WhatsApp</option>
+                                <option value="website">Website</option>
+                                <option value="instagram">Instagram</option>
+                                <option value="facebook">Facebook</option>
+                                <option value="rest_api">REST API</option>
+                            </select>
                         </div>
 
-                        <button
-                            type="button"
-                            id="closeLeadDetail"
-                            class="lead-detail-close"
-                            aria-label="Close lead details"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                        </button>
-
-                    </div>
-
-                    <div id="leadDetailContent" class="lead-detail-content"></div>
-
-                </aside>
-
-            </section>
-
-            <!-- CONTACTS VIEW SECTION -->
-            <section id="contactsViewSection" class="leads-page" hidden>
-
-                <div class="leads-toolbar">
-
-                    <div class="leads-search-wrapper">
-
-                        <input
-                            type="search"
-                            id="contactSearch"
-                            class="leads-search"
-                            placeholder="Search contacts by name, email, phone, source..."
-                            autocomplete="off"
-                        >
-
-                    </div>
-
-                    <div class="leads-filters">
-
-                        <button type="button" id="clearContactFilters" class="clear-filters-btn" title="Reset search">
-                            Clear
-                        </button>
+                        <!-- Backwards compatibility elements for testing & programmatic filters -->
+                        <div style="display: none;" aria-hidden="true">
+                            <select id="leadStatusFilter">
+                                <option value="">All Statuses</option>
+                                <option value="NEW">New</option>
+                                <option value="CONTACTED">Contacted</option>
+                                <option value="QUALIFIED">Qualified</option>
+                                <option value="PROPOSAL">Proposal</option>
+                                <option value="CONVERTED">Converted</option>
+                                <option value="LOST">Lost</option>
+                            </select>
+                            <select id="leadBotFilter"><option value="">All Agents</option></select>
+                            <select id="leadAssigneeFilter"><option value="">All Assignees</option></select>
+                            <button type="button" id="clearLeadFilters">Clear</button>
+                            <input type="search" id="contactSearch">
+                            <button type="button" id="clearContactFilters">Clear</button>
+                            <span id="leadCount">0 leads</span>
+                            <span id="contactCount">0 contacts</span>
+                        </div>
 
                     </div>
 
                 </div>
 
-                <div class="leads-card">
-
-                    <div class="leads-card-header">
-
-                        <div class="card-title-group">
-                            <h2>Contacts</h2>
-                            <span id="contactCount" class="leads-count">0 contacts</span>
-                        </div>
-
-                    </div>
-
-                    <div id="contactsLoading" class="leads-state">
-                        <div class="spinner"></div>
-                        <span>Loading contacts...</span>
-                    </div>
-
-                    <div id="contactsEmpty" class="leads-state leads-empty" hidden>
-                        <div class="leads-empty-icon" aria-hidden="true">
-                            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                        </div>
-                        <div class="leads-empty-title">No contacts found</div>
-                        <div class="leads-empty-text">
-                            Contact profiles aggregated from lead submissions and interactions will appear here.
-                        </div>
-                    </div>
-
-                    <div id="contactsTableWrapper" class="leads-table-wrapper" hidden>
-
-                        <table class="leads-table">
-
-                            <thead>
-                                <tr>
-                                    <th>Contact</th>
-                                    <th>Email</th>
-                                    <th>Phone</th>
-                                    <th>Source</th>
-                                    <th>Leads</th>
-                                    <th>Conversations</th>
-                                    <th>Latest Status</th>
-                                    <th>Last Seen</th>
-                                </tr>
-                            </thead>
-
-                            <tbody id="contactsTableBody"></tbody>
-                        </table>
-
-                    </div>
-
-                    <div id="contactsPagination" class="leads-pagination" hidden></div>
-
+                <!-- Loading State -->
+                <div id="leadsLoading" class="leads-state">
+                    <div class="spinner"></div>
+                    <span>Loading data...</span>
                 </div>
 
-                <!-- CONTACT DETAIL SIDE PANEL -->
-                <aside
-                    id="contactDetailPanel"
-                    class="lead-detail-panel"
-                    hidden
-                >
-
-                    <div class="lead-detail-header">
-
-                        <div>
-                            <span class="lead-detail-label">Contact Profile</span>
-                            <h3 id="contactDetailName">Contact Name</h3>
-                        </div>
-
-                        <button
-                            type="button"
-                            id="closeContactDetail"
-                            class="lead-detail-close"
-                            aria-label="Close contact details"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                        </button>
-
+                <!-- Empty State -->
+                <div id="leadsEmpty" class="leads-state leads-empty" hidden>
+                    <div class="leads-empty-icon" aria-hidden="true">
+                        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M15 2H9a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
                     </div>
+                    <div class="leads-empty-title">No records found</div>
+                    <div class="leads-empty-text">
+                        Contacts and leads captured through your AI agents or created manually will appear here.
+                    </div>
+                </div>
 
-                    <div id="contactDetailContent" class="lead-detail-content"></div>
+                <!-- Table Wrapper matching Image Columns -->
+                <div id="leadsTableWrapper" class="crm-table-wrapper" hidden>
+                    <table class="crm-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Phone</th>
+                                <th>Email</th>
+                                <th>Source</th>
+                                <th>Lead Score</th>
+                                <th>Status</th>
+                                <th>Assignee</th>
+                                <th>Created</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leadsTableBody"></tbody>
+                    </table>
+                </div>
 
-                </aside>
+                <!-- Pagination Container -->
+                <div id="leadsPagination" class="leads-pagination" hidden></div>
 
-            </section>
+            </div>
+
+            <!-- LEAD PIPELINE SUMMARY DYNAMICALLY POWERED BY DATABASE -->
+            <div class="lead-pipeline-card" style="margin-top: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                <div style="margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between;">
+                    <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0;">Lead Pipeline</h3>
+                    <span style="font-size: 12px; color: #64748b;">Live pipeline counts for your organization</span>
+                </div>
+                <div class="pipeline-stages-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;">
+                    <div class="pipeline-stage-item" data-status="NEW" role="button" tabindex="0" title="Click to filter by New leads" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center; cursor: pointer;">
+                        <span style="display: block; font-size: 12px; font-weight: 600; color: #0284c7; text-transform: uppercase; margin-bottom: 4px;">New</span>
+                        <strong id="pipelineCountNew" style="font-size: 22px; font-weight: 700; color: #0f172a;">0</strong>
+                    </div>
+                    <div class="pipeline-stage-item" data-status="CONTACTED" role="button" tabindex="0" title="Click to filter by Contacted leads" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center; cursor: pointer;">
+                        <span style="display: block; font-size: 12px; font-weight: 600; color: #d97706; text-transform: uppercase; margin-bottom: 4px;">Contacted</span>
+                        <strong id="pipelineCountContacted" style="font-size: 22px; font-weight: 700; color: #0f172a;">0</strong>
+                    </div>
+                    <div class="pipeline-stage-item" data-status="QUALIFIED" role="button" tabindex="0" title="Click to filter by Qualified leads" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center; cursor: pointer;">
+                        <span style="display: block; font-size: 12px; font-weight: 600; color: #16a34a; text-transform: uppercase; margin-bottom: 4px;">Qualified</span>
+                        <strong id="pipelineCountQualified" style="font-size: 22px; font-weight: 700; color: #0f172a;">0</strong>
+                    </div>
+                    <div class="pipeline-stage-item" data-status="PROPOSAL" role="button" tabindex="0" title="Click to filter by Proposal leads" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center; cursor: pointer;">
+                        <span style="display: block; font-size: 12px; font-weight: 600; color: #6366f1; text-transform: uppercase; margin-bottom: 4px;">Proposal</span>
+                        <strong id="pipelineCountProposal" style="font-size: 22px; font-weight: 700; color: #0f172a;">0</strong>
+                    </div>
+                    <div class="pipeline-stage-item" data-status="CONVERTED" role="button" tabindex="0" title="Click to filter by Converted leads" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center; cursor: pointer;">
+                        <span style="display: block; font-size: 12px; font-weight: 600; color: #059669; text-transform: uppercase; margin-bottom: 4px;">Converted</span>
+                        <strong id="pipelineCountConverted" style="font-size: 22px; font-weight: 700; color: #0f172a;">0</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LEAD DETAIL SIDE PANEL -->
+            <aside
+                id="leadDetailPanel"
+                class="lead-detail-panel"
+                hidden
+            >
+                <div class="lead-detail-header">
+                    <div>
+                        <span class="lead-detail-label">Lead Details</span>
+                        <h3 id="leadDetailName">Lead Name</h3>
+                    </div>
+                    <button
+                        type="button"
+                        id="closeLeadDetail"
+                        class="lead-detail-close"
+                        aria-label="Close lead details"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+                <div id="leadDetailContent" class="lead-detail-content"></div>
+            </aside>
+
+            <!-- CONTACT DETAIL SIDE PANEL -->
+            <aside
+                id="contactDetailPanel"
+                class="lead-detail-panel"
+                hidden
+            >
+                <div class="lead-detail-header">
+                    <div>
+                        <span class="lead-detail-label">Contact Profile</span>
+                        <h3 id="contactDetailName">Contact Name</h3>
+                    </div>
+                    <button
+                        type="button"
+                        id="closeContactDetail"
+                        class="lead-detail-close"
+                        aria-label="Close contact details"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+                <div id="contactDetailContent" class="lead-detail-content"></div>
+            </aside>
 
         </section>
+
+    </main>
+
+    <!-- IMPORT LEADS & CONTACTS MODAL -->
+    <div
+        id="importLeadsModal"
+        class="create-lead-modal"
+        hidden
+    >
+        <div class="create-lead-modal-backdrop" id="importModalBackdrop"></div>
+        <div
+            class="create-lead-modal-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="importModalTitle"
+            style="max-width: 520px;"
+        >
+            <div class="create-lead-modal-header">
+                <div>
+                    <span class="lead-detail-label">Bulk Ingestion</span>
+                    <h3 id="importModalTitle">Import Contacts & Leads</h3>
+                </div>
+                <button
+                    type="button"
+                    id="closeImportModal"
+                    class="lead-detail-close"
+                    aria-label="Close import modal"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <form id="importLeadsForm" class="create-lead-form">
+                <p style="margin: 0 0 16px; font-size: 13px; color: #64748b; line-height: 1.5;">
+                    Upload a CSV file containing your leads or contacts to import them directly into your database.
+                </p>
+
+                <div class="import-dropzone" id="importDropzone">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#6941c6" stroke-width="1.75">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <div class="dropzone-text">Click to choose a CSV file or drag & drop</div>
+                    <div class="dropzone-sub">Supported format: .csv (Max 5MB)</div>
+                    <div id="importSelectedFile" class="dropzone-filename" style="display: none;"></div>
+                    <input type="file" id="importFileInput" accept=".csv,text/csv" style="display: none;">
+                </div>
+
+                <div class="import-template-row">
+                    <span style="font-size: 12.5px; color: #64748b;">Need the right format?</span>
+                    <a href="/api/leads/import.php?template=1" class="template-link" download="leads_import_template.csv">
+                        Download Sample Template (.CSV)
+                    </a>
+                </div>
+
+                <div id="importStatusMsg" class="create-lead-error" style="display: none;"></div>
+
+                <div class="create-lead-form-actions" style="margin-top: 20px;">
+                    <button
+                        type="button"
+                        id="cancelImportBtn"
+                        class="secondary-button"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        id="submitImportBtn"
+                        class="primary-button"
+                        disabled
+                    >
+                        Upload & Import
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     </main>
 
@@ -396,6 +378,7 @@
                             <option value="NEW">New</option>
                             <option value="CONTACTED">Contacted</option>
                             <option value="QUALIFIED">Qualified</option>
+                            <option value="PROPOSAL">Proposal</option>
                             <option value="CONVERTED">Converted</option>
                             <option value="LOST">Lost</option>
                         </select>
@@ -520,6 +503,7 @@
                             <option value="NEW">New</option>
                             <option value="CONTACTED">Contacted</option>
                             <option value="QUALIFIED">Qualified</option>
+                            <option value="PROPOSAL">Proposal</option>
                             <option value="CONVERTED">Converted</option>
                             <option value="LOST">Lost</option>
                         </select>

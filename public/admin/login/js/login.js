@@ -31,6 +31,28 @@
 
     checkActiveAdminSession();
 
+    const togglePasswordBtn = document.getElementById('toggleAdminPasswordBtn');
+    if (togglePasswordBtn && passwordInput) {
+        togglePasswordBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const isPassword = passwordInput.type === 'password';
+            passwordInput.type = isPassword ? 'text' : 'password';
+
+            const eyeIcon = togglePasswordBtn.querySelector('.eye-icon');
+            const eyeOffIcon = togglePasswordBtn.querySelector('.eye-off-icon');
+
+            if (eyeIcon && eyeOffIcon) {
+                eyeIcon.style.display = isPassword ? 'none' : 'block';
+                eyeOffIcon.style.display = isPassword ? 'block' : 'none';
+            }
+
+            togglePasswordBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+            togglePasswordBtn.setAttribute('title', isPassword ? 'Hide password' : 'Show password');
+        });
+    }
+
     if (form) {
         form.addEventListener('submit', async (e) => {
             e.preventDefault();

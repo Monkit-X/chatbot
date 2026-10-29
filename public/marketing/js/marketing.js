@@ -34,19 +34,52 @@ function initMobileNav() {
     const navLinks = document.getElementById('navLinks');
     if (!toggleBtn || !navLinks) return;
 
-    toggleBtn.addEventListener('click', () => {
-        const isOpen = navLinks.style.display === 'flex';
-        navLinks.style.display = isOpen ? 'none' : 'flex';
-        navLinks.style.flexDirection = 'column';
-        navLinks.style.position = 'absolute';
-        navLinks.style.top = '76px';
-        navLinks.style.left = '0';
-        navLinks.style.right = '0';
-        navLinks.style.background = '#ffffff';
-        navLinks.style.padding = '24px';
-        navLinks.style.borderBottom = '1px solid #e2e8f0';
-        navLinks.style.boxShadow = '0 10px 15px -3px rgba(0,0,0,0.1)';
-        navLinks.style.zIndex = '99';
+    let backdrop = document.getElementById('mobileMenuBackdrop');
+    if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'mobileMenuBackdrop';
+        backdrop.className = 'mobile-menu-backdrop';
+        document.body.appendChild(backdrop);
+    }
+
+    const closeNav = () => {
+        navLinks.classList.remove('mobile-open');
+        toggleBtn.classList.remove('active');
+        backdrop.classList.remove('active');
+        document.body.classList.remove('nav-locked');
+    };
+
+    const toggleNav = () => {
+        const isOpen = navLinks.classList.toggle('mobile-open');
+        toggleBtn.classList.toggle('active', isOpen);
+        backdrop.classList.toggle('active', isOpen);
+        document.body.classList.toggle('nav-locked', isOpen);
+    };
+
+    toggleBtn.addEventListener('click', toggleNav);
+    backdrop.addEventListener('click', closeNav);
+
+    // Auto-close on navigation item click
+    navLinks.querySelectorAll('a').forEach(link => {
+        link.addEventListener('click', () => {
+            if (window.innerWidth <= 768) {
+                closeNav();
+            }
+        });
+    });
+
+    // Close on escape key
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && navLinks.classList.contains('mobile-open')) {
+            closeNav();
+        }
+    });
+
+    // Handle screen resize across breakpoints
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 768 && navLinks.classList.contains('mobile-open')) {
+            closeNav();
+        }
     });
 }
 

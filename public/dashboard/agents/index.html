@@ -17,97 +17,157 @@
         <!-- Shared Sidebar -->
         <div id="sidebar-container"></div>
 
-
         <!-- Main Content -->
         <main id="main">
 
             <!-- Shared Topbar Component Mount Point -->
             <div id="topbar-container"></div>
 
-
             <!-- Agents Workspace -->
             <section class="page-content agents-page">
 
+                <!-- 1. Page Header -->
                 <div class="page-header">
-
                     <div class="page-header-copy">
-                        <h2>AI Agents</h2>
-
-                        <p>
-                            Create and manage the AI agents that power your customer conversations.
-                        </p>
+                        <div class="header-title-row">
+                            <h2>AI Agents</h2>
+                            <div id="agentsQuotaBadge" class="plan-quota-badge" hidden></div>
+                        </div>
+                        <p>Create and manage your AI agents.</p>
                     </div>
 
-                    <button type="button" class="primary-btn" id="createAgentBtn">
-                        <span>+</span>
-                        Create Agent
+                    <button type="button" class="btn-create-agent" id="createAgentBtn">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>Create Agent</span>
                     </button>
-
                 </div>
 
+                <!-- 2. Agents Table Card -->
+                <div class="agents-card">
 
-                <!-- Pill Filters Toolbar Matching Reference Image Panel 2 -->
-                <div class="agents-toolbar-row"
-                    style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 20px;">
-                    <div class="agent-filter-pills" style="display: flex; gap: 8px;">
-                        <button type="button" class="convo-pill active" id="filterAllAgents" data-status="all">All <span
-                                class="pill-count" id="totalAgentsPill">0</span></button>
-                        <button type="button" class="convo-pill" id="filterActiveAgents" data-status="active">Active
-                            <span class="pill-count" id="activeAgentsPill">0</span></button>
-                        <button type="button" class="convo-pill" id="filterPausedAgents" data-status="inactive">Paused
-                            <span class="pill-count" id="pausedAgentsPill">0</span></button>
+                    <!-- Filter Tabs + Search (Inside card, top row) -->
+                    <div class="agents-card-toolbar">
+                        <div class="agents-filter-tabs" role="tablist" aria-label="Filter agents by status">
+                            <button type="button" class="agents-tab active" data-status="all" id="tabAll" role="tab" aria-selected="true">
+                                All (<span id="allCount">0</span>)
+                            </button>
+                            <button type="button" class="agents-tab" data-status="active" id="tabActive" role="tab" aria-selected="false">
+                                Active (<span id="activeCount">0</span>)
+                            </button>
+                            <button type="button" class="agents-tab" data-status="paused" id="tabPaused" role="tab" aria-selected="false">
+                                Paused (<span id="pausedCount">0</span>)
+                            </button>
+                        </div>
+
+                        <!-- Preserved for JS / tests backward-compatibility -->
+                        <span id="totalAgents" hidden>0</span>
+                        <span id="activeAgents" hidden>0</span>
+                        <span id="inactiveAgents" hidden>0</span>
+                        <span id="totalAgentsPill" hidden>0</span>
+                        <span id="activeAgentsPill" hidden>0</span>
+                        <span id="pausedAgentsPill" hidden>0</span>
+
+                        <!-- Search Box -->
+                        <div class="agents-search-wrap">
+                            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input type="search" id="agentSearch" placeholder="Search agents..." autocomplete="off">
+                        </div>
                     </div>
 
-                    <!-- Hidden elements to preserve JS references -->
-                    <span id="totalAgents" hidden>0</span>
-                    <span id="activeAgents" hidden>0</span>
-                    <span id="inactiveAgents" hidden>0</span>
+                    <!-- Quota warning banner if applicable -->
+                    <div id="agentsQuotaBanner" class="quota-banner-wrap" hidden></div>
 
-                    <div class="agent-search" style="min-width: 260px;">
-                        <input type="search" id="agentSearch" placeholder="Search agents..." autocomplete="off">
-                    </div>
-                </div>
+                    <!-- 3. Agents Table Area -->
+                    <div class="agents-table-wrap" tabindex="0" role="region" aria-label="Current AI agents directory">
 
-                <!-- Agents List Section -->
-                <div class="agents-section">
-                    <div id="agentsQuotaBanner" style="display:none; margin-bottom:16px;"></div>
+                        <!-- Loading Skeleton -->
+                        <div id="agentsLoading" class="agents-loading-state">
+                            <div class="skeleton-row">
+                                <div class="skeleton-avatar"></div>
+                                <div class="skeleton-lines">
+                                    <div class="skeleton-line w-40"></div>
+                                    <div class="skeleton-line w-60"></div>
+                                </div>
+                            </div>
+                            <div class="skeleton-row">
+                                <div class="skeleton-avatar"></div>
+                                <div class="skeleton-lines">
+                                    <div class="skeleton-line w-50"></div>
+                                    <div class="skeleton-line w-30"></div>
+                                </div>
+                            </div>
+                            <div class="skeleton-row">
+                                <div class="skeleton-avatar"></div>
+                                <div class="skeleton-lines">
+                                    <div class="skeleton-line w-35"></div>
+                                    <div class="skeleton-line w-70"></div>
+                                </div>
+                            </div>
+                        </div>
 
+                        <!-- Empty State -->
+                        <div id="agentsEmpty" class="agents-empty-state" hidden>
+                            <div class="empty-icon-wrap">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+                                    <circle cx="12" cy="5" r="2"></circle>
+                                    <path d="M12 7v4"></path>
+                                    <line x1="8" y1="16" x2="8" y2="16"></line>
+                                    <line x1="16" y1="16" x2="16" y2="16"></line>
+                                </svg>
+                            </div>
+                            <h3 id="emptyStateTitle">No agents found</h3>
+                            <p id="emptyStateMessage">You haven't created any AI agents in this view yet.</p>
+                            <div class="empty-state-actions">
+                                <button type="button" class="btn-create-agent" id="emptyCreateAgentBtn">
+                                    <span>+ Create Agent</span>
+                                </button>
+                                <button type="button" class="secondary-btn" id="clearSearchBtn" hidden>
+                                    <span>Clear Search</span>
+                                </button>
+                            </div>
+                        </div>
 
-                    <div id="agentsLoading" class="agents-loading">
-                        <div class="loading-spinner"></div>
-                        <span>Loading agents...</span>
-                    </div>
+                        <!-- Error State -->
+                        <div id="agentsError" class="agents-error-state" hidden>
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="8" x2="12" y2="12"></line>
+                                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                            </svg>
+                            <h3>Unable to load agents</h3>
+                            <p id="agentsErrorMessage">Something went wrong while connecting to the database.</p>
+                            <button type="button" class="secondary-btn" id="retryAgentsBtn">
+                                Try Again
+                            </button>
+                        </div>
 
+                        <!-- Main Table -->
+                        <table class="agents-table" id="agentsTable" hidden>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="col-name">Name</th>
+                                    <th scope="col" class="col-type">Type</th>
+                                    <th scope="col" class="col-status">Status</th>
+                                    <th scope="col" class="col-indexed">Indexed</th>
+                                    <th scope="col" class="col-updated">Last Updated</th>
+                                    <th scope="col" class="col-actions" aria-label="Actions"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="agentsTbody">
+                                <!-- Dynamic rows injected by agents.js -->
+                            </tbody>
+                        </table>
 
-                    <div id="agentsList" class="agents-list" hidden></div>
+                        <!-- Hidden list container for backward compatibility -->
+                        <div id="agentsList" hidden></div>
 
-
-                    <div id="agentsEmpty" class="agents-empty" hidden>
-                        <div class="empty-icon"></div>
-
-                        <h3>No AI agents yet</h3>
-
-                        <p>
-                            Create your first AI agent to start building your
-                            conversational experience.
-                        </p>
-
-                        <button type="button" class="primary-btn" id="emptyCreateAgentBtn">
-                            Create Your First Agent
-                        </button>
-                    </div>
-
-
-                    <div id="agentsError" class="agents-error" hidden>
-                        <h3>Unable to load agents</h3>
-
-                        <p id="agentsErrorMessage">
-                            Something went wrong while loading your agents.
-                        </p>
-
-                        <button type="button" class="secondary-btn" id="retryAgentsBtn">
-                            Try Again
-                        </button>
                     </div>
 
                 </div>
@@ -115,168 +175,283 @@
             </section>
 
             <!-- Create / Edit Agent Modal -->
-            <div id="agentModal" class="agent-modal" hidden>
+            <div id="agentModal" class="agent-modal" hidden style="display: none;">
                 <div class="agent-modal-backdrop" data-modal-close></div>
 
                 <div class="agent-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="agentModalTitle">
-
                     <div class="agent-modal-header">
-
                         <div>
                             <h3 id="agentModalTitle">Create AI Agent</h3>
-                            <p id="agentModalDescription">
-                                Configure your AI agent for customer conversations.
-                            </p>
+                            <p id="agentModalDescription">Configure your AI agent for customer conversations.</p>
                         </div>
-
-                        <button type="button" class="agent-modal-close" id="closeAgentModalBtn" aria-label="Close">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
-                                fill="none">
-                                <path
-                                    d="M12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22Z"
-                                    stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
-                                    stroke-linejoin="round" />
-                                <path d="M9.16998 14.83L14.83 9.17004" stroke="currentColor" stroke-width="1.5"
-                                    stroke-linecap="round" stroke-linejoin="round" />
-                                <path d="M14.83 14.83L9.16998 9.17004" stroke="currentColor" stroke-width="1.5"
-                                    stroke-linecap="round" stroke-linejoin="round" />
+                        <button type="button" class="agent-modal-close" id="closeAgentModalBtn" aria-label="Close modal">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
                             </svg>
                         </button>
-
                     </div>
 
                     <form id="agentForm">
-
                         <input type="hidden" id="agentId" name="id">
 
-                        <div class="agent-form-group">
-                            <label for="agentName">Agent Name</label>
+                        <div class="agent-form-body">
+                            <!-- Row 1: Name & Type -->
+                            <div class="form-row">
+                                <div class="form-group flex-1">
+                                    <label for="agentName">Agent Name <span class="required">*</span></label>
+                                    <input type="text" id="agentName" name="name" placeholder="e.g. Sales Assistant" required>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label for="agentType">Primary Type <span class="required">*</span></label>
+                                    <select id="agentType" name="type">
+                                        <option value="Website Chat">Website Chat</option>
+                                        <option value="PDF">PDF</option>
+                                        <option value="Website">Website</option>
+                                        <option value="All Channels">All Channels</option>
+                                        <option value="Instagram">Instagram</option>
+                                        <option value="WhatsApp">WhatsApp</option>
+                                        <option value="Customer Support">Customer Support</option>
+                                    </select>
+                                </div>
+                            </div>
 
-                            <input type="text" id="agentName" name="name" placeholder="e.g. Customer Support AI"
-                                maxlength="255" required>
+                            <!-- Row 2: Description -->
+                            <div class="form-group">
+                                <label for="agentDescription">Short Description</label>
+                                <input type="text" id="agentDescription" name="description" placeholder="e.g. Property inquiries and pricing">
+                            </div>
+
+                            <!-- Row 3: Live Avatar Preview & Styling -->
+                            <div class="avatar-preview-section">
+                                <div class="avatar-preview-box avatar-indigo" id="avatarPreviewBox">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"></rect><circle cx="12" cy="5" r="2"></circle><path d="M12 7v4"></path><line x1="8" y1="16" x2="8" y2="16"></line><line x1="16" y1="16" x2="16" y2="16"></line></svg>
+                                </div>
+                                <div class="avatar-preview-copy">
+                                    <span class="preview-label">Live Avatar Preview</span>
+                                    <span class="preview-caption" id="avatarPreviewCaption">Bot / Robot • Indigo / Purple</span>
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group flex-1">
+                                    <label for="agentIcon">Icon Theme</label>
+                                    <select id="agentIcon" name="icon">
+                                        <option value="bot" selected>Bot / Robot</option>
+                                        <option value="headset">Customer Support (Headset)</option>
+                                        <option value="file-text">Document / Qualifier</option>
+                                        <option value="home">Home / Property</option>
+                                        <option value="message-square">Chat / FAQ</option>
+                                        <option value="sparkles">AI Sparkles</option>
+                                    </select>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label for="agentIconColor">Avatar Color</label>
+                                    <select id="agentIconColor" name="icon_color">
+                                        <option value="dark">Dark / Slate (Black)</option>
+                                        <option value="blue">Light Blue</option>
+                                        <option value="amber">Amber / Orange</option>
+                                        <option value="rose">Rose / Coral</option>
+                                        <option value="cyan">Cyan / Teal</option>
+                                        <option value="indigo" selected>Indigo / Purple</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Row 4: Sources Count & Initial Status -->
+                            <div class="form-row">
+                                <div class="form-group flex-1">
+                                    <label for="agentSourceCount">Connected Sources Count</label>
+                                    <input type="number" id="agentSourceCount" name="source_count" min="1" max="50" value="1" placeholder="1">
+                                    <small class="field-hint">e.g. 3 will display as "Website +2"</small>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label for="agentStatus">Status</label>
+                                    <select id="agentStatus" name="status">
+                                        <option value="active">Active</option>
+                                        <option value="paused">Paused</option>
+                                        <option value="processing">Processing</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Row 5: Indexed count & Unit -->
+                            <div class="form-row">
+                                <div class="form-group flex-1">
+                                    <label for="agentIndexedCount">Indexed Amount</label>
+                                    <input type="number" id="agentIndexedCount" name="indexed_count" min="0" value="0" placeholder="e.g. 320">
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label for="agentIndexedUnit">Indexed Unit</label>
+                                    <select id="agentIndexedUnit" name="indexed_unit">
+                                        <option value="chunks">chunks</option>
+                                        <option value="items">items</option>
+                                        <option value="rows">rows</option>
+                                        <option value="documents">documents</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Row 6: AI Model & Welcome Message -->
+                            <div class="form-row">
+                                <div class="form-group flex-1">
+                                    <label for="agentModel">AI Model</label>
+                                    <select id="agentModel" name="model">
+                                        <option value="qwen3:1.7b">Qwen 3 (1.7B) - High Quality</option>
+                                        <option value="qwen3:0.6b">Qwen 3 (0.6B) - Fast & Lightweight</option>
+                                    </select>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label for="agentSlug">Slug Identifier (Optional)</label>
+                                    <input type="text" id="agentSlug" name="slug" placeholder="e.g. sales-assistant">
+                                </div>
+                            </div>
+
+                            <!-- Welcome Message -->
+                            <div class="form-group">
+                                <label for="agentWelcomeMessage">Welcome Message</label>
+                                <textarea id="agentWelcomeMessage" name="welcome_message" rows="2" placeholder="Hi! How can I assist you today?"></textarea>
+                            </div>
+
+                            <!-- System Prompt -->
+                            <div class="form-group">
+                                <label for="agentSystemPrompt">System Prompt</label>
+                                <textarea id="agentSystemPrompt" name="system_prompt" rows="3" placeholder="You are an intelligent AI agent..."></textarea>
+                            </div>
+
+                            <div id="agentFormError" class="agent-form-error" hidden></div>
                         </div>
-
-                        <div class="agent-form-group">
-                            <label for="agentSlug">Slug</label>
-
-                            <input type="text" id="agentSlug" name="slug" placeholder="e.g. customer-support-ai"
-                                maxlength="255" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required>
-
-                            <small>
-                                Lowercase letters, numbers and hyphens only.
-                            </small>
-                        </div>
-
-                        <div class="agent-form-group">
-                            <label for="agentSystemPrompt">System Prompt</label>
-
-                            <textarea id="agentSystemPrompt" name="system_prompt" rows="5"
-                                placeholder="Define how this AI agent should behave..."></textarea>
-                        </div>
-
-                        <div class="agent-form-group">
-                            <label for="agentWelcomeMessage">Welcome Message</label>
-
-                            <textarea id="agentWelcomeMessage" name="welcome_message" rows="3"
-                                placeholder="Enter the first message customers will see..."></textarea>
-                        </div>
-
-                        <div class="agent-form-group">
-                            <label for="agentStatus">Status</label>
-
-                            <select id="agentStatus" name="status">
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
-                        </div>
-
-                        <div class="agent-form-group">
-                            <label for="agentModel">AI Model</label>
-
-                            <select id="agentModel" name="model">
-                                <option value="qwen3:1.7b">Qwen 3 (1.7B) — High Accuracy &amp; Reasoning (Default)</option>
-                                <option value="qwen3:0.6b">Qwen 3 (0.6B) — Ultra-Fast &amp; Low Latency</option>
-                            </select>
-                            <small>Choose the underlying LLM powering this agent's conversational responses.</small>
-                        </div>
-
-                        <div id="agentFormError" class="agent-form-error" hidden></div>
 
                         <div class="agent-modal-footer">
-
-                            <button type="button" class="secondary-btn" id="cancelAgentBtn">
-                                Cancel
+                            <button type="button" class="secondary-btn" id="cancelAgentBtn">Cancel</button>
+                            <button type="submit" class="btn-create-agent" id="saveAgentBtn">
+                                <span>Save Agent</span>
                             </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
 
-                            <button type="submit" class="primary-btn" id="saveAgentBtn">
-                                Create Agent
-                            </button>
+            <!-- Delete Confirmation Modal -->
+            <div id="deleteAgentModal" class="agent-modal" hidden style="display: none;">
+                <div class="agent-modal-backdrop" data-delete-modal-close></div>
 
+                <div class="agent-modal-dialog agent-modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="deleteAgentTitle">
+                    <div class="agent-modal-header">
+                        <h3 id="deleteAgentTitle">Delete AI Agent</h3>
+                        <button type="button" class="agent-modal-close" id="closeDeleteAgentModalBtn" aria-label="Close">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="agent-delete-content">
+                        <div class="agent-delete-warning">
+                            <p>Are you sure you want to delete <strong id="deleteAgentName">this agent</strong>?</p>
+                            <span>All documents, knowledge embeddings, and conversation histories associated with this agent will be permanently removed.</span>
+                        </div>
+                        <div id="deleteAgentError" class="agent-form-error" hidden></div>
+                    </div>
+
+                    <div class="agent-modal-footer">
+                        <button type="button" class="secondary-btn" id="cancelDeleteAgentBtn">Cancel</button>
+                        <button type="button" class="danger-btn" id="confirmDeleteAgentBtn">Delete Agent</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Upgrade Plan Modal (Triggered on Plan / Quota Limit) -->
+            <div id="upgradePlanModal" class="agent-modal" hidden style="display: none;">
+                <div class="agent-modal-backdrop" data-upgrade-modal-close></div>
+
+                <div class="agent-modal-dialog agent-modal-dialog-md" role="dialog" aria-modal="true" aria-labelledby="upgradePlanTitle">
+                    <div class="agent-modal-header">
+                        <div>
+                            <h3 id="upgradePlanTitle">Plan Limit Reached</h3>
+                            <p id="upgradePlanSubtitle">Upgrade your plan to deploy additional AI agents.</p>
+                        </div>
+                        <button type="button" class="agent-modal-close" id="closeUpgradeModalBtn" aria-label="Close">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="upgrade-modal-body">
+                        <div class="upgrade-plan-current-notice">
+                            <div class="notice-icon">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                                </svg>
+                            </div>
+                            <div class="notice-text">
+                                <h4 id="upgradeNoticeHeading">Free Plan: 1 / 1 Agents Used</h4>
+                                <p id="upgradeNoticeMessage">You have reached the maximum agent capacity allowed on your current subscription.</p>
+                            </div>
                         </div>
 
-                    </form>
+                        <div class="upgrade-tiers-grid">
+                            <div class="upgrade-tier-card">
+                                <div class="tier-header">
+                                    <span class="tier-name">Starter</span>
+                                    <span class="tier-price">₹1,999<span>/mo</span></span>
+                                </div>
+                                <ul class="tier-features">
+                                    <li><strong>2 AI Agents</strong></li>
+                                    <li>5,000 messages / mo</li>
+                                    <li>CRM & Lead capture</li>
+                                    <li>Custom branding</li>
+                                </ul>
+                            </div>
+                            <div class="upgrade-tier-card featured">
+                                <div class="tier-badge">Popular</div>
+                                <div class="tier-header">
+                                    <span class="tier-name">Pro</span>
+                                    <span class="tier-price">₹2,499<span>/mo</span></span>
+                                </div>
+                                <ul class="tier-features">
+                                    <li><strong>4 AI Agents</strong></li>
+                                    <li>25,000 messages / mo</li>
+                                    <li>Automations & Webhooks</li>
+                                    <li>REST API access</li>
+                                </ul>
+                            </div>
+                            <div class="upgrade-tier-card">
+                                <div class="tier-header">
+                                    <span class="tier-name">Enterprise</span>
+                                    <span class="tier-price">₹7,999<span>/mo</span></span>
+                                </div>
+                                <ul class="tier-features">
+                                    <li><strong>50 AI Agents</strong></li>
+                                    <li>50,000 messages / mo</li>
+                                    <li>Full Omnichannel</li>
+                                    <li>Dedicated SLA support</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
 
+                    <div class="agent-modal-footer">
+                        <button type="button" class="secondary-btn" id="cancelUpgradeModalBtn">Maybe Later</button>
+                        <a href="/dashboard/billing/" class="btn-create-agent btn-upgrade-confirm">
+                            <span>Upgrade Subscription &rarr;</span>
+                        </a>
+                    </div>
                 </div>
             </div>
+
+            <!-- Toast Container -->
+            <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
         </main>
-        <!-- Delete Agent Confirmation Modal -->
-        <div id="deleteAgentModal" class="agent-modal" hidden>
-            <div class="agent-modal-backdrop" data-delete-modal-close></div>
-
-            <div class="agent-modal-dialog agent-delete-dialog" role="dialog" aria-modal="true"
-                aria-labelledby="deleteAgentModalTitle">
-                <div class="agent-modal-header">
-                    <div>
-                        <h3 id="deleteAgentModalTitle">
-                            Delete AI Agent
-                        </h3>
-
-                        <p id="deleteAgentModalDescription">
-                            Are you sure you want to delete this agent?
-                            This action cannot be undone.
-                        </p>
-                    </div>
-
-                    <button type="button" class="agent-modal-close" id="closeDeleteAgentModalBtn" aria-label="Close">
-                        ×
-                    </button>
-                </div>
-
-                <div class="agent-delete-content">
-
-                    <div class="agent-delete-warning">
-                        <strong id="deleteAgentName">
-                            Agent
-                        </strong>
-
-                        <span>
-                            All conversations, leads, documents and other
-                            data associated with this agent may be removed.
-                        </span>
-                    </div>
-
-                    <div id="deleteAgentError" class="agent-form-error" hidden></div>
-
-                </div>
-
-                <div class="agent-modal-footer">
-
-                    <button type="button" class="secondary-btn" id="cancelDeleteAgentBtn">
-                        Cancel
-                    </button>
-
-                    <button type="button" class="danger-btn" id="confirmDeleteAgentBtn">
-                        Delete Agent
-                    </button>
-
-                </div>
-            </div>
-        </div>
-
     </div>
 
-
+    <!-- Scripts -->
     <script src="/dashboard/components/sidebar.js"></script>
     <script src="/dashboard/js/dashboard.js"></script>
     <script src="/dashboard/agents/js/agents.js"></script>

@@ -174,7 +174,10 @@
                         <!-- Conversations Line Chart -->
                         <div class="dash-chart-card">
                             <div class="dash-chart-header">
-                                <span class="dash-chart-title">Conversations</span>
+                                <div>
+                                    <span class="dash-chart-title">Conversations</span>
+                                    <span class="dash-chart-subtitle" id="convosChartSummary">Loading...</span>
+                                </div>
                                 <select class="dash-chart-select" id="convosRangeSelect"
                                     aria-label="Conversations range">
                                     <option value="month" selected>This Month</option>
@@ -190,7 +193,10 @@
                         <!-- Leads Bar Chart -->
                         <div class="dash-chart-card">
                             <div class="dash-chart-header">
-                                <span class="dash-chart-title">Leads</span>
+                                <div>
+                                    <span class="dash-chart-title">Leads</span>
+                                    <span class="dash-chart-subtitle" id="leadsChartSummary">Loading...</span>
+                                </div>
                                 <select class="dash-chart-select" id="leadsRangeSelect" aria-label="Leads range">
                                     <option value="month" selected>This Month</option>
                                     <option value="week">This Week</option>

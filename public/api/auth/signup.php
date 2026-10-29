@@ -5,11 +5,13 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
+use App\Config\Config;
 use App\Database\Database;
+use App\Services\MailService;
 
 SaaSAuth::startSession();
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -67,6 +69,8 @@ try {
         exit;
     }
 
+    $verificationRequired = Config::getBool('MAIL_VERIFICATION_REQUIRED', true);
+
     // Begin atomic onboarding transaction
     $pdo->beginTransaction();
 
@@ -98,11 +102,13 @@ try {
 
     // 3. Insert User
     $passwordHash = password_hash($password, PASSWORD_BCRYPT);
+    $verifiedAt = $verificationRequired ? null : date('Y-m-d H:i:s');
+
     $stmtUser = $pdo->prepare(
-        'INSERT INTO users (name, email, password_hash, status, last_login_at, created_at, updated_at)
-         VALUES (?, ?, ?, "active", NOW(), NOW(), NOW())'
+        'INSERT INTO users (name, email, password_hash, status, email_verified_at, last_login_at, created_at, updated_at)
+         VALUES (?, ?, ?, "active", ?, NOW(), NOW(), NOW())'
     );
-    $stmtUser->execute([$name, $email, $passwordHash]);
+    $stmtUser->execute([$name, $email, $passwordHash, $verifiedAt]);
     $userId = (int) $pdo->lastInsertId();
 
     // 4. Assign Owner Role (role_id = 1)
@@ -189,15 +195,77 @@ try {
         $_SERVER['HTTP_USER_AGENT'] ?? 'Web Browser'
     ]);
 
-    // Commit all changes
+    $otpCode = null;
+
+    if ($verificationRequired) {
+        // Generate 6-digit verification OTP
+        $otpCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = date('Y-m-d H:i:s', time() + (15 * 60));
+        $resendAvailableAt = date('Y-m-d H:i:s', time() + 60);
+
+        $stmtVerif = $pdo->prepare(
+            'INSERT INTO email_verifications (user_id, email, otp_code, type, attempts, max_attempts, resend_available_at, expires_at, created_at)
+             VALUES (?, ?, ?, "signup_otp", 0, 5, ?, ?, NOW())'
+        );
+        $stmtVerif->execute([$userId, $email, $otpCode, $resendAvailableAt, $expiresAt]);
+    }
+
+    // Commit all database changes
     $pdo->commit();
 
-    // 11. Establish User Session in SaaSAuth
+    // Dispatch emails (safe after commit so failures never roll back account creation)
+    if ($verificationRequired && $otpCode !== null) {
+        try {
+            MailService::sendSignupOtp($email, $name, $otpCode, 15);
+        } catch (\Throwable $e) {
+            // Keep going
+        }
+
+        $resp = [
+            'success' => true,
+            'verification_required' => true,
+            'email' => $email,
+            'message' => 'Workspace provisioned! Please enter the 6-digit verification code sent to your email to activate your account.',
+            'cooldown_seconds' => 60,
+            'user' => [
+                'id' => $userId,
+                'name' => $name,
+                'email' => $email
+            ],
+            'organization' => [
+                'id' => $orgId,
+                'name' => $orgName,
+                'slug' => $orgSlug
+            ],
+            'bot' => [
+                'id' => $botId,
+                'name' => $botName,
+                'public_key' => $apiKey
+            ]
+        ];
+
+        if (Config::isLocal() && !Config::getBool('MAIL_ENABLED', false)) {
+            $resp['mock_otp'] = $otpCode;
+        }
+
+        http_response_code(201);
+        echo json_encode($resp);
+        exit;
+    }
+
+    // If verification not required, establish session and send welcome
     SaaSAuth::login($userId, $orgId, 1);
+
+    try {
+        MailService::sendWelcome($email, $name, $orgName, $botName);
+    } catch (\Throwable $e) {
+        // Keep going
+    }
 
     http_response_code(201);
     echo json_encode([
         'success' => true,
+        'verification_required' => false,
         'message' => 'Account provisioned successfully!',
         'redirect' => '/dashboard/',
         'user' => [

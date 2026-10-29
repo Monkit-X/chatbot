@@ -1,17 +1,64 @@
 let availablePlans = [];
+let loadedTenants = [];
+let activeTenant = null;
+let currentPage = 1;
+let perPage = 10;
+let totalRecords = 0;
+let totalPages = 1;
 
 document.addEventListener('DOMContentLoaded', async () => {
     'use strict';
 
     await AdminShell.init('tenants');
     const titleEl = document.getElementById('adminPageTitle');
-    if (titleEl) titleEl.textContent = 'Tenant Management';
+    if (titleEl) titleEl.textContent = 'Tenants';
 
-    loadTenants();
+    // Check URL parameters (e.g. ?plan_id=2 or ?status=active)
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('status')) {
+        const statusEl = document.getElementById('tenantStatusFilter');
+        if (statusEl) statusEl.value = urlParams.get('status');
+    }
 
-    document.getElementById('tenantSearch')?.addEventListener('input', debounce(loadTenants, 300));
-    document.getElementById('tenantStatusFilter')?.addEventListener('change', loadTenants);
+    loadTenants(1);
+
+    // Filter listeners
+    document.getElementById('tenantSearch')?.addEventListener('input', debounce(() => loadTenants(1), 250));
+    document.getElementById('tenantPlanFilter')?.addEventListener('change', () => loadTenants(1));
+    document.getElementById('tenantStatusFilter')?.addEventListener('change', () => loadTenants(1));
+    document.getElementById('tenantSortFilter')?.addEventListener('change', () => loadTenants(1));
+    document.getElementById('tenantsPerPageSelect')?.addEventListener('change', (e) => {
+        perPage = parseInt(e.target.value, 10) || 10;
+        loadTenants(1);
+    });
+
+    // Export CSV
+    document.getElementById('btnExportTenants')?.addEventListener('click', exportTenantsCSV);
+
+    // Modal submit listeners
+    document.getElementById('btnSubmitAddTenant')?.addEventListener('click', submitAddTenant);
+    document.getElementById('btnSubmitEditTenant')?.addEventListener('click', submitEditTenant);
     document.getElementById('btnSavePlanChange')?.addEventListener('click', savePlanChange);
+
+    // Setup Dropdown action click handlers
+    setupActionDropdown();
+
+    // Close dropdown on outside click or escape
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('#tenantActionDropdown') && !e.target.closest('.btn-dots-action')) {
+            closeActionDropdown();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeActionDropdown();
+        }
+    });
+
+    // Close dropdown on window resize/scroll to avoid floating desync
+    window.addEventListener('resize', closeActionDropdown);
+    window.addEventListener('scroll', closeActionDropdown, true);
 });
 
 function debounce(fn, delay) {
@@ -22,14 +69,25 @@ function debounce(fn, delay) {
     };
 }
 
-async function loadTenants() {
+async function loadTenants(page = 1) {
+    currentPage = page;
     const search = document.getElementById('tenantSearch')?.value.trim() || '';
+    const planId = document.getElementById('tenantPlanFilter')?.value || '';
     const status = document.getElementById('tenantStatusFilter')?.value || '';
+    const sortBy = document.getElementById('tenantSortFilter')?.value || 'created_desc';
     const tbody = document.getElementById('tenantsTableBody');
 
     try {
-        const url = `/api/admin/tenants/index.php?search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`;
-        const res = await fetch(url, {
+        const query = new URLSearchParams({
+            search,
+            plan_id: planId,
+            status,
+            sort_by: sortBy,
+            page: currentPage.toString(),
+            per_page: perPage.toString()
+        });
+
+        const res = await fetch(`/api/admin/tenants/index.php?${query.toString()}`, {
             credentials: 'same-origin',
             headers: { 'Accept': 'application/json' }
         });
@@ -40,98 +98,475 @@ async function loadTenants() {
         }
 
         availablePlans = data.plans || [];
-        const tenants = data.tenants || [];
+        populatePlanDropdowns();
 
-        if (tenants.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--admin-text-muted);">No matching tenants found.</td></tr>';
-            return;
-        }
+        loadedTenants = data.tenants || [];
+        const pagination = data.pagination || { total: loadedTenants.length, page: 1, per_page: perPage, total_pages: 1 };
+        totalRecords = pagination.total;
+        totalPages = pagination.total_pages;
 
-        let html = '';
-        tenants.forEach(t => {
-            const isSuspended = t.status === 'suspended';
-            const statusBadge = isSuspended 
-                ? '<span class="badge badge-danger">Suspended</span>' 
-                : '<span class="badge badge-success">Active</span>';
-
-            const planBadge = t.plan_name 
-                ? `<span class="badge badge-info">${t.plan_name}</span>` 
-                : '<span class="badge badge-neutral">No Plan</span>';
-
-            const toggleActionText = isSuspended ? 'Activate' : 'Suspend';
-            const toggleNewStatus = isSuspended ? 'active' : 'suspended';
-
-            html += `
-                <tr class="tenant-row" data-href="/admin/tenants/detail.html?id=${t.id}" style="cursor: pointer;">
-                    <td>
-                        <a href="/admin/tenants/detail.html?id=${t.id}" class="tenant-title-link" style="font-weight:700; color:var(--admin-text-main, #0f172a); text-decoration:none;">${t.name}</a>
-                        <div style="font-size:0.75rem; color:var(--admin-text-muted); font-family:monospace; margin-top:2px;">${t.slug} (ID: ${t.id})</div>
-                    </td>
-                    <td>${statusBadge}</td>
-                    <td>${planBadge}</td>
-                    <td><strong>${t.users_count}</strong></td>
-                    <td><strong>${t.bots_count}</strong></td>
-                    <td><strong>${t.conversations_count}</strong></td>
-                    <td><strong>${t.usage_count}</strong></td>
-                    <td style="font-size:0.8rem; color:var(--admin-text-muted);">${t.created_at ? t.created_at.substring(0, 10) : '-'}</td>
-                    <td style="text-align:right;">
-                        <div style="display:inline-flex; gap:6px;">
-                            <a href="/admin/tenants/detail.html?id=${t.id}" class="btn-admin btn-admin-secondary btn-admin-sm">Details</a>
-                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="event.stopPropagation(); openPlanModal(${t.id}, '${escapeHtml(t.name)}')">Plan</button>
-                            <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="event.stopPropagation(); toggleTenantStatus(${t.id}, '${toggleNewStatus}')">
-                                ${toggleActionText}
-                            </button>
-                        </div>
-                    </td>
-                </tr>
-            `;
-        });
-        tbody.innerHTML = html;
-
-        // Row-click navigation without conflicting with action buttons
-        tbody.querySelectorAll('tr.tenant-row').forEach(row => {
-            row.addEventListener('click', (e) => {
-                if (e.target.closest('button, a, input, select')) {
-                    return;
-                }
-                const href = row.dataset.href;
-                if (href) {
-                    window.location.href = href;
-                }
-            });
-        });
+        renderTenantsTable(loadedTenants);
+        renderPagination(pagination);
 
     } catch (err) {
-        AdminShell.showToast('Failed to communicate with tenant API', 'error');
+        AdminShell.showToast('Network error communicating with tenant API', 'error');
     }
 }
 
-async function toggleTenantStatus(orgId, newStatus) {
-    if (!confirm(`Are you sure you want to set this tenant to ${newStatus}?`)) return;
+function renderTenantsTable(tenants) {
+    const tbody = document.getElementById('tenantsTableBody');
+    if (!tbody) return;
+
+    if (tenants.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:36px; color:var(--admin-text-muted);">No matching tenant accounts found.</td></tr>';
+        return;
+    }
+
+    let html = '';
+    tenants.forEach(t => {
+        // Plan pill styling
+        const planSlug = (t.plan_slug || t.plan_name || 'starter').toLowerCase();
+        let planClass = 'plan-pill-starter';
+        if (planSlug.includes('growth')) planClass = 'plan-pill-growth';
+        else if (planSlug.includes('pro')) planClass = 'plan-pill-pro';
+        else if (planSlug.includes('enterprise')) planClass = 'plan-pill-enterprise';
+
+        // Status dot pill styling
+        let statusClass = 'status-active';
+        let statusLabel = 'Active';
+        if (t.status === 'suspended') {
+            statusClass = 'status-suspended';
+            statusLabel = 'Suspended';
+        } else if (t.status === 'trial' || t.subscription_status === 'trialing') {
+            statusClass = 'status-trial';
+            statusLabel = 'Trial';
+        }
+
+        // Usage calculation
+        const usagePercent = Math.min(100, Math.max(0, parseInt(t.usage_percent, 10) || 0));
+
+        // Formatted dates and numbers
+        const dateStr = t.created_at ? formatDate(t.created_at) : '-';
+        const conversationsFormatted = Number(t.conversations_count || 0).toLocaleString();
+
+        html += `
+            <tr class="tenant-table-row" data-id="${t.id}" style="cursor: pointer;">
+                <td>
+                    <div class="entity-cell">
+                        <div class="entity-avatar" style="background: hsl(${t.avatar_hue || 220}, 75%, 48%);">
+                            ${escapeHtml(t.avatar_initial || 'O')}
+                        </div>
+                        <div>
+                            <div class="entity-info-name">
+                                <a href="/admin/tenants/detail.html?id=${t.id}" class="tenant-title-link" style="color:inherit; text-decoration:none;">${escapeHtml(t.name)}</a>
+                            </div>
+                            <div class="entity-info-sub">${escapeHtml(t.slug)}</div>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    <span class="plan-pill ${planClass}">${escapeHtml(t.plan_name || 'Starter')}</span>
+                </td>
+                <td style="font-weight:600;">${Number(t.users_count || 0).toLocaleString()}</td>
+                <td style="font-weight:600;">${Number(t.bots_count || 0).toLocaleString()}</td>
+                <td style="font-weight:600;">${conversationsFormatted}</td>
+                <td>
+                    <div class="usage-progress-wrap">
+                        <div class="usage-progress-track">
+                            <div class="usage-progress-fill" style="width: ${usagePercent}%;"></div>
+                        </div>
+                        <span class="usage-progress-text">${usagePercent}%</span>
+                    </div>
+                </td>
+                <td>
+                    <span class="status-dot-pill ${statusClass}">
+                        <span class="dot"></span>
+                        <span>${statusLabel}</span>
+                    </span>
+                </td>
+                <td style="font-size:0.8125rem; color:var(--admin-text-muted);">${dateStr}</td>
+                <td style="text-align:right;">
+                    <button type="button" class="btn-dots-action" data-id="${t.id}" aria-label="Tenant actions" title="Actions">
+                        •••
+                    </button>
+                </td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+
+    // Attach row navigation and 3-dots click events
+    tbody.querySelectorAll('tr.tenant-table-row').forEach(row => {
+        row.addEventListener('click', (e) => {
+            if (e.target.closest('button, a, input, select')) return;
+            const orgId = row.dataset.id;
+            if (orgId) {
+                window.location.href = `/admin/tenants/detail.html?id=${orgId}`;
+            }
+        });
+    });
+
+    tbody.querySelectorAll('.btn-dots-action').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = parseInt(btn.dataset.id, 10);
+            const tenant = loadedTenants.find(item => item.id === id);
+            if (tenant) {
+                openActionDropdown(btn, tenant);
+            }
+        });
+    });
+}
+
+function formatDate(isoStr) {
+    if (!isoStr) return '-';
+    try {
+        const d = new Date(isoStr);
+        if (isNaN(d.getTime())) return isoStr.substring(0, 10);
+        return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+    } catch (_) {
+        return isoStr.substring(0, 10);
+    }
+}
+
+function populatePlanDropdowns() {
+    const filterSelect = document.getElementById('tenantPlanFilter');
+    if (filterSelect && filterSelect.options.length <= 1) {
+        availablePlans.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = p.name;
+            filterSelect.appendChild(opt);
+        });
+    }
+
+    const addSelect = document.getElementById('addTenantPlan');
+    if (addSelect && addSelect.options.length === 0) {
+        availablePlans.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = `${p.name} (₹${Math.round(p.price_inr).toLocaleString('en-IN')}/mo)`;
+            addSelect.appendChild(opt);
+        });
+    }
+}
+
+function renderPagination(p) {
+    const infoEl = document.getElementById('tenantsPaginationInfo');
+    const navEl = document.getElementById('tenantsPaginationNav');
+    if (!infoEl || !navEl) return;
+
+    const start = p.total === 0 ? 0 : (p.page - 1) * p.per_page + 1;
+    const end = Math.min(p.page * p.per_page, p.total);
+    infoEl.textContent = `Showing ${start}-${end} of ${p.total.toLocaleString()} tenants`;
+
+    let html = '';
+    const current = p.page;
+    const pages = p.total_pages;
+
+    html += `<button type="button" class="btn-page-nav" ${current <= 1 ? 'disabled' : ''} onclick="loadTenants(${current - 1})" aria-label="Previous page">‹</button>`;
+
+    // Page window logic
+    for (let i = 1; i <= pages; i++) {
+        if (i === 1 || i === pages || (i >= current - 1 && i <= current + 1)) {
+            html += `<button type="button" class="btn-page-nav ${i === current ? 'active' : ''}" onclick="loadTenants(${i})">${i}</button>`;
+        } else if (i === current - 2 || i === current + 2) {
+            html += `<span style="padding:0 4px; color:var(--admin-text-muted);">…</span>`;
+        }
+    }
+
+    html += `<button type="button" class="btn-page-nav" ${current >= pages ? 'disabled' : ''} onclick="loadTenants(${current + 1})" aria-label="Next page">›</button>`;
+    navEl.innerHTML = html;
+}
+
+// -----------------------------------------------------------------------------
+// Floating 3-Dots Dropdown Setup
+// -----------------------------------------------------------------------------
+
+function openActionDropdown(anchorBtn, tenant) {
+    activeTenant = tenant;
+    const dropdown = document.getElementById('tenantActionDropdown');
+    if (!dropdown) return;
+
+    // Remove active state from other buttons
+    document.querySelectorAll('.btn-dots-action.active').forEach(b => b.classList.remove('active'));
+    anchorBtn.classList.add('active');
+
+    // Update status action label
+    const toggleLabel = document.getElementById('actToggleStatusText');
+    if (toggleLabel) {
+        toggleLabel.textContent = tenant.status === 'suspended' ? 'Activate Tenant' : 'Suspend Tenant';
+    }
+
+    // Position dropdown floating layer
+    dropdown.style.display = 'block';
+    dropdown.classList.add('show');
+
+    const rect = anchorBtn.getBoundingClientRect();
+    const dropdownWidth = dropdown.offsetWidth || 200;
+    const dropdownHeight = dropdown.offsetHeight || 280;
+
+    let left = rect.right - dropdownWidth;
+    let top = rect.bottom + 6;
+
+    // Check bottom viewport overflow
+    if (top + dropdownHeight > window.innerHeight) {
+        top = rect.top - dropdownHeight - 6;
+    }
+    // Check left viewport overflow
+    if (left < 10) {
+        left = 10;
+    }
+
+    dropdown.style.left = `${left}px`;
+    dropdown.style.top = `${top}px`;
+}
+
+function closeActionDropdown() {
+    const dropdown = document.getElementById('tenantActionDropdown');
+    if (dropdown) {
+        dropdown.classList.remove('show');
+        dropdown.style.display = 'none';
+    }
+    document.querySelectorAll('.btn-dots-action.active').forEach(b => b.classList.remove('active'));
+}
+
+function setupActionDropdown() {
+    // 1. View Details
+    document.getElementById('actViewDetails')?.addEventListener('click', () => {
+        if (!activeTenant) return;
+        closeActionDropdown();
+        window.location.href = `/admin/tenants/detail.html?id=${activeTenant.id}`;
+    });
+
+    // 2. Edit Tenant
+    document.getElementById('actEditTenant')?.addEventListener('click', () => {
+        if (!activeTenant) return;
+        closeActionDropdown();
+        openEditTenantModal(activeTenant);
+    });
+
+    // 3. Manage Plan
+    document.getElementById('actManagePlan')?.addEventListener('click', () => {
+        if (!activeTenant) return;
+        closeActionDropdown();
+        openPlanModal(activeTenant.id, activeTenant.name);
+    });
+
+    // 4. Manage Users
+    document.getElementById('actManageUsers')?.addEventListener('click', () => {
+        if (!activeTenant) return;
+        closeActionDropdown();
+        window.location.href = `/admin/users/?organization_id=${activeTenant.id}`;
+    });
+
+    // 5. Manage AI Agents
+    document.getElementById('actManageAgents')?.addEventListener('click', () => {
+        if (!activeTenant) return;
+        closeActionDropdown();
+        window.location.href = `/admin/agents/?organization_id=${activeTenant.id}`;
+    });
+
+    // 6. View Usage & Costs
+    document.getElementById('actViewUsage')?.addEventListener('click', () => {
+        if (!activeTenant) return;
+        closeActionDropdown();
+        window.location.href = `/admin/tenants/detail.html?id=${activeTenant.id}#usage`;
+    });
+
+    // 7. View Invoices
+    document.getElementById('actViewInvoices')?.addEventListener('click', () => {
+        if (!activeTenant) return;
+        closeActionDropdown();
+        window.location.href = `/admin/tenants/detail.html?id=${activeTenant.id}#billing`;
+    });
+
+    // 8. Suspend / Activate Tenant
+    document.getElementById('actToggleStatus')?.addEventListener('click', async () => {
+        if (!activeTenant) return;
+        const tenant = activeTenant;
+        closeActionDropdown();
+
+        const isSuspended = tenant.status === 'suspended';
+        const newStatus = isSuspended ? 'active' : 'suspended';
+        const actionVerb = isSuspended ? 'activate' : 'suspend';
+
+        if (!confirm(`Are you sure you want to ${actionVerb} tenant '${tenant.name}'?`)) return;
+
+        try {
+            const res = await fetch('/api/admin/tenants/index.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({
+                    action: 'update_status',
+                    organization_id: tenant.id,
+                    status: newStatus
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                AdminShell.showToast(data.message || `Tenant ${actionVerb}d successfully`);
+                loadTenants(currentPage);
+            } else {
+                AdminShell.showToast(data.error || 'Failed to update status', 'error');
+            }
+        } catch (_) {
+            AdminShell.showToast('Network error updating status', 'error');
+        }
+    });
+
+    // 9. Delete Tenant
+    document.getElementById('actDeleteTenant')?.addEventListener('click', async () => {
+        if (!activeTenant) return;
+        const tenant = activeTenant;
+        closeActionDropdown();
+
+        if (!confirm(`Warning: Are you sure you want to PERMANENTLY delete tenant '${tenant.name}'?\n\nThis will permanently remove the organization and all its AI bots, knowledge documents, conversations, and member accesses. This action cannot be undone.`)) return;
+
+        try {
+            const res = await fetch('/api/admin/tenants/index.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({
+                    action: 'delete_tenant',
+                    organization_id: tenant.id
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                AdminShell.showToast(data.message || 'Tenant permanently deleted');
+                loadTenants(currentPage);
+            } else {
+                AdminShell.showToast(data.error || 'Failed to delete tenant', 'error');
+            }
+        } catch (_) {
+            AdminShell.showToast('Network error deleting tenant', 'error');
+        }
+    });
+}
+
+// -----------------------------------------------------------------------------
+// Modals Handlers
+// -----------------------------------------------------------------------------
+
+function openAddTenantModal() {
+    populatePlanDropdowns();
+    document.getElementById('addTenantForm')?.reset();
+    document.getElementById('addTenantModal').style.display = 'flex';
+}
+
+function closeAddTenantModal() {
+    document.getElementById('addTenantModal').style.display = 'none';
+}
+
+async function submitAddTenant() {
+    const name = document.getElementById('addTenantName').value.trim();
+    const slug = document.getElementById('addTenantSlug').value.trim();
+    const planId = parseInt(document.getElementById('addTenantPlan').value, 10);
+    const adminName = document.getElementById('addTenantAdminName').value.trim();
+    const adminEmail = document.getElementById('addTenantAdminEmail').value.trim();
+    const adminPassword = document.getElementById('addTenantAdminPass').value;
+
+    if (!name) {
+        AdminShell.showToast('Please enter company name', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnSubmitAddTenant');
+    btn.disabled = true;
+    btn.textContent = 'Creating...';
 
     try {
         const res = await fetch('/api/admin/tenants/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({
-                action: 'update_status',
-                organization_id: orgId,
-                status: newStatus
+                action: 'create_tenant',
+                name,
+                slug,
+                plan_id: planId,
+                admin_name: adminName,
+                admin_email: adminEmail,
+                admin_password: adminPassword
             })
         });
         const data = await res.json();
         if (res.ok && data.success) {
-            AdminShell.showToast(data.message || 'Tenant status updated');
-            loadTenants();
+            AdminShell.showToast(data.message || 'Tenant created successfully');
+            closeAddTenantModal();
+            loadTenants(1);
         } else {
-            AdminShell.showToast(data.error || 'Failed to update tenant status', 'error');
+            AdminShell.showToast(data.error || 'Failed to create tenant', 'error');
         }
     } catch (_) {
-        AdminShell.showToast('Network error updating tenant', 'error');
+        AdminShell.showToast('Network error creating tenant', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Tenant';
+    }
+}
+
+function openEditTenantModal(tenant) {
+    document.getElementById('editOrgId').value = tenant.id;
+    document.getElementById('editOrgName').value = tenant.name || '';
+    document.getElementById('editOrgSlug').value = tenant.slug || '';
+    document.getElementById('editOrgEmail').value = tenant.support_email || '';
+    document.getElementById('editOrgWebsite').value = tenant.website || '';
+
+    document.getElementById('editTenantModal').style.display = 'flex';
+}
+
+function closeEditTenantModal() {
+    document.getElementById('editTenantModal').style.display = 'none';
+}
+
+async function submitEditTenant() {
+    const orgId = parseInt(document.getElementById('editOrgId').value, 10);
+    const name = document.getElementById('editOrgName').value.trim();
+    const slug = document.getElementById('editOrgSlug').value.trim();
+    const supportEmail = document.getElementById('editOrgEmail').value.trim();
+    const website = document.getElementById('editOrgWebsite').value.trim();
+
+    if (!name) {
+        AdminShell.showToast('Organization name is required', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnSubmitEditTenant');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    try {
+        const res = await fetch('/api/admin/tenants/index.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+                action: 'update_tenant',
+                organization_id: orgId,
+                name,
+                slug,
+                support_email: supportEmail,
+                website
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            AdminShell.showToast(data.message || 'Tenant updated successfully');
+            closeEditTenantModal();
+            loadTenants(currentPage);
+        } else {
+            AdminShell.showToast(data.error || 'Failed to update tenant', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error saving changes', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
     }
 }
 
@@ -167,10 +602,7 @@ async function savePlanChange() {
         const res = await fetch('/api/admin/tenants/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({
                 action: 'change_plan',
                 organization_id: orgId,
@@ -179,9 +611,9 @@ async function savePlanChange() {
         });
         const data = await res.json();
         if (res.ok && data.success) {
-            AdminShell.showToast(data.message || 'Plan updated');
+            AdminShell.showToast(data.message || 'Plan updated successfully');
             closePlanModal();
-            loadTenants();
+            loadTenants(currentPage);
         } else {
             AdminShell.showToast(data.error || 'Failed to change plan', 'error');
         }
@@ -193,8 +625,42 @@ async function savePlanChange() {
     }
 }
 
-function escapeHtml(str) {
-    if (!str) return '';
-    return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+function exportTenantsCSV() {
+    if (loadedTenants.length === 0) {
+        AdminShell.showToast('No tenant records to export', 'warning');
+        return;
+    }
+
+    const headers = ['ID', 'Company Name', 'Slug', 'Plan', 'Users', 'Agents', 'Conversations', 'Usage %', 'Status', 'Created At'];
+    const rows = loadedTenants.map(t => [
+        t.id,
+        `"${(t.name || '').replace(/"/g, '""')}"`,
+        `"${(t.slug || '').replace(/"/g, '""')}"`,
+        `"${t.plan_name || 'Starter'}"`,
+        t.users_count || 0,
+        t.bots_count || 0,
+        t.conversations_count || 0,
+        `${t.usage_percent || 0}%`,
+        t.status || 'active',
+        t.created_at || ''
+    ]);
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `tenants_export_${new Date().toISOString().substring(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 }
 
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}

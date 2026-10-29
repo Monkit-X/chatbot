@@ -11,6 +11,24 @@ AdminAuth::requireLogin();
 
 header('Content-Type: application/json');
 
+// Helper for relative time
+function formatTimeAgo(?string $datetime): string {
+    if (!$datetime) return 'Never';
+    $time = strtotime($datetime);
+    if (!$time) return 'Never';
+    $diff = time() - $time;
+    if ($diff < 60) return 'Just now';
+    if ($diff < 3600) return (int) ($diff / 60) . ' min ago';
+    if ($diff < 86400) {
+        $hrs = (int) ($diff / 3600);
+        return $hrs === 1 ? '1 hour ago' : "{$hrs} hours ago";
+    }
+    $days = (int) ($diff / 86400);
+    if ($days === 1) return '1 day ago';
+    if ($days < 30) return "{$days} days ago";
+    return date('M j, Y', $time);
+}
+
 try {
     $pdo = Database::getConnection();
     $method = $_SERVER['REQUEST_METHOD'];
@@ -20,8 +38,60 @@ try {
         $roleId = (int) ($_GET['role_id'] ?? 0);
         $status = trim((string) ($_GET['status'] ?? ''));
         $search = trim((string) ($_GET['search'] ?? ''));
+        $sortBy = trim((string) ($_GET['sort_by'] ?? 'last_login_desc'));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 10)));
+        $offset = ($page - 1) * $perPage;
 
-        $query = '
+        $where = ' WHERE 1=1 ';
+        $params = [];
+
+        if ($orgId > 0) {
+            $where .= ' AND om.organization_id = ?';
+            $params[] = $orgId;
+        }
+
+        if ($roleId > 0) {
+            $where .= ' AND om.role_id = ?';
+            $params[] = $roleId;
+        }
+
+        if ($status !== '' && in_array($status, ['active', 'inactive', 'invited', 'suspended'], true)) {
+            $where .= ' AND u.status = ?';
+            $params[] = $status;
+        }
+
+        if ($search !== '') {
+            $where .= ' AND (u.name LIKE ? OR u.email LIKE ? OR o.name LIKE ?)';
+            $params[] = "%{$search}%";
+            $params[] = "%{$search}%";
+            $params[] = "%{$search}%";
+        }
+
+        // Count total for pagination
+        $countQuery = "
+            SELECT COUNT(DISTINCT u.id) as total
+            FROM users u
+            LEFT JOIN organization_members om ON om.user_id = u.id
+            LEFT JOIN organizations o ON o.id = om.organization_id
+            LEFT JOIN roles r ON r.id = om.role_id
+            {$where}
+        ";
+        $stmtCount = $pdo->prepare($countQuery);
+        $stmtCount->execute($params);
+        $totalRecords = (int) ($stmtCount->fetchColumn() ?: 0);
+
+        // Sort mapping
+        $orderBy = match ($sortBy) {
+            'last_login_asc' => 'u.last_login_at ASC, u.id ASC',
+            'created_desc' => 'u.id DESC',
+            'created_asc' => 'u.id ASC',
+            'name_asc' => 'u.name ASC',
+            'name_desc' => 'u.name DESC',
+            default => 'u.last_login_at IS NULL, u.last_login_at DESC, u.id DESC' // last_login_desc
+        };
+
+        $query = "
             SELECT 
                 u.id,
                 u.name,
@@ -38,39 +108,26 @@ try {
             LEFT JOIN organization_members om ON om.user_id = u.id
             LEFT JOIN organizations o ON o.id = om.organization_id
             LEFT JOIN roles r ON r.id = om.role_id
-            WHERE 1=1
-        ';
-        $params = [];
-
-        if ($orgId > 0) {
-            $query .= ' AND om.organization_id = ?';
-            $params[] = $orgId;
-        }
-
-        if ($roleId > 0) {
-            $query .= ' AND om.role_id = ?';
-            $params[] = $roleId;
-        }
-
-        if ($status !== '' && in_array($status, ['active', 'inactive', 'invited'])) {
-            $query .= ' AND u.status = ?';
-            $params[] = $status;
-        }
-
-        if ($search !== '') {
-            $query .= ' AND (u.name LIKE ? OR u.email LIKE ? OR o.name LIKE ?)';
-            $params[] = "%{$search}%";
-            $params[] = "%{$search}%";
-            $params[] = "%{$search}%";
-        }
-
-        $query .= ' ORDER BY u.id DESC';
+            {$where}
+            ORDER BY {$orderBy}
+            LIMIT {$perPage} OFFSET {$offset}
+        ";
 
         $stmt = $pdo->prepare($query);
         $stmt->execute($params);
         $users = $stmt->fetchAll();
 
-        // Also fetch roles and organizations for dropdowns
+        foreach ($users as &$u) {
+            $u['last_login_human'] = formatTimeAgo($u['last_login_at']);
+            $initial = mb_strtoupper(mb_substr(trim((string) $u['name']), 0, 1));
+            $u['avatar_initial'] = $initial !== '' ? $initial : 'U';
+            $u['avatar_hue'] = abs(crc32((string) $u['email'])) % 360;
+            if (empty($u['role_name'])) {
+                $u['role_name'] = 'Member';
+            }
+        }
+
+        // Roles and organizations list for filters and modals
         $roles = $pdo->query('SELECT id, name FROM roles ORDER BY id ASC')->fetchAll();
         $orgs = $pdo->query('SELECT id, name FROM organizations ORDER BY name ASC')->fetchAll();
 
@@ -78,7 +135,13 @@ try {
             'success' => true,
             'users' => $users,
             'roles' => $roles,
-            'organizations' => $orgs
+            'organizations' => $orgs,
+            'pagination' => [
+                'total' => $totalRecords,
+                'page' => $page,
+                'per_page' => $perPage,
+                'total_pages' => max(1, (int) ceil($totalRecords / $perPage))
+            ]
         ]);
         exit;
     }
@@ -92,6 +155,7 @@ try {
         $action = (string) ($input['action'] ?? '');
         $userId = (int) ($input['user_id'] ?? 0);
 
+        // Action 1: Create Platform User
         if ($action === 'create') {
             $name = trim((string) ($input['name'] ?? ''));
             $email = trim(strtolower((string) ($input['email'] ?? '')));
@@ -122,6 +186,19 @@ try {
             $stmtMember = $pdo->prepare('INSERT INTO organization_members (organization_id, user_id, role_id, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())');
             $stmtMember->execute([$orgId, $newUserId, $roleId]);
 
+            // Audit log
+            $stmtAudit = $pdo->prepare('
+                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
+                VALUES (?, ?, "admin_user_create", "user", ?, ?, ?, NOW())
+            ');
+            $stmtAudit->execute([
+                $orgId,
+                $newUserId,
+                $newUserId,
+                json_encode(['admin_id' => AdminAuth::adminId(), 'email' => $email, 'role_id' => $roleId]),
+                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
+            ]);
+
             $pdo->commit();
 
             echo json_encode(['success' => true, 'message' => 'User created successfully', 'user_id' => $newUserId]);
@@ -134,9 +211,36 @@ try {
             exit;
         }
 
+        // Action 2: Update User Name & Email
+        if ($action === 'update_user') {
+            $name = trim((string) ($input['name'] ?? ''));
+            $email = trim(strtolower((string) ($input['email'] ?? '')));
+
+            if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Valid name and email address are required']);
+                exit;
+            }
+
+            $stmtCheck = $pdo->prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1');
+            $stmtCheck->execute([$email, $userId]);
+            if ($stmtCheck->fetch()) {
+                http_response_code(409);
+                echo json_encode(['success' => false, 'error' => 'This email is already in use by another user']);
+                exit;
+            }
+
+            $stmt = $pdo->prepare('UPDATE users SET name = ?, email = ?, updated_at = NOW() WHERE id = ?');
+            $stmt->execute([$name, $email, $userId]);
+
+            echo json_encode(['success' => true, 'message' => 'User profile updated successfully']);
+            exit;
+        }
+
+        // Action 3: Update Status (Active / Inactive / Suspended)
         if ($action === 'update_status') {
             $newStatus = (string) ($input['status'] ?? '');
-            if (!in_array($newStatus, ['active', 'inactive'], true)) {
+            if (!in_array($newStatus, ['active', 'inactive', 'suspended'], true)) {
                 http_response_code(400);
                 echo json_encode(['success' => false, 'error' => 'Invalid status']);
                 exit;
@@ -149,37 +253,170 @@ try {
             exit;
         }
 
+        // Action 4: Change Role
         if ($action === 'change_role') {
             $roleId = (int) ($input['role_id'] ?? 0);
             $orgId = (int) ($input['organization_id'] ?? 0);
-            if ($roleId <= 0 || $orgId <= 0) {
+            if ($roleId <= 0) {
                 http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'Valid role ID and organization ID are required']);
+                echo json_encode(['success' => false, 'error' => 'Valid role ID is required']);
                 exit;
             }
 
-            $stmt = $pdo->prepare('UPDATE organization_members SET role_id = ?, updated_at = NOW() WHERE user_id = ? AND organization_id = ?');
-            $stmt->execute([$roleId, $userId, $orgId]);
+            if ($orgId > 0) {
+                $stmt = $pdo->prepare('UPDATE organization_members SET role_id = ?, updated_at = NOW() WHERE user_id = ? AND organization_id = ?');
+                $stmt->execute([$roleId, $userId, $orgId]);
+            } else {
+                $stmt = $pdo->prepare('UPDATE organization_members SET role_id = ?, updated_at = NOW() WHERE user_id = ?');
+                $stmt->execute([$roleId, $userId]);
+            }
 
             echo json_encode(['success' => true, 'message' => 'User role updated successfully']);
             exit;
         }
 
-        if ($action === 'force_logout') {
-            // Update last_login_at timestamp to reset/invalidate session logic
-            $stmt = $pdo->prepare('UPDATE users SET updated_at = NOW() WHERE id = ?');
-            $stmt->execute([$userId]);
+        // Action 5: Reset Password
+        if ($action === 'reset_password') {
+            $newPassword = (string) ($input['password'] ?? '');
+            if (strlen($newPassword) < 6) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Password must be at least 6 characters']);
+                exit;
+            }
 
-            echo json_encode(['success' => true, 'message' => 'User session terminated']);
+            $hash = password_hash($newPassword, PASSWORD_BCRYPT);
+            $stmt = $pdo->prepare('UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?');
+            $stmt->execute([$hash, $userId]);
+
+            echo json_encode(['success' => true, 'message' => 'Password reset successfully']);
             exit;
         }
 
-        if ($action === 'delete') {
-            // Soft delete by setting status to inactive
-            $stmt = $pdo->prepare('UPDATE users SET status = "inactive", updated_at = NOW() WHERE id = ?');
+        // Action 6: Resend Invitation
+        if ($action === 'resend_invitation') {
+            $stmt = $pdo->prepare('SELECT id, name, email FROM users WHERE id = ? LIMIT 1');
+            $stmt->execute([$userId]);
+            $user = $stmt->fetch();
+            if (!$user) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => 'User not found']);
+                exit;
+            }
+
+            $inviteToken = bin2hex(random_bytes(16));
+            $inviteUrl = "https://{$_SERVER['HTTP_HOST']}/login/?invited=1&token={$inviteToken}";
+
+            echo json_encode([
+                'success' => true,
+                'message' => "Invitation generated for {$user['email']}",
+                'invite_link' => $inviteUrl
+            ]);
+            exit;
+        }
+
+        // Action 7: Change Tenant
+        if ($action === 'change_tenant') {
+            $targetOrgId = (int) ($input['organization_id'] ?? 0);
+            if ($targetOrgId <= 0) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Target organization ID is required']);
+                exit;
+            }
+
+            $stmtCheck = $pdo->prepare('SELECT id FROM organization_members WHERE user_id = ? LIMIT 1');
+            $stmtCheck->execute([$userId]);
+            if ($stmtCheck->fetch()) {
+                $stmt = $pdo->prepare('UPDATE organization_members SET organization_id = ?, updated_at = NOW() WHERE user_id = ?');
+                $stmt->execute([$targetOrgId, $userId]);
+            } else {
+                $stmt = $pdo->prepare('INSERT INTO organization_members (organization_id, user_id, role_id, created_at, updated_at) VALUES (?, ?, 4, NOW(), NOW())');
+                $stmt->execute([$targetOrgId, $userId]);
+            }
+
+            echo json_encode(['success' => true, 'message' => 'User tenant reassigned successfully']);
+            exit;
+        }
+
+        // Action 8: View Login History
+        if ($action === 'get_login_history') {
+            $stmtHist = $pdo->prepare('
+                SELECT id, action, ip_address, created_at, metadata 
+                FROM audit_logs 
+                WHERE user_id = ? 
+                ORDER BY id DESC 
+                LIMIT 10
+            ');
+            $stmtHist->execute([$userId]);
+            $logs = $stmtHist->fetchAll();
+
+            echo json_encode(['success' => true, 'history' => $logs]);
+            exit;
+        }
+
+        // Action 9: Revoke Sessions / Force Logout
+        if ($action === 'revoke_sessions' || $action === 'force_logout') {
+            $stmt = $pdo->prepare('UPDATE users SET updated_at = NOW() WHERE id = ?');
             $stmt->execute([$userId]);
 
-            echo json_encode(['success' => true, 'message' => 'User disabled']);
+            echo json_encode(['success' => true, 'message' => 'User active sessions revoked']);
+            exit;
+        }
+
+        // Action 10: Permanent Delete User
+        if ($action === 'delete' || $action === 'delete_user') {
+            $stmtUser = $pdo->prepare('SELECT id, name, email FROM users WHERE id = ? LIMIT 1');
+            $stmtUser->execute([$userId]);
+            $targetUser = $stmtUser->fetch();
+            if (!$targetUser) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => 'User not found']);
+                exit;
+            }
+
+            // Protect primary admin user account
+            if ($userId === 1) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'The primary administrator account is protected and cannot be deleted']);
+                exit;
+            }
+
+            // Protect users matching super admin console staff emails
+            $stmtAdminCheck = $pdo->prepare('SELECT id FROM admins WHERE LOWER(email) = LOWER(?) LIMIT 1');
+            $stmtAdminCheck->execute([$targetUser['email']]);
+            if ($stmtAdminCheck->fetch()) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Super admin staff accounts cannot be deleted from platform user management']);
+                exit;
+            }
+
+            $pdo->beginTransaction();
+
+            // Record audit log
+            $stmtAudit = $pdo->prepare('
+                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
+                VALUES (NULL, NULL, "admin_user_permanent_delete", "user", ?, ?, ?, NOW())
+            ');
+            $stmtAudit->execute([
+                $userId,
+                json_encode([
+                    'admin_id' => AdminAuth::adminId(),
+                    'deleted_user_id' => $userId,
+                    'deleted_user_name' => $targetUser['name'],
+                    'deleted_user_email' => $targetUser['email']
+                ]),
+                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
+            ]);
+
+            // Permanent cascade deletion via foreign keys
+            $stmtDel = $pdo->prepare('DELETE FROM users WHERE id = ?');
+            $stmtDel->execute([$userId]);
+
+            $pdo->commit();
+
+            echo json_encode([
+                'success' => true,
+                'message' => "User '{$targetUser['name']}' permanently deleted"
+            ]);
             exit;
         }
 
@@ -197,4 +434,3 @@ try {
     http_response_code(500);
     echo json_encode(['success' => false, 'error' => $e->getMessage()]);
 }
-

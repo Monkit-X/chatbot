@@ -4,6 +4,8 @@
     // State
     const state = {
         range: '30d',
+        convosRange: '30d',
+        respRange: '30d',
         customStart: null,
         customEnd: null,
         botId: 0,
@@ -25,9 +27,11 @@
     const btnRefreshAnalytics = document.getElementById('btnRefreshAnalytics');
     const btnExportCsv = document.getElementById('btnExportCsv');
 
-    // Chart containers
+    // Chart containers and Range selectors
     const containerConvVolume = document.getElementById('containerConvVolume');
     const containerResponseTime = document.getElementById('containerResponseTime');
+    const convosRangeSelect = document.getElementById('convosRangeSelect');
+    const responseTimeRangeSelect = document.getElementById('responseTimeRangeSelect');
     const badgeVolumeInterval = document.getElementById('badgeVolumeInterval');
     const badgeResponseRange = document.getElementById('badgeResponseRange');
     const agentPerformanceList = document.getElementById('agentPerformanceList');
@@ -38,6 +42,20 @@
         setupEventListeners();
         loadAgentsList();
         fetchAllAnalytics();
+    }
+
+    function syncCustomOptionToSelects(label) {
+        [convosRangeSelect, responseTimeRangeSelect].forEach(sel => {
+            if (!sel) return;
+            let opt = sel.querySelector('option[value="custom"]');
+            if (!opt) {
+                opt = document.createElement('option');
+                opt.value = 'custom';
+                sel.appendChild(opt);
+            }
+            opt.textContent = label ? `Custom: ${label}` : 'Custom Range...';
+            sel.value = 'custom';
+        });
     }
 
     function setupEventListeners() {
@@ -70,12 +88,16 @@
                 dateRangeDropdown.classList.add('hidden');
 
                 state.range = selectedRange;
+                state.convosRange = selectedRange;
+                state.respRange = selectedRange;
                 state.customStart = null;
                 state.customEnd = null;
 
                 dateRangeLabel.textContent = opt.textContent;
-                badgeResponseRange.textContent = opt.textContent;
-                badgeVolumeInterval.textContent = selectedRange === 'today' ? 'Hourly' : 'Daily';
+                if (convosRangeSelect) convosRangeSelect.value = selectedRange;
+                if (responseTimeRangeSelect) responseTimeRangeSelect.value = selectedRange;
+                if (badgeResponseRange) badgeResponseRange.textContent = opt.textContent;
+                if (badgeVolumeInterval) badgeVolumeInterval.textContent = selectedRange === 'today' ? 'Hourly' : 'Daily';
 
                 fetchAllAnalytics();
             });
@@ -95,11 +117,16 @@
             }
 
             state.range = 'custom';
+            state.convosRange = 'custom';
+            state.respRange = 'custom';
             state.customStart = s;
             state.customEnd = e;
 
-            dateRangeLabel.textContent = `${s} to ${e}`;
-            badgeResponseRange.textContent = `${s} to ${e}`;
+            const customLabel = `${s} to ${e}`;
+            dateRangeLabel.textContent = customLabel;
+            if (badgeResponseRange) badgeResponseRange.textContent = customLabel;
+            syncCustomOptionToSelects(customLabel);
+
             customDateBar.classList.add('hidden');
 
             document.querySelectorAll('.date-opt').forEach(o => o.classList.remove('active'));
@@ -111,6 +138,33 @@
         btnCancelCustomDate.addEventListener('click', () => {
             customDateBar.classList.add('hidden');
         });
+
+        // Chart Specific Range Selectors
+        if (convosRangeSelect) {
+            convosRangeSelect.addEventListener('change', () => {
+                const val = convosRangeSelect.value;
+                if (val === 'custom') {
+                    customDateBar.classList.remove('hidden');
+                    if (customStartDate) customStartDate.focus();
+                    return;
+                }
+                state.convosRange = val;
+                fetchSingleChartTrend('convos', val);
+            });
+        }
+
+        if (responseTimeRangeSelect) {
+            responseTimeRangeSelect.addEventListener('change', () => {
+                const val = responseTimeRangeSelect.value;
+                if (val === 'custom') {
+                    customDateBar.classList.remove('hidden');
+                    if (customStartDate) customStartDate.focus();
+                    return;
+                }
+                state.respRange = val;
+                fetchSingleChartTrend('response', val);
+            });
+        }
 
         // Agent Filter Change
         filterAgent.addEventListener('change', () => {
@@ -140,10 +194,14 @@
     }
 
     function buildQueryParams() {
+        return buildSpecificQueryParams(state.range);
+    }
+
+    function buildSpecificQueryParams(range) {
         const params = new URLSearchParams({
-            range: state.range
+            range: range || state.range
         });
-        if (state.range === 'custom' && state.customStart && state.customEnd) {
+        if (range === 'custom' && state.customStart && state.customEnd) {
             params.set('start_date', state.customStart);
             params.set('end_date', state.customEnd);
         }
@@ -158,11 +216,19 @@
 
     async function loadAgentsList() {
         try {
-            const res = await fetch('/api/analytics/agents.php?range=30d');
+            const res = await fetch('/api/analytics/agents.php?range=30d&status=active');
             const data = await res.json();
             if (data.success && Array.isArray(data.agents)) {
-                filterAgent.innerHTML = `<option value="0">All AI Agents</option>` +
-                    data.agents.map(a => `<option value="${a.bot_id}">${escapeHtml(a.bot_name)}</option>`).join('');
+                const activeBots = data.agents.filter(a => a.bot_status === 'active');
+                filterAgent.innerHTML = `<option value="0">All AI Agents (${activeBots.length})</option>` +
+                    activeBots.map(a => `<option value="${a.bot_id}">${escapeHtml(a.bot_name)}</option>`).join('');
+
+                if (state.botId > 0 && activeBots.some(a => a.bot_id === state.botId)) {
+                    filterAgent.value = String(state.botId);
+                } else {
+                    state.botId = 0;
+                    filterAgent.value = "0";
+                }
             }
         } catch (e) {
             console.warn('Failed to populate agent filter:', e);
@@ -177,25 +243,46 @@
         const queryString = params.toString();
 
         try {
+            const chartSync = (state.convosRange === state.range && state.respRange === state.range);
+
+            let convTrendsPromise;
+            let respTrendsPromise;
+
+            if (chartSync) {
+                const sharedTrends = fetch(`/api/analytics/conversations.php?${queryString}`).then(r => r.json());
+                convTrendsPromise = sharedTrends;
+                respTrendsPromise = sharedTrends;
+            } else {
+                const convParams = buildSpecificQueryParams(state.convosRange);
+                const respParams = buildSpecificQueryParams(state.respRange);
+                convTrendsPromise = fetch(`/api/analytics/conversations.php?${convParams.toString()}`).then(r => r.json());
+                respTrendsPromise = fetch(`/api/analytics/conversations.php?${respParams.toString()}`).then(r => r.json());
+            }
+
             // Concurrent requests for modular analytics endpoints
-            const [overviewRes, trendsRes, leadsRes, agentsRes, channelsRes] = await Promise.all([
+            const [overviewRes, leadsRes, agentsRes, channelsRes] = await Promise.all([
                 fetch(`/api/analytics/overview.php?${queryString}`),
-                fetch(`/api/analytics/conversations.php?${queryString}`),
                 fetch(`/api/analytics/leads.php?${queryString}`),
                 fetch(`/api/analytics/agents.php?${queryString}`),
                 fetch(`/api/analytics/channels.php?${queryString}`)
             ]);
 
-            const [overviewData, trendsData, leadsData, agentsData, channelsData] = await Promise.all([
+            const [overviewData, leadsData, agentsData, channelsData, convTrendsData, respTrendsData] = await Promise.all([
                 overviewRes.json(),
-                trendsRes.json(),
                 leadsRes.json(),
                 agentsRes.json(),
-                channelsRes.json()
+                channelsRes.json(),
+                convTrendsPromise,
+                respTrendsPromise
             ]);
 
             if (overviewData.success) renderOverview(overviewData);
-            if (trendsData.success) renderTrendsCharts(trendsData);
+            if (convTrendsData && convTrendsData.success) {
+                renderBarChart(containerConvVolume, convTrendsData.series || [], 'conversations', 'resolved');
+            }
+            if (respTrendsData && respTrendsData.success) {
+                renderLineChart(containerResponseTime, respTrendsData.series || [], 'avg_response_time_sec');
+            }
             if (leadsData.success) renderLeadsAndFunnel(leadsData);
             if (agentsData.success) renderAgentPerformance(agentsData.agents || []);
             if (channelsData.success) renderChannelPerformance(channelsData);
@@ -204,6 +291,33 @@
             console.error('Error fetching analytics:', err);
         } finally {
             state.isLoading = false;
+        }
+    }
+
+    async function fetchSingleChartTrend(type, range) {
+        const container = type === 'convos' ? containerConvVolume : containerResponseTime;
+        if (!container) return;
+
+        const loadingMsg = type === 'convos' ? 'Loading conversation trends...' : 'Loading response latency...';
+        container.innerHTML = `<div class="chart-loading">${loadingMsg}</div>`;
+
+        const params = buildSpecificQueryParams(range);
+
+        try {
+            const res = await fetch(`/api/analytics/conversations.php?${params.toString()}`);
+            const data = await res.json();
+            if (data.success) {
+                if (type === 'convos') {
+                    renderBarChart(containerConvVolume, data.series || [], 'conversations', 'resolved');
+                } else {
+                    renderLineChart(containerResponseTime, data.series || [], 'avg_response_time_sec');
+                }
+            } else {
+                container.innerHTML = `<div class="chart-loading">${escapeHtml(data.error || 'Failed to load chart data.')}</div>`;
+            }
+        } catch (err) {
+            console.error(`Error loading ${type} chart:`, err);
+            container.innerHTML = `<div class="chart-loading">Error loading chart data.</div>`;
         }
     }
 
@@ -286,6 +400,93 @@
         }
     }
 
+    // Helper: Dynamic Nice Scale Calculator
+    function calculateNiceScale(maxVal, targetTicks = 5) {
+        if (!maxVal || maxVal <= 0) {
+            return { max: 4, ticks: [4, 3, 2, 1, 0] };
+        }
+        if (maxVal <= 4) {
+            return { max: 4, ticks: [4, 3, 2, 1, 0] };
+        }
+
+        const roughStep = maxVal / (targetTicks - 1);
+        const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+        const normalized = roughStep / magnitude;
+
+        let niceStep;
+        if (normalized <= 1.2) niceStep = 1 * magnitude;
+        else if (normalized <= 2.5) niceStep = 2 * magnitude;
+        else if (normalized <= 5) niceStep = 5 * magnitude;
+        else niceStep = 10 * magnitude;
+
+        const niceMax = Math.ceil(maxVal / niceStep) * niceStep;
+        const ticks = [];
+        for (let v = niceMax; v >= 0; v -= niceStep) {
+            ticks.push(Math.round(v * 100) / 100);
+        }
+        if (ticks[ticks.length - 1] !== 0) {
+            ticks.push(0);
+        }
+
+        return { max: niceMax, step: niceStep, ticks };
+    }
+
+    // Helper: Clamped Monotonic Cubic Bézier Spline Generator
+    function generateSmoothSpline(points, yBase) {
+        if (!points || points.length === 0) return '';
+        if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+        if (points.length === 2) {
+            return `M ${points[0].x} ${points[0].y} L ${points[1].x} ${points[1].y}`;
+        }
+
+        let path = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+        for (let i = 0; i < points.length - 1; i++) {
+            const p0 = i > 0 ? points[i - 1] : points[i];
+            const p1 = points[i];
+            const p2 = points[i + 1];
+            const p3 = i < points.length - 2 ? points[i + 2] : p2;
+
+            const tension = 0.25;
+            let cp1x = p1.x + (p2.x - p0.x) * tension;
+            let cp1y = p1.y + (p2.y - p0.y) * tension;
+            let cp2x = p2.x - (p3.x - p1.x) * tension;
+            let cp2y = p2.y - (p3.y - p1.y) * tension;
+
+            // Clamping to yBase to ensure no negative dipping below baseline
+            if (p1.val === 0 && p2.val === 0) {
+                cp1y = yBase;
+                cp2y = yBase;
+            } else {
+                if (p1.val === 0) cp1y = Math.min(cp1y, yBase);
+                if (p2.val === 0) cp2y = Math.min(cp2y, yBase);
+            }
+
+            path += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+        }
+        return path;
+    }
+
+    // Helper: Shared floating tooltip element
+    function getOrCreateChartTooltip(container) {
+        let tooltip = container.querySelector('.chart-floating-tooltip');
+        if (!tooltip) {
+            tooltip = document.createElement('div');
+            tooltip.className = 'chart-floating-tooltip';
+            container.appendChild(tooltip);
+        }
+        return tooltip;
+    }
+
+    // Helper: Format latency seconds
+    function formatLatency(sec) {
+        const num = parseFloat(sec);
+        if (isNaN(num) || num <= 0) return '0s';
+        if (num < 60) return `${num}s`;
+        const m = Math.floor(num / 60);
+        const s = Math.round(num % 60);
+        return `${m}m ${s > 0 ? s + 's' : ''} (${num}s)`;
+    }
+
     // Render Interactive SVG Charts
     function renderTrendsCharts(data) {
         const series = data.series || [];
@@ -299,205 +500,322 @@
 
     function renderBarChart(container, series, primaryKey, secondaryKey) {
         if (!container) return;
-        if (series.length === 0) {
+        if (!series || series.length === 0) {
             container.innerHTML = `<div class="chart-loading">No conversation data in this period.</div>`;
             return;
         }
 
-        const width = 500;
-        const height = 220;
-        const padding = { top: 20, right: 15, bottom: 32, left: 35 };
-        const chartW = width - padding.left - padding.right;
-        const chartH = height - padding.top - padding.bottom;
+        const width = 520;
+        const height = 230;
+        const xMin = 45;
+        const xMax = 505;
+        const yTop = 20;
+        const yBase = 185;
+        const plotHeight = yBase - yTop; // 165px
+        const chartW = xMax - xMin;
 
-        const maxVal = Math.max(...series.map(s => s[primaryKey] || 0), 5);
-        const yTicks = [0, Math.ceil(maxVal / 2), maxVal];
+        // Calculate total & resolved for subtitle
+        let totalConv = 0;
+        let totalResolved = 0;
+        series.forEach(s => {
+            totalConv += (s[primaryKey] || 0);
+            totalResolved += (s[secondaryKey] || 0);
+        });
 
-        const barWidth = Math.max(Math.min((chartW / series.length) * 0.55, 20), 4);
-        const step = chartW / series.length;
+        const volSubtitle = document.getElementById('volSubtitle');
+        if (volSubtitle) {
+            const isHourly = series.length > 0 && series[0].hour !== undefined;
+            const cadence = isHourly ? 'Hourly' : 'Daily';
+            volSubtitle.textContent = `${totalConv.toLocaleString()} total • ${totalResolved.toLocaleString()} resolved (${cadence})`;
+        }
 
-        let gridSvg = yTicks.map(t => {
-            const y = padding.top + chartH - (t / maxVal) * chartH;
-            return `
-                <line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" class="chart-gridline" />
-                <text x="${padding.left - 6}" y="${y + 3}" text-anchor="end" class="chart-axis-text">${t}</text>
+        const maxVal = Math.max(...series.map(s => s[primaryKey] || 0), 0);
+        const scale = calculateNiceScale(maxVal, 5);
+
+        // Y-axis gridlines and labels
+        let gridLinesSvg = '';
+        scale.ticks.forEach(tickVal => {
+            const y = yBase - (tickVal / scale.max) * plotHeight;
+            const isBase = tickVal === 0;
+            const strokeAttr = isBase ? 'stroke="#e2e8f0" stroke-width="1"' : 'class="chart-gridline"';
+            gridLinesSvg += `
+                <line x1="${xMin}" y1="${y.toFixed(1)}" x2="${xMax}" y2="${y.toFixed(1)}" ${strokeAttr} />
+                <text x="${xMin - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="chart-axis-text">${tickVal.toLocaleString()}</text>
             `;
-        }).join('');
+        });
 
-        // Smart non-overlapping tick index generation
-        const maxTicks = Math.min(6, series.length);
+        const N = series.length;
+        const slotWidth = chartW / N;
+        const barWidth = Math.max(Math.min(slotWidth * 0.65, 24), 6);
+        const barRadius = Math.min(4, barWidth / 2);
+
+        // Smart X-axis tick generation
+        const maxTicks = Math.min(6, N);
         const tickIndices = new Set();
-        if (series.length <= 6) {
-            for (let i = 0; i < series.length; i++) tickIndices.add(i);
+        if (N <= 6) {
+            for (let i = 0; i < N; i++) tickIndices.add(i);
         } else {
             for (let i = 0; i < maxTicks; i++) {
-                const idx = Math.round(i * (series.length - 1) / (maxTicks - 1));
+                const idx = Math.round(i * (N - 1) / (maxTicks - 1));
                 tickIndices.add(idx);
             }
         }
 
-        let barsSvg = series.map((d, i) => {
-            const x = padding.left + i * step + (step - barWidth) / 2;
+        let barsSvg = '';
+        series.forEach((d, i) => {
+            const slotX = xMin + i * slotWidth;
+            const barX = slotX + (slotWidth - barWidth) / 2;
             const val = d[primaryKey] || 0;
-            const barH = (val / maxVal) * chartH;
-            const y = padding.top + chartH - barH;
+            const res = d[secondaryKey] || 0;
+            const barH = scale.max > 0 ? (val / scale.max) * plotHeight : 0;
+            const barY = yBase - barH;
 
-            const showLabel = tickIndices.has(i);
-            const labelSvg = showLabel ? `
-                <text x="${x + barWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-text">${d.label}</text>
-            ` : '';
+            // X-axis label
+            let labelSvg = '';
+            if (tickIndices.has(i)) {
+                labelSvg = `<text x="${slotX + slotWidth / 2}" y="${height - 10}" text-anchor="middle" class="chart-axis-text">${escapeHtml(d.label || '')}</text>`;
+            }
 
-            return `
-                <rect class="chart-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" 
-                    data-label="${escapeHtml(d.label)}" data-val="${val}" data-res="${d[secondaryKey] || 0}" data-date="${escapeHtml(d.date)}" />
-                ${labelSvg}
+            barsSvg += `
+                <g class="chart-column-group" data-index="${i}" data-label="${escapeHtml(d.label || '')}" data-date="${escapeHtml(d.date || d.label || '')}" data-val="${val}" data-res="${res}">
+                    <rect class="chart-bar-track" x="${barX.toFixed(1)}" y="${yTop}" width="${barWidth.toFixed(1)}" height="${plotHeight}" rx="${barRadius}" />
+                    ${val > 0 ? `
+                        <rect class="chart-bar" x="${barX.toFixed(1)}" y="${barY.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barH.toFixed(1)}" rx="${barRadius}" />
+                    ` : ''}
+                    ${labelSvg}
+                </g>
             `;
-        }).join('');
+        });
 
         container.innerHTML = `
             <svg class="svg-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
-                ${gridSvg}
+                <defs>
+                    <linearGradient id="volBarGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#818cf8" />
+                        <stop offset="100%" stop-color="#4f46e5" />
+                    </linearGradient>
+                </defs>
+                ${gridLinesSvg}
                 ${barsSvg}
             </svg>
-            <div class="chart-tooltip" style="display: none;"></div>
         `;
 
-        // Tooltip listeners
-        const tooltip = container.querySelector('.chart-tooltip');
-        container.querySelectorAll('.chart-bar').forEach(bar => {
-            bar.addEventListener('mouseenter', (e) => {
-                const date = bar.dataset.date || bar.dataset.label;
-                const val = bar.dataset.val;
-                const res = bar.dataset.res;
-                tooltip.innerHTML = `<strong>${date}</strong><br/>Total Chats: ${val}<br/>Resolved: ${res}`;
-                tooltip.style.display = 'block';
+        const tooltip = getOrCreateChartTooltip(container);
+        const colGroups = container.querySelectorAll('.chart-column-group');
+
+        colGroups.forEach(group => {
+            group.addEventListener('mouseenter', () => {
+                const date = group.dataset.date || group.dataset.label;
+                const val = parseInt(group.dataset.val, 10) || 0;
+                const res = parseInt(group.dataset.res, 10) || 0;
+                tooltip.innerHTML = `<strong>${date}</strong>Conversations: <b>${val.toLocaleString()}</b><br/>Resolved: <b>${res.toLocaleString()}</b>`;
+                tooltip.classList.add('show');
             });
-            bar.addEventListener('mousemove', (e) => {
+
+            group.addEventListener('mousemove', (e) => {
                 const rect = container.getBoundingClientRect();
-                tooltip.style.left = `${e.clientX - rect.left}px`;
-                tooltip.style.top = `${e.clientY - rect.top}px`;
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+                tooltip.style.left = `${mouseX}px`;
+                tooltip.style.top = `${mouseY}px`;
             });
-            bar.addEventListener('mouseleave', () => {
-                tooltip.style.display = 'none';
+
+            group.addEventListener('mouseleave', () => {
+                tooltip.classList.remove('show');
             });
         });
     }
 
     function renderLineChart(container, series, key) {
         if (!container) return;
-        if (series.length === 0) {
+        if (!series || series.length === 0) {
             container.innerHTML = `<div class="chart-loading">No latency records in this period.</div>`;
             return;
         }
 
-        const width = 500;
-        const height = 220;
-        const padding = { top: 20, right: 15, bottom: 32, left: 35 };
-        const chartW = width - padding.left - padding.right;
-        const chartH = height - padding.top - padding.bottom;
+        const width = 520;
+        const height = 230;
+        const xMin = 45;
+        const xMax = 505;
+        const yTop = 20;
+        const yBase = 185;
+        const plotHeight = yBase - yTop; // 165px
+        const chartW = xMax - xMin;
 
-        const maxVal = Math.max(...series.map(s => s[key] || 0), 2.0);
-        const yTicks = [0, (maxVal / 2).toFixed(1), maxVal.toFixed(1)];
+        // Calculate average latency across days with data
+        let latencySum = 0;
+        let latencyDays = 0;
+        series.forEach(s => {
+            const v = parseFloat(s[key]) || 0;
+            if (v > 0) {
+                latencySum += v;
+                latencyDays++;
+            }
+        });
+        const periodAvg = latencyDays > 0 ? (latencySum / latencyDays).toFixed(1) : 0;
+        const respSubtitle = document.getElementById('respSubtitle');
+        if (respSubtitle) {
+            const isHourly = series.length > 0 && series[0].hour !== undefined;
+            const cadence = isHourly ? 'Hourly' : 'Daily';
+            respSubtitle.textContent = `${formatLatency(periodAvg)} average response time (${cadence})`;
+        }
 
-        const step = chartW / Math.max(series.length - 1, 1);
+        const maxVal = Math.max(...series.map(s => parseFloat(s[key]) || 0), 0);
+        const scale = calculateNiceScale(maxVal, 5);
 
-        let gridSvg = yTicks.map(t => {
-            const y = padding.top + chartH - (t / maxVal) * chartH;
-            return `
-                <line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" class="chart-gridline" />
-                <text x="${padding.left - 6}" y="${y + 3}" text-anchor="end" class="chart-axis-text">${t}s</text>
+        // Format scale label (e.g. 30s, 60s, 120s)
+        function formatTickLabel(v) {
+            if (v === 0) return '0s';
+            if (v < 60) return `${v}s`;
+            const m = Math.floor(v / 60);
+            const remS = Math.round(v % 60);
+            return remS > 0 ? `${m}m ${remS}s` : `${m}m`;
+        }
+
+        // Y-axis gridlines and labels
+        let gridLinesSvg = '';
+        scale.ticks.forEach(tickVal => {
+            const y = yBase - (tickVal / scale.max) * plotHeight;
+            const isBase = tickVal === 0;
+            const strokeAttr = isBase ? 'stroke="#e2e8f0" stroke-width="1"' : 'class="chart-gridline"';
+            gridLinesSvg += `
+                <line x1="${xMin}" y1="${y.toFixed(1)}" x2="${xMax}" y2="${y.toFixed(1)}" ${strokeAttr} />
+                <text x="${xMin - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="chart-axis-text">${formatTickLabel(tickVal)}</text>
             `;
-        }).join('');
-
-        const points = series.map((d, i) => {
-            const x = padding.left + i * step;
-            const val = d[key] || 0;
-            const y = padding.top + chartH - (val / maxVal) * chartH;
-            return { x, y, val, label: d.label, date: d.date };
         });
 
-        const linePath = points.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(' ');
-        const areaPath = `${linePath} L ${points[points.length - 1].x} ${padding.top + chartH} L ${points[0].x} ${padding.top + chartH} Z`;
+        const N = series.length;
+        const points = series.map((s, i) => {
+            const x = N === 1 ? (xMin + xMax) / 2 : xMin + (i / (N - 1)) * chartW;
+            const val = parseFloat(s[key]) || 0;
+            const y = scale.max > 0 ? yBase - (val / scale.max) * plotHeight : yBase;
+            return {
+                x,
+                y,
+                val,
+                label: s.label || s.date || '',
+                date: s.date || s.label || ''
+            };
+        });
 
-        // Smart non-overlapping tick index generation
-        const maxTicks = Math.min(6, series.length);
+        // Smart X-axis tick generation
+        const maxTicks = Math.min(6, N);
         const tickIndices = new Set();
-        if (series.length <= 6) {
-            for (let i = 0; i < series.length; i++) tickIndices.add(i);
+        if (N <= 6) {
+            for (let i = 0; i < N; i++) tickIndices.add(i);
         } else {
             for (let i = 0; i < maxTicks; i++) {
-                const idx = Math.round(i * (series.length - 1) / (maxTicks - 1));
+                const idx = Math.round(i * (N - 1) / (maxTicks - 1));
                 tickIndices.add(idx);
             }
         }
 
-        let pointsSvg = points.map((p, i) => {
-            const showLabel = tickIndices.has(i);
-            const labelSvg = showLabel ? `
-                <text x="${p.x}" y="${height - 8}" text-anchor="middle" class="chart-axis-text">${p.label}</text>
-            ` : '';
+        let xAxisLabelsSvg = '';
+        points.forEach((p, i) => {
+            if (tickIndices.has(i)) {
+                xAxisLabelsSvg += `<text x="${p.x.toFixed(1)}" y="${height - 10}" text-anchor="middle" class="chart-axis-text">${escapeHtml(p.label)}</text>`;
+            }
+        });
 
-            return `
-                <circle class="chart-point" cx="${p.x}" cy="${p.y}" r="3.5" data-label="${escapeHtml(p.label)}" data-val="${p.val}" data-date="${escapeHtml(p.date || p.label)}" />
-                ${labelSvg}
-            `;
-        }).join('');
+        const linePath = generateSmoothSpline(points, yBase);
+        const firstPt = points[0];
+        const lastPt = points[points.length - 1];
+        const areaPath = `${linePath} L ${lastPt.x.toFixed(1)} ${yBase} L ${firstPt.x.toFixed(1)} ${yBase} Z`;
+
+        // Render point circles only when val > 0 or when short series
+        let pointsSvg = '';
+        points.forEach(p => {
+            if (p.val > 0 || N <= 7) {
+                pointsSvg += `<circle class="chart-point" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" data-val="${p.val}" data-date="${escapeHtml(p.date)}" />`;
+            }
+        });
 
         container.innerHTML = `
             <svg class="svg-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
                 <defs>
-                    <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#7f56d9" stop-opacity="0.35" />
+                    <linearGradient id="respAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#7f56d9" stop-opacity="0.30" />
                         <stop offset="100%" stop-color="#7f56d9" stop-opacity="0.0" />
                     </linearGradient>
                 </defs>
-                ${gridSvg}
-                <path d="${areaPath}" class="chart-area" />
+                ${gridLinesSvg}
+                ${xAxisLabelsSvg}
+                <path d="${areaPath}" fill="url(#respAreaGradient)" />
                 <path d="${linePath}" class="chart-line" />
                 ${pointsSvg}
+                <line class="chart-hover-line" x1="0" y1="${yTop}" x2="0" y2="${yBase}" />
+                <circle class="chart-hover-dot" cx="0" cy="0" r="4.5" />
             </svg>
-            <div class="chart-tooltip" style="display: none;"></div>
         `;
 
-        // Tooltip listeners
-        const tooltip = container.querySelector('.chart-tooltip');
-        container.querySelectorAll('.chart-point').forEach(pt => {
-            pt.addEventListener('mouseenter', (e) => {
-                const date = pt.dataset.date || pt.dataset.label;
-                const val = pt.dataset.val;
-                tooltip.innerHTML = `<strong>${date}</strong><br/>Avg Response: ${val}s`;
-                tooltip.style.display = 'block';
+        const tooltip = getOrCreateChartTooltip(container);
+        const svgEl = container.querySelector('.svg-chart');
+        const hoverLine = container.querySelector('.chart-hover-line');
+        const hoverDot = container.querySelector('.chart-hover-dot');
+
+        svgEl.addEventListener('mousemove', (e) => {
+            const rect = svgEl.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const relX = (mouseX / rect.width) * width;
+
+            // Find closest data point
+            let closest = points[0];
+            let minDiff = Infinity;
+            points.forEach(p => {
+                const diff = Math.abs(p.x - relX);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    closest = p;
+                }
             });
-            pt.addEventListener('mousemove', (e) => {
-                const rect = container.getBoundingClientRect();
-                tooltip.style.left = `${e.clientX - rect.left}px`;
-                tooltip.style.top = `${e.clientY - rect.top}px`;
-            });
-            pt.addEventListener('mouseleave', () => {
-                tooltip.style.display = 'none';
-            });
+
+            if (closest) {
+                hoverLine.setAttribute('x1', closest.x.toFixed(1));
+                hoverLine.setAttribute('x2', closest.x.toFixed(1));
+                hoverLine.style.opacity = '1';
+
+                hoverDot.setAttribute('cx', closest.x.toFixed(1));
+                hoverDot.setAttribute('cy', closest.y.toFixed(1));
+                hoverDot.style.opacity = '1';
+
+                tooltip.innerHTML = `<strong>${closest.date}</strong>Avg Response: <b>${formatLatency(closest.val)}</b>`;
+                tooltip.style.left = `${(closest.x / width) * rect.width}px`;
+                tooltip.style.top = `${(closest.y / height) * rect.height}px`;
+                tooltip.classList.add('show');
+            }
+        });
+
+        svgEl.addEventListener('mouseleave', () => {
+            hoverLine.style.opacity = '0';
+            hoverDot.style.opacity = '0';
+            tooltip.classList.remove('show');
         });
     }
 
-    // Render Agent Performance List
+    // Render Agent Performance List (Active Agents Only)
     function renderAgentPerformance(agents) {
         if (!agentPerformanceList) return;
 
-        if (agents.length === 0) {
-            agentPerformanceList.innerHTML = `<div class="loading-state-box">No active AI agents configured yet.</div>`;
+        // Strictly filter only ACTIVE agents
+        const activeAgents = (agents || []).filter(a => a.bot_status === 'active');
+
+        if (activeAgents.length === 0) {
+            agentPerformanceList.innerHTML = `<div class="loading-state-box">No active AI agents found for this workspace.</div>`;
             return;
         }
 
-        agentPerformanceList.innerHTML = agents.map(a => {
+        agentPerformanceList.innerHTML = activeAgents.map(a => {
             const share = a.volume_share_pct || 0;
             const resRate = a.resolution_rate_pct || 0;
             const respStr = a.formatted_response_time || (a.avg_response_time_sec !== null ? `${a.avg_response_time_sec}s` : 'N/A');
+            const isSelected = state.botId === a.bot_id;
+
             return `
-                <div class="agent-perf-item">
+                <div class="agent-perf-item ${isSelected ? 'selected' : ''}" data-bot-id="${a.bot_id}" title="Click to filter analytics for ${escapeHtml(a.bot_name)}">
                     <div class="agent-perf-info">
                         <div class="agent-name-wrap">
                             <span class="agent-name">${escapeHtml(a.bot_name)}</span>
-                            <span class="agent-status-badge ${a.bot_status === 'active' ? 'active' : ''}">${a.bot_status}</span>
+                            <span class="agent-status-badge active"><span class="agent-status-dot"></span>Active</span>
                         </div>
                         <div class="agent-metrics-row">
                             <span>${share}% volume</span>
@@ -510,6 +828,21 @@
                 </div>
             `;
         }).join('');
+
+        // Bind click on agent performance items to quick filter
+        agentPerformanceList.querySelectorAll('.agent-perf-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const clickedBotId = parseInt(item.dataset.botId, 10);
+                if (state.botId === clickedBotId) {
+                    state.botId = 0;
+                    filterAgent.value = "0";
+                } else {
+                    state.botId = clickedBotId;
+                    filterAgent.value = String(clickedBotId);
+                }
+                fetchAllAnalytics();
+            });
+        });
     }
 
     // Render Conversion Funnel

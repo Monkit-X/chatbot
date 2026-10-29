@@ -10,6 +10,8 @@ use InvalidArgumentException;
 use PDO;
 use RuntimeException;
 use Throwable;
+use App\Services\MailService;
+use App\Security\RateLimiter;
 
 class SettingsService
 {
@@ -133,6 +135,22 @@ class SettingsService
         self::logAudit($pdo, $organizationId, $userId, 'security.password_changed', 'user', $userId, [
             'status' => 'success',
         ]);
+
+        try {
+            $userQuery = $pdo->prepare('SELECT name, email FROM users WHERE id = :id LIMIT 1');
+            $userQuery->execute([':id' => $userId]);
+            $userData = $userQuery->fetch(PDO::FETCH_ASSOC);
+            if ($userData && !empty($userData['email'])) {
+                MailService::sendPasswordChangedAlert(
+                    $userData['email'],
+                    $userData['name'] ?? 'User',
+                    $_SERVER['REMOTE_ADDR'] ?? 'Unknown',
+                    $_SERVER['HTTP_USER_AGENT'] ?? 'Web Browser'
+                );
+            }
+        } catch (Throwable $mailEx) {
+            // Keep going
+        }
 
         return [
             'success' => true,

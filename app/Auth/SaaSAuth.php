@@ -78,7 +78,8 @@ class SaaSAuth
     public static function login(
         int $userId,
         int $organizationId,
-        int $roleId
+        int $roleId,
+        bool $remember = false
     ): void {
         self::startSession();
 
@@ -88,6 +89,20 @@ class SaaSAuth
         $_SESSION[self::SESSION_ORGANIZATION_ID] = $organizationId;
         $_SESSION[self::SESSION_ROLE_ID] = $roleId;
         $_SESSION[self::SESSION_AUTHENTICATED] = true;
+
+        if ($remember) {
+            $cookieParams = session_get_cookie_params();
+            $lifetime = 30 * 86400; // 30 days
+            setcookie(
+                session_name(),
+                session_id(),
+                time() + $lifetime,
+                $cookieParams['path'] ?? '/',
+                $cookieParams['domain'] ?? '',
+                $cookieParams['secure'] ?? false,
+                $cookieParams['httponly'] ?? true
+            );
+        }
     }
 
     public static function logout(): void

@@ -66,6 +66,7 @@ try {
         'NEW',
         'CONTACTED',
         'QUALIFIED',
+        'PROPOSAL',
         'CONVERTED',
         'LOST'
     ];
@@ -131,6 +132,22 @@ try {
         $params[':assigned_user_id'] = $assignedUserId;
     }
 
+    /*
+     * Optional source filter.
+     */
+    $source = trim((string)($_GET['source'] ?? ''));
+    if ($source !== '' && strtolower($source) !== 'all') {
+        $sourceLower = strtolower($source);
+        if ($sourceLower === 'website' || $sourceLower === 'widget') {
+            $where[] = '(JSON_UNQUOTE(JSON_EXTRACT(l.metadata, "$.source")) IN ("widget", "website") OR c.source IN ("widget", "website") OR l.metadata LIKE "%widget%" OR l.metadata LIKE "%website%")';
+        } else {
+            $where[] = '(JSON_UNQUOTE(JSON_EXTRACT(l.metadata, "$.source")) LIKE :source_exact OR c.source LIKE :source_c OR l.metadata LIKE :source_meta)';
+            $params[':source_exact'] = '%' . $sourceLower . '%';
+            $params[':source_c'] = '%' . $sourceLower . '%';
+            $params[':source_meta'] = '%' . $sourceLower . '%';
+        }
+    }
+
     if ($search !== '') {
         $where[] = "(
             l.name LIKE :search_name
@@ -164,6 +181,8 @@ try {
         FROM leads l
         INNER JOIN bots b
             ON b.id = l.bot_id
+        LEFT JOIN contacts c
+            ON c.id = l.contact_id
         WHERE {$whereSql}
     ";
 
@@ -191,11 +210,14 @@ try {
             l.assigned_user_id,
             u.name AS assignee_name,
             u.email AS assignee_email,
+            c.source AS contact_source,
             l.metadata,
             l.created_at
         FROM leads l
         INNER JOIN bots b
             ON b.id = l.bot_id
+        LEFT JOIN contacts c
+            ON c.id = l.contact_id
         LEFT JOIN users u
             ON u.id = l.assigned_user_id
         WHERE {$whereSql}
@@ -264,9 +286,51 @@ try {
         )
         : 0;
 
+    /*
+     * Calculate pipeline stage counts for this customer's organization.
+     * Respects optional bot_id filter if the customer selected a specific agent.
+     */
+    $pipelineWhere = ['b.organization_id = :pipeline_org_id'];
+    $pipelineParams = [':pipeline_org_id' => $organizationId];
+    if ($botId !== null) {
+        $pipelineWhere[] = 'l.bot_id = :pipeline_bot_id';
+        $pipelineParams[':pipeline_bot_id'] = $botId;
+    }
+    $pipelineWhereSql = implode(' AND ', $pipelineWhere);
+
+    $pipelineSql = "
+        SELECT
+            SUM(CASE WHEN UPPER(l.status) = 'NEW' THEN 1 ELSE 0 END) AS total_new,
+            SUM(CASE WHEN UPPER(l.status) = 'CONTACTED' THEN 1 ELSE 0 END) AS total_contacted,
+            SUM(CASE WHEN UPPER(l.status) = 'QUALIFIED' THEN 1 ELSE 0 END) AS total_qualified,
+            SUM(CASE WHEN UPPER(l.status) = 'PROPOSAL' THEN 1 ELSE 0 END) AS total_proposal,
+            SUM(CASE WHEN UPPER(l.status) = 'CONVERTED' THEN 1 ELSE 0 END) AS total_converted,
+            SUM(CASE WHEN UPPER(l.status) = 'LOST' THEN 1 ELSE 0 END) AS total_lost,
+            COUNT(l.id) AS total_pipeline_leads
+        FROM leads l
+        INNER JOIN bots b
+            ON b.id = l.bot_id
+        WHERE {$pipelineWhereSql}
+    ";
+
+    $pipelineStmt = $db->prepare($pipelineSql);
+    $pipelineStmt->execute($pipelineParams);
+    $pipelineCounts = $pipelineStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    $pipeline = [
+        'new' => (int)($pipelineCounts['total_new'] ?? 0),
+        'contacted' => (int)($pipelineCounts['total_contacted'] ?? 0),
+        'qualified' => (int)($pipelineCounts['total_qualified'] ?? 0),
+        'proposal' => (int)($pipelineCounts['total_proposal'] ?? 0),
+        'converted' => (int)($pipelineCounts['total_converted'] ?? 0),
+        'lost' => (int)($pipelineCounts['total_lost'] ?? 0),
+        'total' => (int)($pipelineCounts['total_pipeline_leads'] ?? 0)
+    ];
+
     echo json_encode([
         'success' => true,
         'leads' => $leads,
+        'pipeline' => $pipeline,
         'pagination' => [
             'page' => $page,
             'per_page' => $perPage,

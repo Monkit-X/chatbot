@@ -1,64 +1,52 @@
 <?php
 
+declare(strict_types=1);
+
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
+use App\Config\Config;
 use App\Database\Database;
+use App\Services\MailService;
 use App\Security\RateLimiter;
 
 SaaSAuth::startSession();
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
 try {
-
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         http_response_code(405);
-
         echo json_encode([
             'success' => false,
             'error' => 'Method not allowed'
         ]);
-
         exit;
     }
 
-    $input = json_decode(
-        file_get_contents('php://input'),
-        true
-    );
-
+    $input = json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) {
         $input = [];
     }
 
-    $email = trim(
-        strtolower($input['email'] ?? '')
-    );
-
-    $password = (string) (
-        $input['password'] ?? ''
-    );
+    $email = trim(strtolower((string) ($input['email'] ?? '')));
+    $password = (string) ($input['password'] ?? '');
 
     if ($email === '' || $password === '') {
         http_response_code(400);
-
         echo json_encode([
             'success' => false,
             'error' => 'Email and password are required'
         ]);
-
         exit;
     }
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         http_response_code(400);
-
         echo json_encode([
             'success' => false,
             'error' => 'Invalid email or password'
         ]);
-
         exit;
     }
 
@@ -86,6 +74,7 @@ try {
             u.email,
             u.password_hash,
             u.status AS user_status,
+            u.email_verified_at,
             om.organization_id,
             om.role_id,
             o.name AS organization_name,
@@ -102,39 +91,82 @@ try {
          WHERE u.email = ?
          LIMIT 1'
     );
-
-    $stmt->execute([
-        $email
-    ]);
-
+    $stmt->execute([$email]);
     $user = $stmt->fetch();
 
     if (
         !$user ||
         $user['user_status'] !== 'active' ||
         $user['organization_status'] !== 'active' ||
-        !password_verify(
-            $password,
-            $user['password_hash']
-        )
+        !password_verify($password, $user['password_hash'])
     ) {
         RateLimiter::hit($rateLimitKey, 300);
         http_response_code(401);
-
         echo json_encode([
             'success' => false,
             'error' => 'Invalid email or password'
         ]);
+        exit;
+    }
 
+    // Check email verification requirement
+    $verificationRequired = Config::getBool('MAIL_VERIFICATION_REQUIRED', true);
+    if ($verificationRequired && empty($user['email_verified_at'])) {
+        // Look for existing active OTP code or generate fresh
+        $stmtActive = $pdo->prepare(
+            'SELECT id, otp_code, expires_at 
+             FROM email_verifications 
+             WHERE user_id = ? AND type = "signup_otp" AND used_at IS NULL AND expires_at > NOW() 
+             ORDER BY id DESC LIMIT 1'
+        );
+        $stmtActive->execute([(int) $user['user_id']]);
+        $activeVerif = $stmtActive->fetch();
+
+        if ($activeVerif) {
+            $otpCode = (string) $activeVerif['otp_code'];
+        } else {
+            $otpCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+            $expiresAt = date('Y-m-d H:i:s', time() + (15 * 60));
+            $resendAvailableAt = date('Y-m-d H:i:s', time() + 60);
+
+            $stmtVerif = $pdo->prepare(
+                'INSERT INTO email_verifications (user_id, email, otp_code, type, attempts, max_attempts, resend_available_at, expires_at, created_at)
+                 VALUES (?, ?, ?, "signup_otp", 0, 5, ?, ?, NOW())'
+            );
+            $stmtVerif->execute([(int) $user['user_id'], $email, $otpCode, $resendAvailableAt, $expiresAt]);
+        }
+
+        try {
+            MailService::sendSignupOtp($email, $user['name'], $otpCode, 15);
+        } catch (\Throwable $e) {
+            // Keep going
+        }
+
+        http_response_code(403);
+        $resp = [
+            'success' => false,
+            'unverified' => true,
+            'email' => $email,
+            'error' => 'Email verification is required before you can access your workspace. A verification code has been dispatched to your email.'
+        ];
+
+        if (Config::isLocal() && !Config::getBool('MAIL_ENABLED', false)) {
+            $resp['mock_otp'] = $otpCode;
+        }
+
+        echo json_encode($resp);
         exit;
     }
 
     RateLimiter::reset($rateLimitKey);
 
+    $remember = !empty($input['remember']);
+
     SaaSAuth::login(
         (int) $user['user_id'],
         (int) $user['organization_id'],
-        (int) $user['role_id']
+        (int) $user['role_id'],
+        $remember
     );
 
     $update = $pdo->prepare(
@@ -142,7 +174,6 @@ try {
          SET last_login_at = CURRENT_TIMESTAMP
          WHERE id = ?'
     );
-
     $update->execute([
         (int) $user['user_id']
     ]);
@@ -165,13 +196,10 @@ try {
             'name' => $user['role_name']
         ]
     ]);
-
-} catch (Throwable $e) {
-
+} catch (\Throwable $e) {
     http_response_code(500);
-
     echo json_encode([
         'success' => false,
-        'error' => 'Internal server error'
+        'error' => 'Internal server error: ' . $e->getMessage()
     ]);
 }

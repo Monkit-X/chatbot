@@ -328,10 +328,95 @@
         }
     }
 
+    /**
+     * Compute clean, human-readable Y-axis scale ticks
+     */
+    function calculateNiceScale(maxVal, targetTicks = 5) {
+        if (!maxVal || maxVal <= 0) {
+            return { max: 4, ticks: [4, 3, 2, 1, 0] };
+        }
+        if (maxVal <= 4) {
+            return { max: 4, ticks: [4, 3, 2, 1, 0] };
+        }
+
+        const roughStep = maxVal / (targetTicks - 1);
+        const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+        const normalized = roughStep / magnitude;
+
+        let niceStep;
+        if (normalized <= 1.2) niceStep = 1 * magnitude;
+        else if (normalized <= 2.5) niceStep = 2 * magnitude;
+        else if (normalized <= 5) niceStep = 5 * magnitude;
+        else niceStep = 10 * magnitude;
+
+        const niceMax = Math.ceil(maxVal / niceStep) * niceStep;
+        const ticks = [];
+        for (let v = niceMax; v >= 0; v -= niceStep) {
+            ticks.push(v);
+        }
+        return { max: niceMax, ticks };
+    }
+
+    /**
+     * Generate smooth monotonic cubic bezier curve clamped to baseline
+     */
+    function generateSmoothSpline(points, yBase) {
+        if (!points || points.length === 0) return '';
+        if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+        if (points.length === 2) {
+            return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
+        }
+
+        let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+        for (let i = 0; i < points.length - 1; i++) {
+            const p0 = points[Math.max(0, i - 1)];
+            const p1 = points[i];
+            const p2 = points[i + 1];
+            const p3 = points[Math.min(points.length - 1, i + 2)];
+
+            const dx = p2.x - p1.x;
+            let dy1 = (p2.y - p0.y) / 2;
+            let dy2 = (p3.y - p1.y) / 2;
+
+            // Flat clamp when both points sit on or near baseline
+            if (p1.y >= yBase - 0.5 && p2.y >= yBase - 0.5) {
+                dy1 = 0;
+                dy2 = 0;
+            }
+
+            const cp1x = p1.x + dx / 3;
+            let cp1y = p1.y + dy1 / 3;
+            const cp2x = p2.x - dx / 3;
+            let cp2y = p2.y - dy2 / 3;
+
+            cp1y = Math.min(yBase, Math.max(15, cp1y));
+            cp2y = Math.min(yBase, Math.max(15, cp2y));
+
+            d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+        }
+        return d;
+    }
+
+    /**
+     * Get or create floating chart tooltip
+     */
+    function getOrCreateChartTooltip(container) {
+        let tooltip = container.querySelector('.chart-floating-tooltip');
+        if (!tooltip) {
+            tooltip = document.createElement('div');
+            tooltip.className = 'chart-floating-tooltip';
+            container.appendChild(tooltip);
+        }
+        return tooltip;
+    }
+
     function renderConversationsSvg(series) {
         if (!convosChartContainer) return;
 
+        const summaryEl = document.getElementById('convosChartSummary');
+
         if (!series || series.length === 0) {
+            if (summaryEl) summaryEl.textContent = '0 conversations';
             convosChartContainer.innerHTML = `
                 <div style="height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dash-text-muted); font-size: 13px;">
                     No conversation data for this period
@@ -340,42 +425,59 @@
             return;
         }
 
-        const maxVal = Math.max(...series.map(s => s.conversations || 0), 1);
+        const totalConvos = series.reduce((acc, s) => acc + (s.conversations || 0), 0);
+        const totalResolved = series.reduce((acc, s) => acc + (s.resolved || 0), 0);
+        if (summaryEl) {
+            summaryEl.textContent = totalConvos > 0
+                ? `${totalConvos.toLocaleString()} total • ${totalResolved.toLocaleString()} resolved`
+                : '0 conversations recorded';
+        }
+
+        const maxVal = Math.max(...series.map(s => s.conversations || 0), 0);
+        const scale = calculateNiceScale(maxVal, 5);
+
         const N = series.length;
-        const xMin = 40;
-        const xMax = 470;
-        const yBase = 190;
-        const yTop = 40;
-        const plotHeight = yBase - yTop; // 150px
+        const xMin = 48;
+        const xMax = 485;
+        const yTop = 25;
+        const yBase = 185;
+        const plotHeight = yBase - yTop; // 160px
 
         // Map series to coordinates
         const points = series.map((s, i) => {
             const x = N === 1 ? (xMin + xMax) / 2 : xMin + (i / (N - 1)) * (xMax - xMin);
             const val = s.conversations || 0;
-            const y = yBase - (val / maxVal) * plotHeight;
-            return { x, y, val, label: s.label };
+            const y = yBase - (val / scale.max) * plotHeight;
+            return {
+                x,
+                y,
+                val,
+                label: s.label || s.date || '',
+                date: s.date || s.label || '',
+                resolved: s.resolved || 0,
+                avgSec: s.avg_response_time_sec || 0
+            };
         });
 
-        // Generate smooth cubic bezier SVG path
-        let linePath = `M ${points[0].x} ${points[0].y}`;
-        for (let i = 0; i < points.length - 1; i++) {
-            const p0 = points[i === 0 ? 0 : i - 1];
-            const p1 = points[i];
-            const p2 = points[i + 1];
-            const p3 = points[i + 2] || p2;
+        // Gridlines and Y-axis scale labels
+        let gridLinesSvg = '';
+        scale.ticks.forEach(tickVal => {
+            const y = yBase - (tickVal / scale.max) * plotHeight;
+            const isBase = tickVal === 0;
+            const lineClass = isBase ? '' : 'class="chart-grid-line"';
+            const strokeAttr = isBase ? 'stroke="#e2e8f0" stroke-width="1"' : '';
 
-            const cp1x = p1.x + (p2.x - p0.x) / 6;
-            const cp1y = p1.y + (p2.y - p0.y) / 6;
-            const cp2x = p2.x - (p3.x - p1.x) / 6;
-            const cp2y = p2.y - (p3.y - p1.y) / 6;
+            gridLinesSvg += `
+                <line x1="${xMin - 3}" y1="${y.toFixed(1)}" x2="${xMax}" y2="${y.toFixed(1)}" ${lineClass} ${strokeAttr}/>
+                <text x="${xMin - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="chart-axis-text">${tickVal.toLocaleString()}</text>
+            `;
+        });
 
-            linePath += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-        }
-
-        // Area path
+        // Smooth cubic bezier spline
+        const linePath = generateSmoothSpline(points, yBase);
         const firstPt = points[0];
         const lastPt = points[points.length - 1];
-        const areaPath = `${linePath} L ${lastPt.x} ${yBase} L ${firstPt.x} ${yBase} Z`;
+        const areaPath = `${linePath} L ${lastPt.x.toFixed(1)} ${yBase} L ${firstPt.x.toFixed(1)} ${yBase} Z`;
 
         // Select evenly spaced axis labels (approx 5 to 6 labels)
         const step = Math.max(1, Math.floor(N / 5));
@@ -389,36 +491,99 @@
 
         const labelsSvg = axisIndices.map(idx => {
             const pt = points[idx];
-            return `<text x="${pt.x.toFixed(1)}" y="210" text-anchor="middle" class="chart-axis-text">${escapeHtml(pt.label)}</text>`;
+            return `<text x="${pt.x.toFixed(1)}" y="206" text-anchor="middle" class="chart-axis-text">${escapeHtml(pt.label)}</text>`;
         }).join('');
 
-        // Interactive point circles
-        const circlesSvg = points.map(pt => `
-            <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" class="chart-point">
-                <title>${escapeHtml(pt.label)}: ${pt.val} conversation${pt.val !== 1 ? 's' : ''}</title>
-            </circle>
-        `).join('');
+        // Render point circles ONLY for active points (val > 0) or small N to avoid bottom line clutter
+        const showAllPoints = N <= 7;
+        const circlesSvg = points.map((pt, i) => {
+            if (!showAllPoints && pt.val <= 0) return '';
+            return `
+                <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="3.5" class="chart-point" data-idx="${i}">
+                    <title>${escapeHtml(pt.label)}: ${pt.val} conversation${pt.val !== 1 ? 's' : ''}</title>
+                </circle>
+            `;
+        }).join('');
 
         convosChartContainer.innerHTML = `
             <svg class="chart-svg" viewBox="0 0 500 220" preserveAspectRatio="none">
                 <defs>
                     <linearGradient id="conversationsGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#6366f1" stop-opacity="0.45"/>
+                        <stop offset="0%" stop-color="#6366f1" stop-opacity="0.32"/>
+                        <stop offset="60%" stop-color="#6366f1" stop-opacity="0.08"/>
                         <stop offset="100%" stop-color="#6366f1" stop-opacity="0.0"/>
                     </linearGradient>
                 </defs>
-                <line x1="30" y1="40" x2="480" y2="40" class="chart-grid-line"/>
-                <line x1="30" y1="90" x2="480" y2="90" class="chart-grid-line"/>
-                <line x1="30" y1="140" x2="480" y2="140" class="chart-grid-line"/>
-                <line x1="30" y1="190" x2="480" y2="190" stroke="#e2e8f0" stroke-width="1"/>
+
+                ${gridLinesSvg}
 
                 <path d="${areaPath}" class="chart-area" id="convosChartArea"/>
                 <path d="${linePath}" class="chart-line" id="convosChartLine"/>
 
                 ${circlesSvg}
                 ${labelsSvg}
+
+                <!-- Interactive Tracker -->
+                <line id="convosHoverLine" class="chart-hover-line" y1="${yTop}" y2="${yBase}" x1="0" x2="0"/>
+                <circle id="convosHoverDot" class="chart-hover-dot" cx="0" cy="0" r="5.5"/>
             </svg>
         `;
+
+        // Interactive mouse hover tracking
+        const tooltip = getOrCreateChartTooltip(convosChartContainer);
+        const svgEl = convosChartContainer.querySelector('.chart-svg');
+        const hoverLine = convosChartContainer.querySelector('#convosHoverLine');
+        const hoverDot = convosChartContainer.querySelector('#convosHoverDot');
+
+        if (svgEl) {
+            svgEl.addEventListener('mousemove', (e) => {
+                const rect = svgEl.getBoundingClientRect();
+                const mouseSvgX = ((e.clientX - rect.left) / rect.width) * 500;
+
+                // Find nearest point
+                let nearest = points[0];
+                let minDist = Math.abs(mouseSvgX - nearest.x);
+                for (let i = 1; i < points.length; i++) {
+                    const dist = Math.abs(mouseSvgX - points[i].x);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        nearest = points[i];
+                    }
+                }
+
+                if (nearest) {
+                    hoverLine.setAttribute('x1', nearest.x.toFixed(1));
+                    hoverLine.setAttribute('x2', nearest.x.toFixed(1));
+                    hoverLine.classList.add('visible');
+
+                    hoverDot.setAttribute('cx', nearest.x.toFixed(1));
+                    hoverDot.setAttribute('cy', nearest.y.toFixed(1));
+                    hoverDot.classList.add('visible');
+
+                    tooltip.innerHTML = `
+                        <div class="tooltip-header">${escapeHtml(nearest.label)}</div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-dot" style="background:#6366f1;"></span>
+                            <span>${nearest.val.toLocaleString()} Conversation${nearest.val !== 1 ? 's' : ''}</span>
+                        </div>
+                        ${nearest.resolved > 0 ? `<div style="font-size:11px; color:#94a3b8; margin-top:3px;">${nearest.resolved.toLocaleString()} resolved</div>` : ''}
+                    `;
+
+                    // Calculate percentage position
+                    const pctX = (nearest.x / 500) * 100;
+                    const pctY = (nearest.y / 220) * 100;
+                    tooltip.style.left = `${pctX}%`;
+                    tooltip.style.top = `${pctY}%`;
+                    tooltip.classList.add('visible');
+                }
+            });
+
+            svgEl.addEventListener('mouseleave', () => {
+                hoverLine.classList.remove('visible');
+                hoverDot.classList.remove('visible');
+                tooltip.classList.remove('visible');
+            });
+        }
     }
 
     /**
@@ -455,7 +620,10 @@
     function renderLeadsSvg(series) {
         if (!leadsChartContainer) return;
 
+        const summaryEl = document.getElementById('leadsChartSummary');
+
         if (!series || series.length === 0) {
+            if (summaryEl) summaryEl.textContent = '0 leads';
             leadsChartContainer.innerHTML = `
                 <div style="height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dash-text-muted); font-size: 13px;">
                     No lead data for this period
@@ -464,28 +632,58 @@
             return;
         }
 
-        const maxVal = Math.max(...series.map(s => s.leads || 0), 1);
-        const N = series.length;
-        const xMin = 40;
-        const xMax = 470;
-        const yBase = 190;
-        const yTop = 40;
-        const plotHeight = yBase - yTop; // 150px
+        const totalLeads = series.reduce((acc, s) => acc + (s.leads || 0), 0);
+        const totalQualified = series.reduce((acc, s) => acc + (s.qualified || 0), 0);
+        if (summaryEl) {
+            summaryEl.textContent = totalLeads > 0
+                ? `${totalLeads.toLocaleString()} total • ${totalQualified.toLocaleString()} qualified`
+                : '0 leads captured';
+        }
 
-        const availableWidth = (xMax - xMin) / N;
-        const barWidth = Math.max(4, Math.min(22, availableWidth * 0.65));
+        const maxVal = Math.max(...series.map(s => s.leads || 0), 0);
+        const scale = calculateNiceScale(maxVal, 5);
+
+        const N = series.length;
+        const xMin = 48;
+        const xMax = 485;
+        const yTop = 25;
+        const yBase = 185;
+        const plotHeight = yBase - yTop; // 160px
+
+        // Gridlines and Y-axis scale labels
+        let gridLinesSvg = '';
+        scale.ticks.forEach(tickVal => {
+            const y = yBase - (tickVal / scale.max) * plotHeight;
+            const isBase = tickVal === 0;
+            const lineClass = isBase ? '' : 'class="chart-grid-line"';
+            const strokeAttr = isBase ? 'stroke="#e2e8f0" stroke-width="1"' : '';
+
+            gridLinesSvg += `
+                <line x1="${xMin - 3}" y1="${y.toFixed(1)}" x2="${xMax}" y2="${y.toFixed(1)}" ${lineClass} ${strokeAttr}/>
+                <text x="${xMin - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="chart-axis-text">${tickVal.toLocaleString()}</text>
+            `;
+        });
+
+        // Bar layout with rhythmic background column tracks
+        const slotWidth = (xMax - xMin) / N;
+        const barWidth = Math.max(6, Math.min(18, slotWidth * 0.58));
 
         const barsSvg = series.map((s, i) => {
-            const cx = xMin + (i + 0.5) * availableWidth;
-            const x = (cx - barWidth / 2).toFixed(1);
+            const cx = xMin + (i + 0.5) * slotWidth;
+            const barX = cx - barWidth / 2;
             const val = s.leads || 0;
-            const h = Math.max(val > 0 ? 4 : 0, (val / maxVal) * plotHeight);
-            const y = (yBase - h).toFixed(1);
+            const h = val > 0 ? Math.max(4, (val / scale.max) * plotHeight) : 0;
+            const barY = yBase - h;
 
             return `
-                <rect x="${x}" y="${y}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" class="chart-bar" rx="3">
-                    <title>${escapeHtml(s.label)}: ${val} lead${val !== 1 ? 's' : ''}</title>
-                </rect>
+                <g class="chart-column-group" data-idx="${i}" data-val="${val}" data-label="${escapeHtml(s.label || s.date || '')}" data-qual="${s.qualified || 0}">
+                    <!-- Background Track -->
+                    <rect x="${barX.toFixed(1)}" y="${yTop}" width="${barWidth.toFixed(1)}" height="${plotHeight}" rx="4" class="chart-bar-track"/>
+                    <!-- Active Lead Bar -->
+                    ${val > 0 ? `
+                        <rect x="${barX.toFixed(1)}" y="${barY.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${h.toFixed(1)}" rx="4" class="chart-bar"/>
+                    ` : ''}
+                </g>
             `;
         }).join('');
 
@@ -501,21 +699,64 @@
 
         const labelsSvg = axisIndices.map(idx => {
             const s = series[idx];
-            const cx = (xMin + (idx + 0.5) * availableWidth).toFixed(1);
-            return `<text x="${cx}" y="210" text-anchor="middle" class="chart-axis-text">${escapeHtml(s.label)}</text>`;
+            const cx = (xMin + (idx + 0.5) * slotWidth).toFixed(1);
+            return `<text x="${cx}" y="206" text-anchor="middle" class="chart-axis-text">${escapeHtml(s.label)}</text>`;
         }).join('');
 
         leadsChartContainer.innerHTML = `
             <svg class="chart-svg" viewBox="0 0 500 220" preserveAspectRatio="none">
-                <line x1="30" y1="40" x2="480" y2="40" class="chart-grid-line"/>
-                <line x1="30" y1="90" x2="480" y2="90" class="chart-grid-line"/>
-                <line x1="30" y1="140" x2="480" y2="140" class="chart-grid-line"/>
-                <line x1="30" y1="190" x2="480" y2="190" stroke="#e2e8f0" stroke-width="1"/>
+                <defs>
+                    <linearGradient id="leadsBarGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#818cf8"/>
+                        <stop offset="100%" stop-color="#4f46e5"/>
+                    </linearGradient>
+                </defs>
 
+                ${gridLinesSvg}
                 ${barsSvg}
                 ${labelsSvg}
             </svg>
         `;
+
+        // Interactive hover tooltips for bar columns
+        const tooltip = getOrCreateChartTooltip(leadsChartContainer);
+        const columnGroups = leadsChartContainer.querySelectorAll('.chart-column-group');
+
+        columnGroups.forEach(group => {
+            group.addEventListener('mouseenter', () => {
+                const idx = parseInt(group.getAttribute('data-idx'), 10);
+                const s = series[idx];
+                if (!s) return;
+
+                const val = s.leads || 0;
+                const qualified = s.qualified || 0;
+                const label = s.label || s.date || '';
+
+                tooltip.innerHTML = `
+                    <div class="tooltip-header">${escapeHtml(label)}</div>
+                    <div class="tooltip-row">
+                        <span class="tooltip-dot" style="background:#818cf8;"></span>
+                        <span>${val.toLocaleString()} Lead${val !== 1 ? 's' : ''} Captured</span>
+                    </div>
+                    ${qualified > 0 ? `<div style="font-size:11px; color:#94a3b8; margin-top:3px;">${qualified.toLocaleString()} qualified</div>` : ''}
+                `;
+
+                const cx = xMin + (idx + 0.5) * slotWidth;
+                const h = val > 0 ? Math.max(4, (val / scale.max) * plotHeight) : 0;
+                const barY = yBase - h;
+
+                const pctX = (cx / 500) * 100;
+                const pctY = ((Math.min(yBase - 20, barY)) / 220) * 100;
+
+                tooltip.style.left = `${pctX}%`;
+                tooltip.style.top = `${pctY}%`;
+                tooltip.classList.add('visible');
+            });
+
+            group.addEventListener('mouseleave', () => {
+                tooltip.classList.remove('visible');
+            });
+        });
     }
 
     /**
@@ -691,55 +932,12 @@
      * Initialize Date Range Dropdown & Selectors
      */
     function setupDateRangeListeners() {
-        // Also listen for date range changes dispatched from the shared topbar
+        // Listen for date range changes dispatched from the shared topbar
         window.addEventListener('saas:daterangechange', (e) => {
             if (e.detail && e.detail.range && e.detail.range !== currentGlobalRange) {
                 refreshDashboard(e.detail.range);
             }
         });
-
-        if (datePickerBtn && datePickerDropdown && !datePickerBtn.dataset.boundDashboardPicker) {
-            datePickerBtn.dataset.boundDashboardPicker = 'true';
-
-            datePickerBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const isExpanded = datePickerDropdown.classList.contains('show');
-                if (isExpanded) {
-                    datePickerDropdown.classList.remove('show');
-                    datePickerBtn.setAttribute('aria-expanded', 'false');
-                } else {
-                    datePickerDropdown.classList.add('show');
-                    datePickerBtn.setAttribute('aria-expanded', 'true');
-                }
-            });
-
-            // Close dropdown when clicking outside
-            document.addEventListener('click', (e) => {
-                if (!datePickerDropdown.contains(e.target) && !datePickerBtn.contains(e.target)) {
-                    datePickerDropdown.classList.remove('show');
-                    datePickerBtn.setAttribute('aria-expanded', 'false');
-                }
-            });
-
-            // Handle option clicks
-            const options = datePickerDropdown.querySelectorAll('.date-picker-option');
-            options.forEach(opt => {
-                opt.addEventListener('click', () => {
-                    options.forEach(o => o.classList.remove('active'));
-                    opt.classList.add('active');
-
-                    const range = opt.getAttribute('data-range') || '30d';
-                    if (dateRangeTextEl) {
-                        dateRangeTextEl.textContent = opt.textContent.trim();
-                    }
-
-                    datePickerDropdown.classList.remove('show');
-                    datePickerBtn.setAttribute('aria-expanded', 'false');
-
-                    refreshDashboard(range);
-                });
-            });
-        }
 
         // Sub-chart select dropdowns
         if (convosRangeSelect) {

@@ -115,26 +115,74 @@
 
             topbarEl.innerHTML = `
                 <div class="admin-topbar-title-wrap">
+                    <button type="button" class="btn-admin-sidebar-toggle" id="adminSidebarToggle" aria-label="Toggle navigation">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
                     <h1 class="admin-page-title" id="adminPageTitle">Platform Administration</h1>
                 </div>
                 <div class="admin-topbar-user">
                     <div class="admin-health-pill">
                         <span class="admin-health-dot"></span>
-                        <span>Systems Active</span>
+                        <span class="admin-health-text">Systems Active</span>
                     </div>
                     <div class="admin-user-pill">
                         <div class="admin-user-avatar">${initial}</div>
-                        <div>
-                            <div style="display:flex; align-items:center; gap:6px;">
-                                <span>${adminName}</span>
+                        <div class="admin-user-info">
+                            <div class="admin-user-name-row" style="display:flex; align-items:center; gap:6px;">
+                                <span class="admin-user-name">${adminName}</span>
                                 ${roleBadge}
                             </div>
-                            <div style="font-size:0.75rem; color:var(--admin-text-muted);">${adminEmail}</div>
+                            <div class="admin-user-email" style="font-size:0.75rem; color:var(--admin-text-muted);">${adminEmail}</div>
                         </div>
                     </div>
                     <button type="button" class="btn-admin-logout" id="adminLogoutBtn">Logout</button>
                 </div>
             `;
+
+            // Mobile sidebar toggle & backdrop initialization
+            const sidebarEl = document.getElementById('adminSidebar');
+            const toggleBtn = document.getElementById('adminSidebarToggle');
+
+            let backdropEl = document.getElementById('adminSidebarBackdrop');
+            if (!backdropEl) {
+                backdropEl = document.createElement('div');
+                backdropEl.id = 'adminSidebarBackdrop';
+                backdropEl.className = 'admin-sidebar-backdrop';
+                document.body.appendChild(backdropEl);
+            }
+
+            const closeSidebar = () => {
+                sidebarEl?.classList.remove('open');
+                backdropEl?.classList.remove('active');
+            };
+
+            const toggleSidebar = () => {
+                const isOpen = sidebarEl?.classList.toggle('open');
+                backdropEl?.classList.toggle('active', !!isOpen);
+            };
+
+            toggleBtn?.addEventListener('click', toggleSidebar);
+            backdropEl?.addEventListener('click', closeSidebar);
+
+            // Auto-close when clicking any nav item on mobile/tablet viewports
+            sidebarEl?.querySelectorAll('.admin-nav-item').forEach(link => {
+                link.addEventListener('click', () => {
+                    if (window.innerWidth <= 900) {
+                        closeSidebar();
+                    }
+                });
+            });
+
+            // Close on escape key press
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && sidebarEl?.classList.contains('open')) {
+                    closeSidebar();
+                }
+            });
 
             document.getElementById('adminLogoutBtn')?.addEventListener('click', async () => {
                 try {

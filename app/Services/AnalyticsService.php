@@ -198,22 +198,28 @@ class AnalyticsService
         }
 
         // 2. Fallback: calculate timestamp difference between user message and immediate next assistant reply
+        // Cap outliers at 300 seconds (5 minutes) to represent realistic interactive chatbot turns,
+        // ignoring multi-day/multi-hour offline gaps.
         $sqlDiff = "
-            SELECT AVG(TIMESTAMPDIFF(SECOND, m1.created_at, m2.created_at)) as avg_diff_sec
-            FROM messages m1
-            JOIN messages m2 ON m2.conversation_id = m1.conversation_id 
-              AND m2.id = (
-                  SELECT MIN(m3.id) FROM messages m3 
-                  WHERE m3.conversation_id = m1.conversation_id 
-                    AND m3.id > m1.id 
-                    AND m3.role = 'assistant'
-              )
-            JOIN conversations c ON c.id = m1.conversation_id
-            JOIN bots b ON b.id = c.bot_id
-            WHERE b.organization_id = :org_id
-              AND m1.created_at >= :start AND m1.created_at <= :end
-              AND m1.role = 'user'
-              {$botCondition}
+            SELECT AVG(diff_sec) as avg_diff_sec
+            FROM (
+                SELECT TIMESTAMPDIFF(SECOND, m1.created_at, m2.created_at) as diff_sec
+                FROM messages m1
+                JOIN messages m2 ON m2.conversation_id = m1.conversation_id 
+                  AND m2.id = (
+                      SELECT MIN(m3.id) FROM messages m3 
+                      WHERE m3.conversation_id = m1.conversation_id 
+                        AND m3.id > m1.id 
+                        AND m3.role = 'assistant'
+                  )
+                JOIN conversations c ON c.id = m1.conversation_id
+                JOIN bots b ON b.id = c.bot_id
+                WHERE b.organization_id = :org_id
+                  AND m1.created_at >= :start AND m1.created_at <= :end
+                  AND m1.role = 'user'
+                  {$botCondition}
+            ) t
+            WHERE diff_sec BETWEEN 0 AND 300
         ";
         $stmtDiff = $pdo->prepare($sqlDiff);
         $stmtDiff->execute($params);
@@ -605,7 +611,52 @@ class AnalyticsService
         $usageRows = $stmtUsage->fetchAll(PDO::FETCH_ASSOC);
         $usageMap = [];
         foreach ($usageRows as $u) {
-            $usageMap[$u['time_bucket']] = (float) $u['avg_ms'];
+            if ((float) $u['avg_ms'] > 0) {
+                $usageMap[$u['time_bucket']] = (float) $u['avg_ms'];
+            }
+        }
+
+        // If usage_logs has no data for this period, fallback to message turn timestamp differences per time bucket
+        if (empty($usageMap)) {
+            $msgDiffTimeFormat = $grouping === 'hour'
+                ? "DATE_FORMAT(CONVERT_TZ(t.created_at, '+00:00', '{$tzOffset}'), '%Y-%m-%d %H:00')"
+                : "DATE_FORMAT(CONVERT_TZ(t.created_at, '+00:00', '{$tzOffset}'), '%Y-%m-%d')";
+
+            $sqlMsgDiff = "
+                SELECT 
+                    {$msgDiffTimeFormat} as time_bucket,
+                    AVG(diff_sec) as avg_sec
+                FROM (
+                    SELECT 
+                        m1.created_at,
+                        TIMESTAMPDIFF(SECOND, m1.created_at, m2.created_at) as diff_sec
+                    FROM messages m1
+                    JOIN messages m2 ON m2.conversation_id = m1.conversation_id 
+                      AND m2.id = (
+                          SELECT MIN(m3.id) FROM messages m3 
+                          WHERE m3.conversation_id = m1.conversation_id 
+                            AND m3.id > m1.id 
+                            AND m3.role = 'assistant'
+                      )
+                    JOIN conversations c ON c.id = m1.conversation_id
+                    JOIN bots b ON b.id = c.bot_id
+                    WHERE b.organization_id = :org_id
+                      AND m1.created_at >= :start AND m1.created_at <= :end
+                      AND m1.role = 'user'
+                      {$botCondition}
+                ) t
+                WHERE diff_sec BETWEEN 0 AND 300
+                GROUP BY time_bucket
+                ORDER BY time_bucket ASC
+            ";
+            $stmtMsgDiff = $pdo->prepare($sqlMsgDiff);
+            $stmtMsgDiff->execute($params);
+            $msgDiffRows = $stmtMsgDiff->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($msgDiffRows as $row) {
+                if ((float) $row['avg_sec'] > 0) {
+                    $usageMap[$row['time_bucket']] = ((float) $row['avg_sec']) * 1000.0;
+                }
+            }
         }
 
         // Zero-fill timeline
@@ -794,8 +845,10 @@ class AnalyticsService
         PDO $pdo,
         int $organizationId,
         array $df,
-        ?int $botId = null
+        ?int $botId = null,
+        string $status = 'active'
     ): array {
+        $statusCondition = $status !== '' ? ' AND b.status = :status' : '';
         $botCondition = $botId ? ' AND b.id = :bot_id' : '';
         $params = [
             'org_id' => $organizationId,
@@ -804,6 +857,9 @@ class AnalyticsService
             'start2' => $df['utc_start'],
             'end2' => $df['utc_end']
         ];
+        if ($status !== '') {
+            $params['status'] = $status;
+        }
         if ($botId) {
             $params['bot_id'] = $botId;
         }
@@ -821,6 +877,7 @@ class AnalyticsService
             LEFT JOIN conversations c ON c.bot_id = b.id AND c.created_at >= :start1 AND c.created_at <= :end1
             LEFT JOIN leads l ON l.bot_id = b.id AND l.created_at >= :start2 AND l.created_at <= :end2
             WHERE b.organization_id = :org_id
+              {$statusCondition}
               {$botCondition}
             GROUP BY b.id, b.name, b.status
             ORDER BY total_conversations DESC, b.id ASC

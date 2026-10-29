@@ -38,9 +38,20 @@ try {
     $offset = ($page - 1) * $perPage;
 
     $search = trim((string)($_GET['search'] ?? ''));
+    $source = trim((string)($_GET['source'] ?? ''));
 
     $where = ['c.organization_id = :organization_id'];
     $params = [':organization_id' => $organizationId];
+
+    if ($source !== '' && strtolower($source) !== 'all') {
+        $sourceLower = strtolower($source);
+        if ($sourceLower === 'website' || $sourceLower === 'widget') {
+            $where[] = 'c.source IN ("widget", "website")';
+        } else {
+            $where[] = 'c.source LIKE :source_param';
+            $params[':source_param'] = '%' . $sourceLower . '%';
+        }
+    }
 
     if ($search !== '') {
         $where[] = '(

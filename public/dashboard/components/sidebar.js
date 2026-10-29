@@ -427,15 +427,78 @@
             </div>
         </div>
 
-        <!-- Notifications Bell -->
-        <button type="button" class="notif-bell-btn" id="notifBellBtn" aria-label="Notifications">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-            </svg>
-            <span class="notif-badge-dot"></span>
-        </button>
+        <!-- Notifications Bell & Dropdown -->
+        <div class="notif-dropdown-container" id="notifContainer">
+            <button type="button" class="notif-bell-btn" id="notifBellBtn" aria-label="Notifications"
+                aria-expanded="false" aria-haspopup="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <span class="notif-badge-dot" id="notifBadgeDot"></span>
+            </button>
+            <div class="notif-dropdown" id="notifDropdown" role="region" aria-label="Notifications list">
+                <div class="notif-header">
+                    <div class="notif-header-title">
+                        <span>Notifications</span>
+                        <span class="notif-count-badge" id="notifCountBadge">3 new</span>
+                    </div>
+                    <button type="button" class="notif-mark-read-btn" id="markAllNotifsRead">Mark all as read</button>
+                </div>
+                <div class="notif-body" id="notifList">
+                    <div class="notif-item unread" data-id="notif-1" role="button" tabindex="0">
+                        <div class="notif-icon-wrap notif-icon-lead">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="8.5" cy="7" r="4"></circle>
+                                <line x1="20" y1="8" x2="20" y2="14"></line>
+                                <line x1="23" y1="11" x2="17" y2="11"></line>
+                            </svg>
+                        </div>
+                        <div class="notif-content">
+                            <div class="notif-title">New Qualified Lead Captured</div>
+                            <div class="notif-desc">Sarah Connor qualified via Website Bot. Score: 85</div>
+                            <div class="notif-time">10 minutes ago</div>
+                        </div>
+                        <span class="notif-unread-dot"></span>
+                    </div>
+                    <div class="notif-item unread" data-id="notif-2" role="button" tabindex="0">
+                        <div class="notif-icon-wrap notif-icon-agent">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+                                <circle cx="12" cy="5" r="2"></circle>
+                                <path d="M12 7v4"></path>
+                                <line x1="8" y1="16" x2="8" y2="16"></line>
+                                <line x1="16" y1="16" x2="16" y2="16"></line>
+                            </svg>
+                        </div>
+                        <div class="notif-content">
+                            <div class="notif-title">AI Agent Milestone</div>
+                            <div class="notif-desc">Monk IT X Bot successfully resolved 50+ conversations today.</div>
+                            <div class="notif-time">1 hour ago</div>
+                        </div>
+                        <span class="notif-unread-dot"></span>
+                    </div>
+                    <div class="notif-item unread" data-id="notif-3" role="button" tabindex="0">
+                        <div class="notif-icon-wrap notif-icon-system">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+                            </svg>
+                        </div>
+                        <div class="notif-content">
+                            <div class="notif-title">Monthly Quota Update</div>
+                            <div class="notif-desc">Your workspace has used 42% of monthly AI messages.</div>
+                            <div class="notif-time">3 hours ago</div>
+                        </div>
+                        <span class="notif-unread-dot"></span>
+                    </div>
+                </div>
+                <div class="notif-footer">
+                    <a href="/dashboard/leads/" class="notif-footer-link">View all activity &rarr;</a>
+                </div>
+            </div>
+        </div>
 
         <!-- User Profile Pill -->
         <div class="user-profile-pill" id="userProfilePill">
@@ -466,6 +529,13 @@
 
             datePickerBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
+
+                // If notification dropdown is open, close it
+                const notifDropdown = document.getElementById('notifDropdown');
+                const notifBellBtn = document.getElementById('notifBellBtn');
+                if (notifDropdown) notifDropdown.classList.remove('show');
+                if (notifBellBtn) notifBellBtn.setAttribute('aria-expanded', 'false');
+
                 const isExpanded = datePickerDropdown.classList.contains('show');
                 if (isExpanded) {
                     datePickerDropdown.classList.remove('show');
@@ -487,6 +557,7 @@
                 if (e.key === 'Escape') {
                     datePickerDropdown.classList.remove('show');
                     datePickerBtn.setAttribute('aria-expanded', 'false');
+                    datePickerBtn.focus();
                 }
             });
 
@@ -522,12 +593,136 @@
     }
 
     /**
+     * Initializes notification bell and dropdown interactions safely
+     */
+    function initNotifications() {
+        const notifBellBtn = document.getElementById('notifBellBtn');
+        const notifDropdown = document.getElementById('notifDropdown');
+        const notifBadgeDot = document.getElementById('notifBadgeDot');
+        const notifCountBadge = document.getElementById('notifCountBadge');
+        const markAllNotifsRead = document.getElementById('markAllNotifsRead');
+        const notifList = document.getElementById('notifList');
+
+        if (notifBellBtn && notifDropdown && !notifBellBtn.dataset.boundNotif) {
+            notifBellBtn.dataset.boundNotif = 'true';
+
+            const STORAGE_KEY = 'monk_topbar_notifs_read';
+
+            const updateBadgeState = () => {
+                const unreadItems = notifList ? notifList.querySelectorAll('.notif-item.unread') : [];
+                const count = unreadItems.length;
+                if (notifCountBadge) {
+                    if (count === 0) {
+                        notifCountBadge.textContent = '0 new';
+                        notifCountBadge.classList.add('zero');
+                    } else {
+                        notifCountBadge.textContent = `${count} new`;
+                        notifCountBadge.classList.remove('zero');
+                    }
+                }
+                if (notifBadgeDot) {
+                    notifBadgeDot.style.display = count === 0 ? 'none' : 'block';
+                }
+            };
+
+            // Check persisted read status
+            try {
+                if (localStorage.getItem(STORAGE_KEY) === 'true') {
+                    if (notifList) {
+                        notifList.querySelectorAll('.notif-item').forEach(item => item.classList.remove('unread'));
+                    }
+                    updateBadgeState();
+                }
+            } catch (e) {
+                // Ignore storage access errors
+            }
+
+            notifBellBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+
+                // If date picker is open, close it
+                const datePickerDropdown = document.getElementById('datePickerDropdown');
+                const datePickerBtn = document.getElementById('datePickerBtn');
+                if (datePickerDropdown) datePickerDropdown.classList.remove('show');
+                if (datePickerBtn) datePickerBtn.setAttribute('aria-expanded', 'false');
+
+                const isExpanded = notifDropdown.classList.contains('show');
+                if (isExpanded) {
+                    notifDropdown.classList.remove('show');
+                    notifBellBtn.setAttribute('aria-expanded', 'false');
+                } else {
+                    notifDropdown.classList.add('show');
+                    notifBellBtn.setAttribute('aria-expanded', 'true');
+                }
+            });
+
+            // Close dropdown when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!notifDropdown.contains(e.target) && !notifBellBtn.contains(e.target)) {
+                    notifDropdown.classList.remove('show');
+                    notifBellBtn.setAttribute('aria-expanded', 'false');
+                }
+            });
+
+            // Close on Escape key
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && notifDropdown.classList.contains('show')) {
+                    notifDropdown.classList.remove('show');
+                    notifBellBtn.setAttribute('aria-expanded', 'false');
+                    notifBellBtn.focus();
+                }
+            });
+
+            // Mark all notifications as read
+            if (markAllNotifsRead) {
+                markAllNotifsRead.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (notifList) {
+                        notifList.querySelectorAll('.notif-item').forEach(item => item.classList.remove('unread'));
+                    }
+                    updateBadgeState();
+                    try {
+                        localStorage.setItem(STORAGE_KEY, 'true');
+                    } catch (err) {}
+                });
+            }
+
+            // Individual notification item clicks
+            if (notifList) {
+                notifList.querySelectorAll('.notif-item').forEach(item => {
+                    const handleItemClick = () => {
+                        if (item.classList.contains('unread')) {
+                            item.classList.remove('unread');
+                            const unreadItems = notifList.querySelectorAll('.notif-item.unread');
+                            if (unreadItems.length === 0) {
+                                try {
+                                    localStorage.setItem(STORAGE_KEY, 'true');
+                                } catch (err) {}
+                            }
+                            updateBadgeState();
+                        }
+                    };
+
+                    item.addEventListener('click', handleItemClick);
+                    item.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleItemClick();
+                        }
+                    });
+                });
+            }
+        }
+    }
+
+    /**
      * Global topbar initializer
      */
     function initSharedTopbar() {
         updateTopbarHeading();
         updateTopbarUser();
         initDatePicker();
+        initNotifications();
 
         const sidebar = document.getElementById('sidebar');
         const toggle = document.getElementById('sidebarToggle');
@@ -632,12 +827,42 @@
         const sidebar = document.getElementById('sidebar');
         const toggle = document.getElementById('sidebarToggle');
 
+        let backdrop = document.getElementById('sidebarBackdrop');
+        if (!backdrop) {
+            backdrop = document.createElement('div');
+            backdrop.id = 'sidebarBackdrop';
+            backdrop.className = 'sidebar-backdrop';
+            document.body.appendChild(backdrop);
+        }
+
+        const closeSidebar = () => {
+            sidebar?.classList.remove('open');
+            backdrop?.classList.remove('active');
+        };
+
         if (toggle && sidebar && !toggle.dataset.boundToggle) {
             toggle.dataset.boundToggle = 'true';
             toggle.addEventListener('click', () => {
-                sidebar.classList.toggle('open');
+                const isOpen = sidebar.classList.toggle('open');
+                backdrop?.classList.toggle('active', isOpen);
             });
         }
+
+        backdrop?.addEventListener('click', closeSidebar);
+
+        sidebar?.querySelectorAll('#sidebar-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 900) {
+                    closeSidebar();
+                }
+            });
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && sidebar?.classList.contains('open')) {
+                closeSidebar();
+            }
+        });
     }
 
     function init() {

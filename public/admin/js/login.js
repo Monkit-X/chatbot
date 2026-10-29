@@ -121,3 +121,26 @@ loginForm.addEventListener(
 
 
 checkExistingSession();
+
+
+const toggleLegacyAdminPasswordBtn = document.getElementById('toggleLegacyAdminPasswordBtn');
+if (toggleLegacyAdminPasswordBtn && passwordInput) {
+    toggleLegacyAdminPasswordBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+
+        const eyeIcon = toggleLegacyAdminPasswordBtn.querySelector('.eye-icon');
+        const eyeOffIcon = toggleLegacyAdminPasswordBtn.querySelector('.eye-off-icon');
+
+        if (eyeIcon && eyeOffIcon) {
+            eyeIcon.style.display = isPassword ? 'none' : 'block';
+            eyeOffIcon.style.display = isPassword ? 'block' : 'none';
+        }
+
+        toggleLegacyAdminPasswordBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+        toggleLegacyAdminPasswordBtn.setAttribute('title', isPassword ? 'Hide password' : 'Show password');
+    });
+}

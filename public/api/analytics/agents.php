@@ -26,8 +26,10 @@ try {
         SaaSAuth::requireBotAccess($botId);
     }
 
+    $status = isset($_GET['status']) ? trim((string)$_GET['status']) : 'active';
+
     $df = AnalyticsService::resolveDateRange($pdo, $organizationId, (string) $range, $startDate, $endDate);
-    $agents = AnalyticsService::getAgentPerformance($pdo, $organizationId, $df, $botId);
+    $agents = AnalyticsService::getAgentPerformance($pdo, $organizationId, $df, $botId, $status);
 
     echo json_encode([
         'success' => true,

@@ -75,6 +75,7 @@ try {
         'NEW',
         'CONTACTED',
         'QUALIFIED',
+        'PROPOSAL',
         'CONVERTED',
         'LOST'
     ];

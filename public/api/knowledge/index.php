@@ -59,7 +59,31 @@ try {
         $botId
     ]);
 
-    $documents = $stmt->fetchAll();
+    $documents = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($documents as &$doc) {
+        $p = $doc['file_path'] ?? '';
+        $fullPath = null;
+        if (!empty($p)) {
+            if (file_exists($p) && is_file($p)) {
+                $fullPath = $p;
+            } else {
+                $c1 = dirname(__DIR__, 3) . '/' . ltrim((string) $p, '/\\');
+                if (file_exists($c1) && is_file($c1)) {
+                    $fullPath = $c1;
+                } else {
+                    $c2 = '/var/www/html/' . ltrim((string) $p, '/\\');
+                    if (file_exists($c2) && is_file($c2)) {
+                        $fullPath = $c2;
+                    }
+                }
+            }
+        }
+        $bytes = ($fullPath && is_file($fullPath)) ? (int) filesize($fullPath) : 0;
+        $doc['file_size_bytes'] = $bytes;
+        $doc['file_size_formatted'] = \App\Services\SubscriptionEntitlementService::formatStorageSize($bytes);
+    }
+    unset($doc);
 
     echo json_encode([
         'success' => true,

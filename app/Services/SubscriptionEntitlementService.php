@@ -133,11 +133,127 @@ class SubscriptionEntitlementService
     }
 
     /**
+     * Reconcile active agents against current plan limits.
+     * When an organization is downgraded (e.g. Starter -> Free), excess active agents
+     * beyond max_agents are automatically paused to strictly enforce the plan limit.
+     */
+    public static function reconcileActiveAgents(PDO $pdo, int $organizationId): array
+    {
+        $sub = self::getSubscription($pdo, $organizationId);
+        $limit = (int) ($sub['max_agents'] ?? 1);
+
+        if ($limit === -1) {
+            return ['reconciled' => false, 'paused_count' => 0];
+        }
+
+        // Fetch all active/processing bots for this org, ordered newest updated first
+        $stmt = $pdo->prepare('
+            SELECT id, name, status, updated_at
+            FROM bots
+            WHERE organization_id = ?
+              AND status IN ("active", "processing")
+            ORDER BY updated_at DESC, id DESC
+        ');
+        $stmt->execute([$organizationId]);
+        $activeBots = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $activeCount = count($activeBots);
+
+        if ($activeCount > $limit) {
+            $excessIds = [];
+            for ($i = $limit; $i < $activeCount; $i++) {
+                $excessIds[] = (int) $activeBots[$i]['id'];
+            }
+
+            if (!empty($excessIds)) {
+                $placeholders = implode(',', array_fill(0, count($excessIds), '?'));
+                $pauseStmt = $pdo->prepare("UPDATE bots SET status = 'paused' WHERE id IN ($placeholders)");
+                $pauseStmt->execute($excessIds);
+
+                return [
+                    'reconciled' => true,
+                    'paused_count' => count($excessIds),
+                    'paused_ids' => $excessIds,
+                    'active_limit' => $limit
+                ];
+            }
+        }
+
+        return ['reconciled' => false, 'paused_count' => 0, 'paused_ids' => []];
+    }
+
+    /**
+     * Check if organization has capacity to activate or resume a specific agent
+     */
+    public static function canActivateAgent(PDO $pdo, int $organizationId, int $agentId): array
+    {
+        $sub = self::getSubscription($pdo, $organizationId);
+        $planName = $sub['plan_name'] ?? 'Free';
+        $limit = (int) ($sub['max_agents'] ?? 1);
+        $isUnlimited = ($limit === -1);
+
+        if (!self::isSubscriptionOperational($sub)) {
+            return [
+                'allowed' => false,
+                'reason' => "Your subscription is currently {$sub['status']}. Please update your subscription to activate agents.",
+                'code' => 'SUBSCRIPTION_INACTIVE',
+                'limit' => $limit,
+                'active_count' => 0,
+                'upgrade_required' => true,
+                'plan_name' => $planName
+            ];
+        }
+
+        if ($isUnlimited) {
+            return [
+                'allowed' => true,
+                'limit' => -1,
+                'is_unlimited' => true,
+                'plan_name' => $planName
+            ];
+        }
+
+        // Count other active/processing agents for this organization
+        $stmt = $pdo->prepare('
+            SELECT COUNT(*)
+            FROM bots
+            WHERE organization_id = ?
+              AND status IN ("active", "processing")
+              AND id != ?
+        ');
+        $stmt->execute([$organizationId, $agentId]);
+        $otherActive = (int) $stmt->fetchColumn();
+
+        if ($otherActive >= $limit) {
+            return [
+                'allowed' => false,
+                'reason' => "Your {$planName} plan allows up to {$limit} active AI agent" . ($limit === 1 ? '' : 's') . ". Please pause your currently active agent before activating this one, or upgrade your plan to run multiple agents simultaneously.",
+                'code' => 'ACTIVE_AGENT_LIMIT_REACHED',
+                'limit' => $limit,
+                'active_count' => $otherActive,
+                'upgrade_required' => true,
+                'plan_name' => $planName
+            ];
+        }
+
+        return [
+            'allowed' => true,
+            'limit' => $limit,
+            'active_count' => $otherActive,
+            'plan_name' => $planName
+        ];
+    }
+
+    /**
      * Check if organization can create an additional agent
      */
     public static function canCreateAgent(PDO $pdo, int $organizationId): array
     {
+        // Reconcile active agents first so active count strictly respects plan limit
+        self::reconcileActiveAgents($pdo, $organizationId);
+
         $sub = self::getSubscription($pdo, $organizationId);
+        $planName = $sub['plan_name'] ?? 'Free';
+        $planSlug = $sub['plan_slug'] ?? 'free';
 
         if (!self::isSubscriptionOperational($sub)) {
             return [
@@ -146,35 +262,70 @@ class SubscriptionEntitlementService
                 'code' => 'SUBSCRIPTION_INACTIVE',
                 'limit' => (int) $sub['max_agents'],
                 'used' => 0,
-                'upgrade_required' => true
+                'active_agents' => 0,
+                'total_agents' => 0,
+                'upgrade_required' => true,
+                'plan_name' => $planName,
+                'plan_slug' => $planSlug,
+                'percent_used' => 100
             ];
         }
 
         $limit = (int) $sub['max_agents'];
         $isUnlimited = ($limit === -1);
 
-        // Count current agents for this organization
-        $stmt = $pdo->prepare('SELECT COUNT(*) FROM bots WHERE organization_id = ?');
+        // Count total agents and active agents for this organization
+        $stmt = $pdo->prepare('
+            SELECT
+                COUNT(*) AS total_agents,
+                SUM(CASE WHEN status IN ("active", "processing") THEN 1 ELSE 0 END) AS active_agents,
+                SUM(CASE WHEN status IN ("paused", "inactive") THEN 1 ELSE 0 END) AS paused_agents
+            FROM bots
+            WHERE organization_id = ?
+        ');
         $stmt->execute([$organizationId]);
-        $used = (int) $stmt->fetchColumn();
+        $counts = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $totalAgents = (int) ($counts['total_agents'] ?? 0);
+        $activeAgents = (int) ($counts['active_agents'] ?? 0);
+        $pausedAgents = (int) ($counts['paused_agents'] ?? 0);
 
-        if (!$isUnlimited && $used >= $limit) {
+        $percentUsed = $isUnlimited ? 0 : (int) min(100, round(($activeAgents / max(1, $limit)) * 100));
+
+        if (!$isUnlimited && $totalAgents >= $limit) {
+            $reason = ($totalAgents > $limit)
+                ? "Your {$planName} plan allows up to {$limit} agent" . ($limit === 1 ? '' : 's') . " ({$activeAgents} active, {$pausedAgents} paused). Upgrade your subscription to create more agents."
+                : "You have reached your plan limit of {$limit} agent" . ($limit === 1 ? '' : 's') . ". Upgrade your subscription to create more agents.";
+
             return [
                 'allowed' => false,
-                'reason' => "You have reached your plan limit of {$limit} agent" . ($limit === 1 ? '' : 's') . ". Upgrade your subscription to create more agents.",
+                'reason' => $reason,
                 'code' => 'AGENT_LIMIT_REACHED',
                 'limit' => $limit,
-                'used' => $used,
-                'upgrade_required' => true
+                'used' => $activeAgents,
+                'active_agents' => $activeAgents,
+                'total_agents' => $totalAgents,
+                'paused_agents' => $pausedAgents,
+                'can_activate_more' => ($activeAgents < $limit),
+                'upgrade_required' => true,
+                'plan_name' => $planName,
+                'plan_slug' => $planSlug,
+                'percent_used' => $percentUsed
             ];
         }
 
         return [
             'allowed' => true,
             'limit' => $limit,
-            'used' => $used,
+            'used' => $activeAgents,
+            'active_agents' => $activeAgents,
+            'total_agents' => $totalAgents,
+            'paused_agents' => $pausedAgents,
             'is_unlimited' => $isUnlimited,
-            'remaining' => $isUnlimited ? -1 : max(0, $limit - $used)
+            'can_activate_more' => ($isUnlimited || $activeAgents < $limit),
+            'remaining' => $isUnlimited ? -1 : max(0, $limit - $totalAgents),
+            'plan_name' => $planName,
+            'plan_slug' => $planSlug,
+            'percent_used' => $percentUsed
         ];
     }
 
@@ -193,6 +344,8 @@ class SubscriptionEntitlementService
                 'code' => $check['code'],
                 'limit' => $check['limit'],
                 'used' => $check['used'],
+                'plan_name' => $check['plan_name'] ?? 'Free',
+                'plan_slug' => $check['plan_slug'] ?? 'free',
                 'upgrade_required' => true,
                 'upgrade_url' => '/dashboard/billing/'
             ]);
@@ -381,27 +534,65 @@ class SubscriptionEntitlementService
     }
 
     /**
+     * Format byte count into human-friendly representation (B, KB, MB, GB)
+     */
+    public static function formatStorageSize(int $bytes): string
+    {
+        if ($bytes <= 0) {
+            return '0 KB';
+        }
+        if ($bytes < 1024) {
+            return "{$bytes} B";
+        }
+        if ($bytes < 1024 * 1024) {
+            $kb = round($bytes / 1024, 1);
+            return ($kb == (int)$kb ? (int)$kb : $kb) . ' KB';
+        }
+        $mb = round($bytes / (1024 * 1024), 2);
+        return ($mb == (int)$mb ? (int)$mb : $mb) . ' MB';
+    }
+
+    /**
      * Check if organization has capacity to upload a file of given size
      */
     public static function canUploadStorage(PDO $pdo, int $organizationId, int $fileSizeBytes = 0): array
     {
         $sub = self::getSubscription($pdo, $organizationId);
+        $planName = $sub['plan_name'] ?? 'Free';
+        $planSlug = $sub['plan_slug'] ?? 'free';
 
         if (!self::isSubscriptionOperational($sub)) {
+            $limitMb = (int) ($sub['kb_storage_limit_mb'] ?? 1);
             return [
                 'allowed' => false,
                 'reason' => "Your subscription is currently {$sub['status']}. Please update your subscription to upload knowledge base files.",
                 'code' => 'SUBSCRIPTION_INACTIVE',
-                'limit_mb' => (int) $sub['kb_storage_limit_mb'],
+                'limit_mb' => $limitMb,
+                'limit_bytes' => $limitMb * 1024 * 1024,
+                'limit_formatted' => self::formatStorageSize($limitMb * 1024 * 1024),
+                'used_bytes' => 0,
                 'used_mb' => 0,
+                'used_formatted' => '0 KB',
+                'remaining_bytes' => 0,
+                'remaining_formatted' => '0 KB',
+                'percent_used' => 100,
+                'max_file_size_bytes' => $limitMb * 1024 * 1024,
+                'max_file_size_formatted' => self::formatStorageSize($limitMb * 1024 * 1024),
+                'plan_name' => $planName,
+                'plan_slug' => $planSlug,
                 'upgrade_required' => true
             ];
         }
 
-        $limitMb = (int) $sub['kb_storage_limit_mb'];
+        $limitMb = (int) ($sub['kb_storage_limit_mb'] ?? 1);
         $isUnlimited = ($limitMb === -1);
+        $maxStorageBytes = $isUnlimited ? PHP_INT_MAX : ($limitMb * 1024 * 1024);
 
-        // Calculate actual storage used across all documents
+        // Maximum single file upload limit derived from organization's current plan
+        $maxSingleFileBytes = $isUnlimited ? (50 * 1024 * 1024) : $maxStorageBytes;
+        $maxSingleFileFormatted = self::formatStorageSize($maxSingleFileBytes);
+
+        // Calculate actual storage used across all documents owned by this organization
         $stmtDocs = $pdo->prepare('
             SELECT d.file_path
             FROM documents d
@@ -413,25 +604,86 @@ class SubscriptionEntitlementService
 
         $totalBytes = 0;
         foreach ($docPaths as $p) {
-            if (!empty($p) && file_exists($p)) {
-                $totalBytes += (int) filesize($p);
+            if (!empty($p)) {
+                $fullPath = null;
+                if (file_exists($p) && is_file($p)) {
+                    $fullPath = $p;
+                } else {
+                    $c1 = dirname(__DIR__, 2) . '/' . ltrim((string) $p, '/\\');
+                    if (file_exists($c1) && is_file($c1)) {
+                        $fullPath = $c1;
+                    } else {
+                        $c2 = '/var/www/html/' . ltrim((string) $p, '/\\');
+                        if (file_exists($c2) && is_file($c2)) {
+                            $fullPath = $c2;
+                        }
+                    }
+                }
+                if ($fullPath && is_file($fullPath)) {
+                    $totalBytes += (int) filesize($fullPath);
+                }
             }
         }
 
-        $projectedBytes = $totalBytes + max(0, $fileSizeBytes);
         $usedMb = round($totalBytes / (1024 * 1024), 2);
-        $projectedMb = round($projectedBytes / (1024 * 1024), 2);
+        $usedFormatted = self::formatStorageSize($totalBytes);
+        $limitFormatted = $isUnlimited ? 'Unlimited' : self::formatStorageSize($maxStorageBytes);
+        $remainingBytes = $isUnlimited ? PHP_INT_MAX : max(0, $maxStorageBytes - $totalBytes);
+        $remainingFormatted = $isUnlimited ? 'Unlimited' : self::formatStorageSize($remainingBytes);
+        $percentUsed = $isUnlimited ? 0.0 : (float) number_format(min(100.0, ($totalBytes / max(1, $maxStorageBytes)) * 100), 1);
 
-        $maxBytes = $limitMb * 1024 * 1024;
-
-        if (!$isUnlimited && $projectedBytes > $maxBytes) {
+        // Check 1: Single file size exceeds plan's single file limit
+        if ($fileSizeBytes > 0 && !$isUnlimited && $fileSizeBytes > $maxSingleFileBytes) {
+            $formattedFile = self::formatStorageSize($fileSizeBytes);
             return [
                 'allowed' => false,
-                'reason' => "Your knowledge storage limit of {$limitMb} MB has been reached. Upgrade your plan to add more files.",
+                'reason' => "File size ({$formattedFile}) exceeds your {$planName} plan limit of {$maxSingleFileFormatted}.",
+                'code' => 'FILE_SIZE_LIMIT_EXCEEDED',
+                'limit_mb' => $limitMb,
+                'limit_bytes' => $maxStorageBytes,
+                'limit_formatted' => $limitFormatted,
+                'used_bytes' => $totalBytes,
+                'used_mb' => $usedMb,
+                'used_formatted' => $usedFormatted,
+                'percent_used' => $percentUsed,
+                'remaining_bytes' => $remainingBytes,
+                'remaining_formatted' => $remainingFormatted,
+                'max_file_size_bytes' => $maxSingleFileBytes,
+                'max_file_size_formatted' => $maxSingleFileFormatted,
+                'plan_name' => $planName,
+                'plan_slug' => $planSlug,
+                'upgrade_required' => true
+            ];
+        }
+
+        // Check 2: Uploading this file would exceed overall storage quota
+        $projectedBytes = $totalBytes + max(0, $fileSizeBytes);
+        $projectedMb = round($projectedBytes / (1024 * 1024), 2);
+
+        if (!$isUnlimited && $projectedBytes > $maxStorageBytes) {
+            $reason = ($fileSizeBytes > 0)
+                ? "Uploading this file would exceed your knowledge base storage limit of {$limitFormatted} ({$usedFormatted} currently used, {$remainingFormatted} remaining). Upgrade your plan to add more files."
+                : "Your knowledge base storage limit of {$limitFormatted} has been reached ({$usedFormatted} used). Upgrade your plan to add more files.";
+
+            return [
+                'allowed' => false,
+                'reason' => $reason,
                 'code' => 'STORAGE_LIMIT_REACHED',
                 'limit_mb' => $limitMb,
+                'limit_bytes' => $maxStorageBytes,
+                'limit_formatted' => $limitFormatted,
+                'used_bytes' => $totalBytes,
                 'used_mb' => $usedMb,
+                'used_formatted' => $usedFormatted,
+                'projected_bytes' => $projectedBytes,
                 'projected_mb' => $projectedMb,
+                'remaining_bytes' => $remainingBytes,
+                'remaining_formatted' => $remainingFormatted,
+                'percent_used' => $percentUsed,
+                'max_file_size_bytes' => $maxSingleFileBytes,
+                'max_file_size_formatted' => $maxSingleFileFormatted,
+                'plan_name' => $planName,
+                'plan_slug' => $planSlug,
                 'upgrade_required' => true
             ];
         }
@@ -439,9 +691,22 @@ class SubscriptionEntitlementService
         return [
             'allowed' => true,
             'limit_mb' => $limitMb,
+            'limit_bytes' => $maxStorageBytes,
+            'limit_formatted' => $limitFormatted,
+            'used_bytes' => $totalBytes,
             'used_mb' => $usedMb,
+            'used_formatted' => $usedFormatted,
+            'projected_bytes' => $projectedBytes,
+            'projected_mb' => $projectedMb,
+            'remaining_bytes' => $remainingBytes,
+            'remaining_formatted' => $remainingFormatted,
+            'percent_used' => $percentUsed,
+            'max_file_size_bytes' => $maxSingleFileBytes,
+            'max_file_size_formatted' => $maxSingleFileFormatted,
             'is_unlimited' => $isUnlimited,
-            'remaining_mb' => $isUnlimited ? -1 : max(0, round(($maxBytes - $totalBytes) / (1024 * 1024), 2))
+            'plan_name' => $planName,
+            'plan_slug' => $planSlug,
+            'upgrade_required' => false
         ];
     }
 
@@ -459,7 +724,12 @@ class SubscriptionEntitlementService
                 'error' => $check['reason'],
                 'code' => $check['code'],
                 'limit_mb' => $check['limit_mb'],
-                'used_mb' => $check['used_mb'],
+                'limit_formatted' => $check['limit_formatted'] ?? ($check['limit_mb'] . ' MB'),
+                'used_bytes' => $check['used_bytes'] ?? 0,
+                'used_formatted' => $check['used_formatted'] ?? '0 KB',
+                'remaining_formatted' => $check['remaining_formatted'] ?? '0 KB',
+                'max_file_size_formatted' => $check['max_file_size_formatted'] ?? ($check['limit_mb'] . ' MB'),
+                'plan_name' => $check['plan_name'] ?? 'Free',
                 'upgrade_required' => true,
                 'upgrade_url' => '/dashboard/billing/'
             ]);
@@ -579,10 +849,19 @@ class SubscriptionEntitlementService
                 ],
                 'storage' => [
                     'limit_mb' => $storageCheck['limit_mb'],
+                    'limit_bytes' => $storageCheck['limit_bytes'] ?? ($storageCheck['limit_mb'] * 1024 * 1024),
+                    'limit_formatted' => $storageCheck['limit_formatted'] ?? ($storageCheck['limit_mb'] . ' MB'),
+                    'used_bytes' => $storageCheck['used_bytes'] ?? 0,
                     'used_mb' => $storageCheck['used_mb'],
+                    'used_formatted' => $storageCheck['used_formatted'] ?? '0 KB',
+                    'percent_used' => $storageCheck['percent_used'] ?? 0,
                     'is_unlimited' => $storageCheck['is_unlimited'] ?? false,
                     'can_upload' => $storageCheck['allowed'],
-                    'remaining_mb' => $storageCheck['remaining_mb'] ?? 0
+                    'remaining_bytes' => $storageCheck['remaining_bytes'] ?? 0,
+                    'remaining_mb' => $storageCheck['remaining_mb'] ?? 0,
+                    'remaining_formatted' => $storageCheck['remaining_formatted'] ?? '0 KB',
+                    'max_file_size_bytes' => $storageCheck['max_file_size_bytes'] ?? ($storageCheck['limit_mb'] * 1024 * 1024),
+                    'max_file_size_formatted' => $storageCheck['max_file_size_formatted'] ?? ($storageCheck['limit_mb'] . ' MB')
                 ]
             ],
             'features' => $flags

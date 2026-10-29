@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Config\Config;
+use App\Services\MailService;
 use DateTime;
 use Exception;
 use PDO;
@@ -278,15 +280,36 @@ class TeamService
         ]);
         $invitationId = (int) $pdo->lastInsertId();
 
-        // Check SMTP configuration
-        $smtpHost = getenv('SMTP_HOST') ?: '';
-        $emailSent = false;
-        $emailNotice = 'SMTP mail delivery is not configured on this server. Please provide the invitation acceptance link to the user manually.';
+        // Mail delivery via centralized MailService
+        $appUrl = Config::get('APP_URL') ?: 'http://localhost:8080';
+        $inviteUrl = rtrim($appUrl, '/') . '/accept-invite/?token=' . $rawToken;
 
-        if (!empty($smtpHost)) {
-            // Attempt delivery if mail system is configured
-            $emailSent = true;
-            $emailNotice = 'Invitation email dispatched successfully.';
+        $stmtDetails = $pdo->prepare('
+            SELECT u.name AS inviter_name, o.name AS org_name 
+            FROM users u, organizations o 
+            WHERE u.id = ? AND o.id = ? 
+            LIMIT 1
+        ');
+        $stmtDetails->execute([$currentUserId, $organizationId]);
+        $details = $stmtDetails->fetch();
+        $inviterName = $details['inviter_name'] ?? 'A team member';
+        $orgName = $details['org_name'] ?? 'Workspace';
+
+        try {
+            $mailRes = MailService::sendTeamInvitation(
+                $email,
+                $inviterName,
+                $orgName,
+                $targetRole['name'],
+                $inviteUrl
+            );
+            $emailSent = !empty($mailRes['success']);
+            $emailNotice = $emailSent
+                ? 'Invitation email dispatched successfully.'
+                : 'Invitation link generated. Manual sharing available.';
+        } catch (Throwable $e) {
+            $emailSent = false;
+            $emailNotice = 'Could not dispatch email. Manual invite link is available.';
         }
 
         // Audit Log

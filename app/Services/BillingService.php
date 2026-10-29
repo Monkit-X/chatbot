@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Services\MailService;
 use DateTime;
 use Exception;
 use PDO;
@@ -473,6 +474,28 @@ class BillingService
 
             $pdo->commit();
 
+            // Reconcile active agents so active count conforms to Free plan limits
+            SubscriptionEntitlementService::reconcileActiveAgents($pdo, $organizationId);
+
+            // Email receipt dispatched safely after commit (failures must never roll back payment)
+            try {
+                $userStmt = $pdo->prepare('SELECT name, email FROM users WHERE id = :id LIMIT 1');
+                $userStmt->execute([':id' => $userId]);
+                $userData = $userStmt->fetch(PDO::FETCH_ASSOC);
+                if ($userData && !empty($userData['email'])) {
+                    MailService::sendBillingInvoice(
+                        $userData['email'],
+                        $userData['name'] ?? 'Customer',
+                        $invoiceNumber,
+                        $payment['plan_name'],
+                        $amountInr,
+                        $payment['currency'] ?? 'INR'
+                    );
+                }
+            } catch (Throwable $mailEx) {
+                // Email failure silently absorbed; payment remains successfully activated
+            }
+
             return [
                 'success' => true,
                 'is_free' => true,
@@ -656,6 +679,28 @@ class BillingService
             ]);
 
             $pdo->commit();
+
+            // Reconcile active agents so active count conforms to Free plan limits
+            SubscriptionEntitlementService::reconcileActiveAgents($pdo, $organizationId);
+
+            // Email receipt dispatched safely after commit (failures must never roll back payment)
+            try {
+                $userStmt = $pdo->prepare('SELECT name, email FROM users WHERE id = :id LIMIT 1');
+                $userStmt->execute([':id' => $userId]);
+                $userData = $userStmt->fetch(PDO::FETCH_ASSOC);
+                if ($userData && !empty($userData['email'])) {
+                    MailService::sendBillingInvoice(
+                        $userData['email'],
+                        $userData['name'] ?? 'Customer',
+                        $invoiceNumber,
+                        $payment['plan_name'],
+                        $amountInr,
+                        $payment['currency'] ?? 'INR'
+                    );
+                }
+            } catch (Throwable $mailEx) {
+                // Email failure silently absorbed; payment remains successfully activated
+            }
 
             return [
                 'success' => true,

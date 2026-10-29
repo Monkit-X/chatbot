@@ -453,6 +453,7 @@
 
 .integrations-table {
     width: 100%;
+    min-width: 780px;
     border-collapse: collapse;
     text-align: left;
     font-size: 13.5px;
@@ -460,7 +461,7 @@
 
 .integrations-table th {
     background: #f8fafc;
-    padding: 12px 16px;
+    padding: 12px 14px;
     font-weight: 600;
     color: #475569;
     border-bottom: 1px solid #e2e8f0;
@@ -469,10 +470,11 @@
 }
 
 .integrations-table td {
-    padding: 14px 16px;
+    padding: 12px 14px;
     border-bottom: 1px solid #f1f5f9;
     color: #1e293b;
     vertical-align: middle;
+    white-space: nowrap;
 }
 
 .integrations-table tr:last-child td {
