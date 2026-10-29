@@ -1,51 +1,45 @@
 <?php
 
+declare(strict_types=1);
+
 require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
 try {
-
     SaaSAuth::requireLogin();
     SaaSAuth::requirePermission('conversations.view');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
         http_response_code(405);
-
         echo json_encode([
             'success' => false,
             'error' => 'Method not allowed'
         ]);
-
         exit;
     }
 
-    $conversationId =
-        isset($_GET['conversation_id'])
-            ? (int) $_GET['conversation_id']
-            : 0;
+    $conversationId = isset($_GET['conversation_id'])
+        ? (int)$_GET['conversation_id']
+        : 0;
 
     if ($conversationId <= 0) {
         http_response_code(400);
-
         echo json_encode([
             'success' => false,
             'error' => 'Valid conversation_id is required'
         ]);
-
         exit;
     }
 
     $pdo = Database::getConnection();
-
-    $organizationId =
-        SaaSAuth::organizationId();
+    $organizationId = SaaSAuth::organizationId();
 
     /*
-     * First verify that the conversation belongs
+     * Verify that the conversation belongs
      * to a bot owned by the current organization.
      */
     $conversationStmt = $pdo->prepare(
@@ -57,6 +51,7 @@ try {
             c.title,
             c.status,
             c.assigned_user_id,
+            u.name AS assigned_user_name,
             c.resolved_at,
             c.resolved_by,
             c.created_at,
@@ -64,6 +59,8 @@ try {
          FROM conversations c
          INNER JOIN bots b
             ON b.id = c.bot_id
+         LEFT JOIN users u
+            ON u.id = c.assigned_user_id
          WHERE c.id = ?
            AND b.organization_id = ?
          LIMIT 1'
@@ -74,23 +71,77 @@ try {
         $organizationId
     ]);
 
-    $conversation =
-        $conversationStmt->fetch();
+    $conversation = $conversationStmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$conversation) {
         http_response_code(404);
-
         echo json_encode([
             'success' => false,
             'error' => 'Conversation not found'
         ]);
-
         exit;
     }
 
     /*
-     * Only after ownership is verified do we
-     * retrieve the messages.
+     * Fetch any associated lead for this conversation
+     */
+    $leadStmt = $pdo->prepare(
+        'SELECT 
+            l.id,
+            l.contact_id,
+            l.name,
+            l.email,
+            l.phone,
+            l.lead_score,
+            l.status AS lead_status,
+            l.assigned_user_id,
+            l.metadata,
+            l.created_at,
+            cont.source AS contact_source,
+            u.name AS assignee_name
+         FROM leads l
+         LEFT JOIN contacts cont ON cont.id = l.contact_id
+         LEFT JOIN users u ON u.id = l.assigned_user_id
+         WHERE l.conversation_id = ?
+         ORDER BY l.id DESC
+         LIMIT 1'
+    );
+    $leadStmt->execute([$conversationId]);
+    $lead = $leadStmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($lead) {
+        $conversation['lead'] = $lead;
+        $conversation['has_lead'] = true;
+        $conversation['customer_name'] = !empty($lead['name']) ? trim($lead['name']) : 'Unknown Visitor';
+        
+        $sourceVal = $lead['contact_source'] ?? '';
+        if (isset($lead['metadata'])) {
+            $meta = is_string($lead['metadata']) ? json_decode($lead['metadata'], true) : $lead['metadata'];
+            if (is_array($meta) && !empty($meta['source'])) {
+                $sourceVal = $meta['source'];
+            }
+        }
+        $rawSrc = strtolower((string)$sourceVal);
+        if (str_contains($rawSrc, 'whatsapp')) {
+            $conversation['channel'] = 'WhatsApp';
+        } elseif (str_contains($rawSrc, 'instagram')) {
+            $conversation['channel'] = 'Instagram';
+        } elseif (str_contains($rawSrc, 'facebook')) {
+            $conversation['channel'] = 'Facebook';
+        } elseif (str_contains($rawSrc, 'telegram')) {
+            $conversation['channel'] = 'Telegram';
+        } else {
+            $conversation['channel'] = 'Website Chat';
+        }
+    } else {
+        $conversation['lead'] = null;
+        $conversation['has_lead'] = false;
+        $conversation['customer_name'] = 'Unknown Visitor';
+        $conversation['channel'] = 'Website Chat';
+    }
+
+    /*
+     * Retrieve the conversation messages.
      */
     $messageStmt = $pdo->prepare(
         'SELECT
@@ -108,27 +159,18 @@ try {
         $conversationId
     ]);
 
-    $messages =
-        $messageStmt->fetchAll();
+    $messages = $messageStmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($messages as &$message) {
-
-        $message['id'] =
-            (int) $message['id'];
-
+        $message['id'] = (int)$message['id'];
         if ($message['token_count'] !== null) {
-            $message['token_count'] =
-                (int) $message['token_count'];
+            $message['token_count'] = (int)$message['token_count'];
         }
     }
-
     unset($message);
 
-    $conversation['id'] =
-        (int) $conversation['id'];
-
-    $conversation['bot_id'] =
-        (int) $conversation['bot_id'];
+    $conversation['id'] = (int)$conversation['id'];
+    $conversation['bot_id'] = (int)$conversation['bot_id'];
 
     echo json_encode([
         'success' => true,
@@ -137,12 +179,9 @@ try {
     ]);
 
 } catch (Throwable $e) {
-
     http_response_code(500);
-
     echo json_encode([
         'success' => false,
         'error' => $e->getMessage()
     ]);
 }
-

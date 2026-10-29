@@ -27,7 +27,7 @@
 
         <section id="conversationsPageContent">
 
-            <!-- Subheader & Controls Row Matching Reference Image Panel 4 -->
+            <!-- Subheader & Controls Row Matching Reference Image -->
             <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px;">
                 <div>
                     <h2 style="font-size: 22px; font-weight: 700; color: #0f172a; margin: 0 0 4px 0;">
@@ -37,22 +37,45 @@
                         View and manage all customer conversations across connected channels.
                     </p>
                 </div>
+                <div>
+                    <button type="button" class="btn-add-source" onclick="window.location.href='/dashboard/integrations/'">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        Add Source
+                    </button>
+                </div>
             </div>
 
-            <!-- Tab Filter Pills Bar Matching Reference Panel 4 -->
-            <div class="convos-tab-bar" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
-                <div class="convos-filter-pills" style="display: flex; align-items: center; gap: 6px; overflow-x: auto;">
-                    <button type="button" class="convo-pill active" data-filter="all">All <span class="pill-count" id="countAll">240</span></button>
-                    <button type="button" class="convo-pill" data-filter="open">Open <span class="pill-count" id="countOpen">82</span></button>
-                    <button type="button" class="convo-pill" data-filter="resolved">Resolved <span class="pill-count" id="countResolved">140</span></button>
-                    <button type="button" class="convo-pill" data-filter="unassigned">Unassigned <span class="pill-count" id="countUnassigned">18</span></button>
-                    <button type="button" class="convo-pill" data-filter="human">Human Required <span class="pill-count" id="countHuman">32</span></button>
-                    <button type="button" class="convo-pill" data-filter="leads">Leads <span class="pill-count" id="countLeads">88</span></button>
+            <!-- Tab Filter Pills Bar Matching Reference Image -->
+            <div class="convos-tab-bar">
+                <div class="convos-filter-pills" id="convoFilterPills">
+                    <button type="button" class="convo-pill active" data-filter="all">All <span class="pill-count" id="countAll">0</span></button>
+                    <button type="button" class="convo-pill" data-filter="open">Open <span class="pill-count" id="countOpen">0</span></button>
+                    <button type="button" class="convo-pill" data-filter="resolved">Resolved <span class="pill-count" id="countResolved">0</span></button>
+                    <button type="button" class="convo-pill" data-filter="unassigned">Unassigned <span class="pill-count" id="countUnassigned">0</span></button>
+                    <button type="button" class="convo-pill" data-filter="human">Human Required <span class="pill-count" id="countHuman">0</span></button>
+                    <button type="button" class="convo-pill" data-filter="leads">Leads <span class="pill-count" id="countLeads">0</span></button>
                 </div>
 
-                <div style="display: flex; align-items: center; gap: 10px;">
+                <div class="convos-bar-actions">
+                    <!-- Search Input -->
+                    <div class="conversation-search-bar">
+                        <svg class="conversation-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input
+                            type="search"
+                            id="conversationSearch"
+                            placeholder="Search conversations..."
+                            autocomplete="off"
+                        >
+                    </div>
+
                     <!-- Channel Filter Dropdown -->
-                    <select id="channelFilterSelect" style="padding: 7px 12px; border: 1px solid #d0d5dd; border-radius: 8px; font-size: 13px; color: #344054; background: #ffffff; cursor: pointer;">
+                    <select id="channelFilterSelect" class="channel-filter-select">
                         <option value="all">All Channels</option>
                         <option value="whatsapp">WhatsApp</option>
                         <option value="website">Website Chat</option>
@@ -63,28 +86,20 @@
                 </div>
             </div>
 
-            <!-- 3-Column Conversations Layout -->
-            <div class="conversations-layout" id="conversationsLayout">
+            <!-- Modern 3-Column / 2-Column Responsive Layout -->
+            <div class="conversations-layout no-lead-detail" id="conversationsLayout">
 
                 <!-- Left Column: Conversations List -->
                 <section class="conversations-list-panel">
-
-                    <div class="conversations-toolbar">
-                        <div class="conversation-search">
-                            <span class="conversation-search-icon" aria-hidden="true">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <circle cx="11" cy="11" r="8"></circle>
-                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                                </svg>
-                            </span>
-
-                            <input
-                                type="search"
-                                id="conversationSearch"
-                                placeholder="Search conversations..."
-                                autocomplete="off"
-                            >
-                        </div>
+                    <div class="conversations-list-header">
+                        <span class="list-header-title">Name</span>
+                        <span class="list-header-action" title="Options">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                <circle cx="12" cy="5" r="1.5"></circle>
+                                <circle cx="12" cy="12" r="1.5"></circle>
+                                <circle cx="12" cy="19" r="1.5"></circle>
+                            </svg>
+                        </span>
                     </div>
 
                     <div
@@ -95,25 +110,61 @@
                             Loading conversations...
                         </div>
                     </div>
-
                 </section>
 
-                <!-- Middle & Right Columns: Thread and Details -->
+                <!-- Middle Column: Conversation Thread / Chat Area -->
                 <section
-                    id="conversationDetail"
-                    class="conversation-detail-panel"
+                    id="conversationThreadPanel"
+                    class="conversation-thread-panel"
                 >
-                    <div class="conversation-empty-state">
-                        <div class="conversation-empty-icon" style="background: #eef2ff; color: #6366f1;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <div class="conversation-empty-state" id="conversationEmptyState">
+                        <div class="conversation-empty-icon">
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                             </svg>
                         </div>
-
                         <h3>Select a conversation</h3>
-                        <p>Choose a conversation from the list to view its messages, transfer to human, or update customer details.</p>
+                        <p>Choose a conversation from the left to view messages, interact with the visitor, or take internal notes.</p>
+                    </div>
+
+                    <div id="conversationThreadActive" class="conversation-thread-active" style="display: none;">
+                        <!-- Thread Header -->
+                        <div class="conversation-thread-header" id="threadHeader"></div>
+
+                        <!-- Messages Scroll Container -->
+                        <div class="conversation-messages" id="conversationMessages"></div>
+
+                        <!-- Sticky Bottom "Add a note..." Bar -->
+                        <div class="conversation-sticky-bottom" id="conversationStickyBottom">
+                            <form id="stickyNoteForm" class="sticky-note-form" onsubmit="handleStickyNoteSubmit(event)">
+                                <div class="sticky-input-wrap">
+                                    <input
+                                        type="text"
+                                        id="stickyNoteInput"
+                                        class="sticky-note-input"
+                                        placeholder="Add a note..."
+                                        autocomplete="off"
+                                    >
+                                    <button type="submit" class="sticky-send-btn" id="stickySendBtn" title="Add Note">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
                 </section>
+
+                <!-- Right Column: Conversation Details (Rendered ONLY when Lead exists) -->
+                <aside
+                    id="conversationDetailsSidebar"
+                    class="conversation-details-sidebar"
+                    style="display: none;"
+                >
+                    <!-- Content dynamically injected via JS when has_lead === true -->
+                </aside>
 
             </div>
 
