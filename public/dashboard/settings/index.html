@@ -966,6 +966,58 @@
                                     </div>
                                 </div>
 
+                                <!-- Notification Sound & Tone Preferences -->
+                                <div style="margin: 28px 0 20px; border-top: 1px solid var(--border, #e2e8f0);"></div>
+
+                                <div class="sound-settings-header" style="margin-bottom: 16px;">
+                                    <h4 style="font-size: 15px; font-weight: 600; color: #0f172a; margin-bottom: 4px;">Notification Sound</h4>
+                                    <p style="font-size: 13px; color: #64748b; margin: 0;">Configure audio chime alerts when new conversations, leads, or updates arrive.</p>
+                                </div>
+
+                                <div class="toggles-list" style="margin-bottom: 20px;">
+                                    <div class="toggle-card">
+                                        <div class="toggle-card-content">
+                                            <div class="toggle-title-wrap">
+                                                <div class="toggle-icon-badge icon-purple">
+                                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                                                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                                                    </svg>
+                                                </div>
+                                                <div>
+                                                    <h4 class="toggle-title">Play Soft Notification Sound</h4>
+                                                    <p class="toggle-desc">Play an alert chime in your browser when a new notification or customer message is received.</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <label class="switch" for="notifSoundToggle">
+                                            <input type="checkbox" id="notifSoundToggle" name="sound_enabled" checked>
+                                            <span class="slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="form-group" id="soundToneGroup" style="max-width: 480px; margin-bottom: 20px;">
+                                    <label for="notifSoundTone" style="font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; display: block;">Notification Sound Tone</label>
+                                    <div style="display: flex; gap: 10px; align-items: center;">
+                                        <select id="notifSoundTone" name="sound_tone" class="form-control" style="flex: 1; height: 42px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 0 12px; font-size: 13px;">
+                                            <option value="chime">Soft Chime (Default)</option>
+                                            <option value="bell">Gentle Bell</option>
+                                            <option value="ping">Subtle Ping</option>
+                                            <option value="pop">Gentle Pop</option>
+                                            <option value="mute">Mute (Silent)</option>
+                                        </select>
+                                        <button type="button" id="btnTestSound" class="btn btn-secondary" style="height: 42px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 500; white-space: nowrap;">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                                                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                                            </svg>
+                                            <span>Play sound</span>
+                                        </button>
+                                    </div>
+                                    <span class="form-hint" style="font-size: 12px; color: #94a3b8; margin-top: 6px; display: block;">Select a tone and click "Play sound" to preview it.</span>
+                                </div>
+
                                 <div class="form-actions" id="notifActionsWrap" style="margin-top:20px;">
                                     <button type="submit" id="btnSaveNotifications" class="btn btn-primary">
                                         <span class="btn-text">Save Notification Preferences</span>

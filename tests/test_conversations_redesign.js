@@ -119,6 +119,10 @@ async function runTests() {
     assert(cssContent.includes('.conversation-sticky-bottom'), 'CSS defines .conversation-sticky-bottom');
     assert(cssContent.includes('position: sticky'), 'CSS has position: sticky for bottom input bar');
     assert(cssContent.includes('bottom: 0'), 'CSS pins sticky bottom bar to bottom: 0');
+    assert(cssContent.includes('.conversations-list::-webkit-scrollbar'), 'CSS hides scrollbar for conversations-list (webkit)');
+    assert(cssContent.includes('scrollbar-width: none'), 'CSS hides scrollbar for conversations-list (Firefox)');
+    assert(cssContent.includes('.conversation-messages'), 'CSS defines .conversation-messages scroll container');
+    assert(cssContent.includes('overflow-y: auto'), 'CSS enables overflow-y: auto on message container');
 
     const jsPath = path.join(__dirname, '../public/dashboard/conversations/js/conversations.js');
     const jsContent = fs.readFileSync(jsPath, 'utf8');

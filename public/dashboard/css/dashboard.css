@@ -503,14 +503,56 @@ a {
     color: #10b981;
 }
 
+.notif-icon-conversation {
+    background: #eff6ff;
+    color: #2563eb;
+}
+
 .notif-icon-agent {
     background: #ede9fe;
     color: #6366f1;
 }
 
-.notif-icon-system {
-    background: #eff6ff;
-    color: #3b82f6;
+.notif-icon-system, .notif-icon-document {
+    background: #f0fdf4;
+    color: #0284c7;
+}
+
+.notif-icon-billing {
+    background: #fef3c7;
+    color: #d97706;
+}
+
+.notif-icon-security {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.notif-empty-state {
+    padding: 36px 20px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.notif-empty-state svg {
+    margin-bottom: 12px;
+    color: #94a3b8;
+}
+
+.notif-empty-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+    margin: 0 0 4px 0;
+}
+
+.notif-empty-desc {
+    font-size: 12px;
+    color: #94a3b8;
+    margin: 0;
 }
 
 .notif-content {
@@ -570,6 +612,32 @@ a {
 .notif-footer-link:hover {
     color: #4f46e5;
     text-decoration: underline;
+}
+
+.notif-footer-btn {
+    background: transparent;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: #6366f1;
+    cursor: pointer;
+    padding: 6px 16px;
+    border-radius: 8px;
+    transition: background 0.15s ease, color 0.15s ease;
+    width: 100%;
+    display: inline-block;
+    text-align: center;
+}
+
+.notif-footer-btn:hover:not(:disabled) {
+    background: #ede9fe;
+    color: #4f46e5;
+}
+
+.notif-footer-btn:disabled {
+    color: #94a3b8;
+    cursor: default;
+    background: transparent;
 }
 
 /* User Profile Pill */

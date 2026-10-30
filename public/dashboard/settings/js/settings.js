@@ -81,6 +81,9 @@
     const notifLeadAlerts = document.getElementById('notifLeadAlerts');
     const notifConvAlerts = document.getElementById('notifConvAlerts');
     const notifQuotaAlerts = document.getElementById('notifQuotaAlerts');
+    const notifSoundToggle = document.getElementById('notifSoundToggle');
+    const notifSoundTone = document.getElementById('notifSoundTone');
+    const btnTestSound = document.getElementById('btnTestSound');
     const notifReadOnlyNotice = document.getElementById('notifReadOnlyNotice');
     const notifActionsWrap = document.getElementById('notifActionsWrap');
 
@@ -510,6 +513,12 @@
                 if (notifLeadAlerts) notifLeadAlerts.checked = np.lead_alerts !== false;
                 if (notifConvAlerts) notifConvAlerts.checked = np.conversation_alerts !== false;
                 if (notifQuotaAlerts) notifQuotaAlerts.checked = np.quota_alerts !== false;
+                if (notifSoundToggle) notifSoundToggle.checked = np.sound_enabled !== false;
+                if (notifSoundTone && np.sound_tone) notifSoundTone.value = np.sound_tone;
+
+                // Sync with localStorage
+                localStorage.setItem('monk_notif_sound_enabled', String(np.sound_enabled !== false));
+                if (np.sound_tone) localStorage.setItem('monk_notif_sound_tone', String(np.sound_tone));
             }
 
         } catch (e) {
@@ -1080,6 +1089,17 @@
     function initNotificationsForm() {
         if (!formNotifications) return;
 
+        // Preview / Test Sound Button
+        if (btnTestSound) {
+            btnTestSound.addEventListener('click', (e) => {
+                e.preventDefault();
+                const tone = notifSoundTone ? notifSoundTone.value : 'chime';
+                if (typeof window.playNotificationSound === 'function') {
+                    window.playNotificationSound(tone, true);
+                }
+            });
+        }
+
         formNotifications.addEventListener('submit', async (e) => {
             e.preventDefault();
             if (isSubmitting) return;
@@ -1087,6 +1107,12 @@
             const leadAlerts = notifLeadAlerts.checked;
             const convAlerts = notifConvAlerts.checked;
             const quotaAlerts = notifQuotaAlerts.checked;
+            const soundEnabled = notifSoundToggle ? notifSoundToggle.checked : true;
+            const soundTone = notifSoundTone ? notifSoundTone.value : 'chime';
+
+            // Store immediately in localStorage
+            localStorage.setItem('monk_notif_sound_enabled', String(soundEnabled));
+            localStorage.setItem('monk_notif_sound_tone', soundTone);
 
             isSubmitting = true;
             setButtonLoading(btnSaveNotifications, true, 'Saving Preferences...');
@@ -1102,7 +1128,9 @@
                     body: JSON.stringify({
                         lead_alerts: leadAlerts,
                         conversation_alerts: convAlerts,
-                        quota_alerts: quotaAlerts
+                        quota_alerts: quotaAlerts,
+                        sound_enabled: soundEnabled,
+                        sound_tone: soundTone
                     })
                 });
 

@@ -5,6 +5,90 @@
 (() => {
     'use strict';
 
+    /**
+     * Synthesizes and plays a gentle, soft notification chime using the Web Audio API
+     */
+    function playAdminNotificationSound() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+                ctx.resume();
+            }
+
+            const now = ctx.currentTime;
+
+            // Tone 1 (659.25 Hz - E5)
+            const osc1 = ctx.createOscillator();
+            const gain1 = ctx.createGain();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(659.25, now);
+            gain1.gain.setValueAtTime(0, now);
+            gain1.gain.linearRampToValueAtTime(0.12, now + 0.02);
+            gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+            osc1.connect(gain1);
+            gain1.connect(ctx.destination);
+            osc1.start(now);
+            osc1.stop(now + 0.4);
+
+            // Tone 2 (880 Hz - A5)
+            const osc2 = ctx.createOscillator();
+            const gain2 = ctx.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(880, now + 0.12);
+            gain2.gain.setValueAtTime(0, now + 0.12);
+            gain2.gain.linearRampToValueAtTime(0.15, now + 0.15);
+            gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+            osc2.connect(gain2);
+            gain2.connect(ctx.destination);
+            osc2.start(now + 0.12);
+            osc2.stop(now + 0.65);
+        } catch (e) {
+            console.warn('Admin audio playback error:', e);
+        }
+    }
+    window.playAdminNotificationSound = playAdminNotificationSound;
+
+    function formatAdminDateRange(range) {
+        const now = new Date();
+        const formatDate = (d) => {
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const m = months[d.getMonth()];
+            const day = String(d.getDate()).padStart(2, '0');
+            const y = d.getFullYear();
+            return `${m} ${day}, ${y}`;
+        };
+
+        if (range === 'today') {
+            return formatDate(now);
+        }
+        if (range === 'yesterday') {
+            const yest = new Date(now);
+            yest.setDate(now.getDate() - 1);
+            return formatDate(yest);
+        }
+        if (range === '7d') {
+            const start = new Date(now);
+            start.setDate(now.getDate() - 6);
+            return `${formatDate(start)} - ${formatDate(now)}`;
+        }
+        if (range === 'this_month') {
+            const start = new Date(now.getFullYear(), now.getMonth(), 1);
+            const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+            return `${formatDate(start)} - ${formatDate(end)}`;
+        }
+        if (range === 'last_month') {
+            const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const end = new Date(now.getFullYear(), now.getMonth(), 0);
+            return `${formatDate(start)} - ${formatDate(end)}`;
+        }
+        // Default '30d'
+        const start = new Date(now);
+        start.setDate(now.getDate() - 29);
+        return `${formatDate(start)} - ${formatDate(now)}`;
+    }
+
     window.AdminShell = {
         adminUser: null,
         isSuperAdmin: false,
@@ -108,13 +192,16 @@
 
             const adminName = this.adminUser ? this.adminUser.name : 'Super Admin';
             const adminEmail = this.adminUser ? this.adminUser.email : '';
-            const initial = adminName.charAt(0).toUpperCase();
+            const initials = adminName.split(' ').map(w => w.charAt(0).toUpperCase()).slice(0, 2).join('') || 'SA';
             const roleBadge = this.isSuperAdmin
                 ? '<span class="badge badge-info" style="font-size:0.65rem; padding:2px 6px;">Super Admin</span>'
                 : '<span class="badge badge-neutral" style="font-size:0.65rem; padding:2px 6px;">Sub Admin</span>';
 
+            const savedRange = localStorage.getItem('admin_date_range') || '30d';
+            const initialDateLabel = formatAdminDateRange(savedRange);
+
             topbarEl.innerHTML = `
-                <div class="admin-topbar-title-wrap">
+                <div class="admin-topbar-left">
                     <button type="button" class="btn-admin-sidebar-toggle" id="adminSidebarToggle" aria-label="Toggle navigation">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -122,24 +209,97 @@
                             <line x1="3" y1="18" x2="21" y2="18"></line>
                         </svg>
                     </button>
-                    <h1 class="admin-page-title" id="adminPageTitle">Platform Administration</h1>
-                </div>
-                <div class="admin-topbar-user">
-                    <div class="admin-health-pill">
-                        <span class="admin-health-dot"></span>
-                        <span class="admin-health-text">Systems Active</span>
+                    <div class="admin-topbar-search">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input type="text" id="adminGlobalSearch" class="admin-search-input" placeholder="Search tenants, users, conversations..." aria-label="Global search">
                     </div>
-                    <div class="admin-user-pill">
-                        <div class="admin-user-avatar">${initial}</div>
-                        <div class="admin-user-info">
-                            <div class="admin-user-name-row" style="display:flex; align-items:center; gap:6px;">
-                                <span class="admin-user-name">${adminName}</span>
-                                ${roleBadge}
-                            </div>
-                            <div class="admin-user-email" style="font-size:0.75rem; color:var(--admin-text-muted);">${adminEmail}</div>
+                </div>
+
+                <div class="admin-topbar-right">
+                    <!-- Calendar Date Range Filter -->
+                    <div class="admin-date-picker-container" id="adminDatePickerContainer">
+                        <button type="button" class="admin-date-picker-btn" id="adminDatePickerBtn" aria-label="Select date range" aria-expanded="false" aria-haspopup="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                <line x1="16" y1="2" x2="16" y2="6"></line>
+                                <line x1="8" y1="2" x2="8" y2="6"></line>
+                                <line x1="3" y1="10" x2="21" y2="10"></line>
+                            </svg>
+                            <span id="adminDateRangeText">${initialDateLabel}</span>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                        <div class="admin-date-picker-dropdown" id="adminDatePickerDropdown" role="menu">
+                            <div class="admin-date-picker-option ${savedRange === 'today' ? 'active' : ''}" data-range="today" role="menuitem" tabindex="0">Today</div>
+                            <div class="admin-date-picker-option ${savedRange === 'yesterday' ? 'active' : ''}" data-range="yesterday" role="menuitem" tabindex="0">Yesterday</div>
+                            <div class="admin-date-picker-option ${savedRange === '7d' ? 'active' : ''}" data-range="7d" role="menuitem" tabindex="0">Last 7 Days</div>
+                            <div class="admin-date-picker-option ${savedRange === '30d' ? 'active' : ''}" data-range="30d" role="menuitem" tabindex="0">Last 30 Days</div>
+                            <div class="admin-date-picker-option ${savedRange === 'this_month' ? 'active' : ''}" data-range="this_month" role="menuitem" tabindex="0">This Month</div>
+                            <div class="admin-date-picker-option ${savedRange === 'last_month' ? 'active' : ''}" data-range="last_month" role="menuitem" tabindex="0">Last Month</div>
                         </div>
                     </div>
-                    <button type="button" class="btn-admin-logout" id="adminLogoutBtn">Logout</button>
+
+                    <!-- Notification Bell & Dropdown -->
+                    <div class="admin-notif-container" id="adminNotifContainer">
+                        <button type="button" class="admin-notif-bell-btn" id="adminNotifBellBtn" aria-label="Notifications" aria-expanded="false" aria-haspopup="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                            </svg>
+                            <span class="admin-notif-badge-dot" id="adminNotifBadgeDot"></span>
+                        </button>
+                        <div class="admin-notif-dropdown" id="adminNotifDropdown" role="region" aria-label="Admin Notifications">
+                            <div class="admin-notif-header">
+                                <div class="admin-notif-header-title">
+                                    <span>Notifications</span>
+                                    <span class="admin-notif-count-badge zero" id="adminNotifCountBadge">0 new</span>
+                                </div>
+                                <button type="button" class="admin-notif-mark-read-btn" id="adminMarkAllNotifsRead">Mark all as read</button>
+                            </div>
+                            <div class="admin-notif-body" id="adminNotifList">
+                                <div style="padding: 24px; text-align: center; color: #94a3b8; font-size: 13px;">Loading notifications...</div>
+                            </div>
+                            <div class="admin-notif-footer">
+                                <button type="button" class="admin-notif-footer-btn" id="btnAdminNotifViewMore">View more</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Super Admin Profile Chip & Menu -->
+                    <div class="admin-profile-container" id="adminProfileContainer">
+                        <button type="button" class="admin-profile-btn" id="adminProfileBtn" aria-label="Admin profile menu" aria-expanded="false" aria-haspopup="true">
+                            <div class="admin-profile-avatar">${initials}</div>
+                            <span class="admin-profile-name">${adminName}</span>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                        <div class="admin-profile-dropdown" id="adminProfileDropdown" role="menu">
+                            <div class="admin-profile-dropdown-header">
+                                <div class="admin-profile-header-name">${adminName}</div>
+                                <div class="admin-profile-header-email">${adminEmail}</div>
+                                <div style="margin-top:4px;">${roleBadge}</div>
+                            </div>
+                            <div class="admin-profile-dropdown-divider"></div>
+                            <a href="/admin/team/" class="admin-profile-dropdown-item" role="menuitem">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                <span>Admin Team</span>
+                            </a>
+                            <a href="/admin/settings/" class="admin-profile-dropdown-item" role="menuitem">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                                <span>Platform Settings</span>
+                            </a>
+                            <div class="admin-profile-dropdown-divider"></div>
+                            <button type="button" class="admin-profile-dropdown-item item-danger" id="adminLogoutBtn" role="menuitem">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                                <span>Logout</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             `;
 
@@ -168,7 +328,7 @@
             toggleBtn?.addEventListener('click', toggleSidebar);
             backdropEl?.addEventListener('click', closeSidebar);
 
-            // Auto-close when clicking any nav item on mobile/tablet viewports
+            // Auto-close on mobile/tablet viewports
             sidebarEl?.querySelectorAll('.admin-nav-item').forEach(link => {
                 link.addEventListener('click', () => {
                     if (window.innerWidth <= 900) {
@@ -177,12 +337,33 @@
                 });
             });
 
+            // Global search Enter key navigation
+            const searchInput = document.getElementById('adminGlobalSearch');
+            if (searchInput) {
+                searchInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        const q = searchInput.value.trim();
+                        if (q) {
+                            window.location.href = `/admin/tenants/?search=${encodeURIComponent(q)}`;
+                        }
+                    }
+                });
+            }
+
             // Close on escape key press
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && sidebarEl?.classList.contains('open')) {
-                    closeSidebar();
+                if (e.key === 'Escape') {
+                    if (sidebarEl?.classList.contains('open')) closeSidebar();
+                    document.getElementById('adminDatePickerDropdown')?.classList.remove('show');
+                    document.getElementById('adminNotifDropdown')?.classList.remove('show');
+                    document.getElementById('adminProfileDropdown')?.classList.remove('show');
                 }
             });
+
+            // Initialize Sub-components
+            this.initDatePicker();
+            this.initNotifications();
+            this.initProfileDropdown();
 
             document.getElementById('adminLogoutBtn')?.addEventListener('click', async () => {
                 try {
@@ -191,6 +372,467 @@
                     window.location.href = '/admin/login/';
                 }
             });
+        },
+
+        initDatePicker() {
+            const datePickerBtn = document.getElementById('adminDatePickerBtn');
+            const datePickerDropdown = document.getElementById('adminDatePickerDropdown');
+            const dateRangeTextEl = document.getElementById('adminDateRangeText');
+
+            if (!datePickerBtn || !datePickerDropdown || datePickerBtn.dataset.boundDatePicker) {
+                return;
+            }
+            datePickerBtn.dataset.boundDatePicker = 'true';
+
+            datePickerBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+
+                // Close other dropdowns
+                document.getElementById('adminNotifDropdown')?.classList.remove('show');
+                document.getElementById('adminProfileDropdown')?.classList.remove('show');
+
+                const isExpanded = datePickerDropdown.classList.contains('show');
+                datePickerDropdown.classList.toggle('show', !isExpanded);
+                datePickerBtn.setAttribute('aria-expanded', String(!isExpanded));
+            });
+
+            const options = datePickerDropdown.querySelectorAll('.admin-date-picker-option');
+            options.forEach(opt => {
+                const selectOption = () => {
+                    options.forEach(o => o.classList.remove('active'));
+                    opt.classList.add('active');
+
+                    const range = opt.getAttribute('data-range') || '30d';
+                    const label = formatAdminDateRange(range);
+                    if (dateRangeTextEl) {
+                        dateRangeTextEl.textContent = label;
+                    }
+
+                    datePickerDropdown.classList.remove('show');
+                    datePickerBtn.setAttribute('aria-expanded', 'false');
+
+                    localStorage.setItem('admin_date_range', range);
+                    window.dispatchEvent(new CustomEvent('admin:daterangechange', { detail: { range, label } }));
+                    if (typeof window.__onAdminDateRangeChange === 'function') {
+                        window.__onAdminDateRangeChange(range, label);
+                    }
+                };
+
+                opt.addEventListener('click', selectOption);
+                opt.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        selectOption();
+                    }
+                });
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!datePickerDropdown.contains(e.target) && !datePickerBtn.contains(e.target)) {
+                    datePickerDropdown.classList.remove('show');
+                    datePickerBtn.setAttribute('aria-expanded', 'false');
+                }
+            });
+        },
+
+        initProfileDropdown() {
+            const profileBtn = document.getElementById('adminProfileBtn');
+            const profileDropdown = document.getElementById('adminProfileDropdown');
+
+            if (!profileBtn || !profileDropdown || profileBtn.dataset.boundProfile) {
+                return;
+            }
+            profileBtn.dataset.boundProfile = 'true';
+
+            profileBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                document.getElementById('adminDatePickerDropdown')?.classList.remove('show');
+                document.getElementById('adminNotifDropdown')?.classList.remove('show');
+
+                const isExpanded = profileDropdown.classList.contains('show');
+                profileDropdown.classList.toggle('show', !isExpanded);
+                profileBtn.setAttribute('aria-expanded', String(!isExpanded));
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!profileDropdown.contains(e.target) && !profileBtn.contains(e.target)) {
+                    profileDropdown.classList.remove('show');
+                    profileBtn.setAttribute('aria-expanded', 'false');
+                }
+            });
+        },
+
+        initNotifications() {
+            const notifBellBtn = document.getElementById('adminNotifBellBtn');
+            const notifDropdown = document.getElementById('adminNotifDropdown');
+            const notifBadgeDot = document.getElementById('adminNotifBadgeDot');
+            const notifCountBadge = document.getElementById('adminNotifCountBadge');
+            const markAllNotifsRead = document.getElementById('adminMarkAllNotifsRead');
+            const notifList = document.getElementById('adminNotifList');
+            const btnViewMore = document.getElementById('btnAdminNotifViewMore');
+
+            if (!notifBellBtn || !notifDropdown || notifBellBtn.dataset.boundNotif) {
+                return;
+            }
+            notifBellBtn.dataset.boundNotif = 'true';
+
+            let notifOffset = 0;
+            const NOTIF_LIMIT = 5;
+            let isLoading = false;
+            let hasMore = true;
+            let lastKnownUnreadCount = null;
+            let isInitialLoad = true;
+
+            function renderEmptyState() {
+                if (notifList) {
+                    notifList.innerHTML = `
+                        <div class="admin-notif-empty-state">
+                            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.75">
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                            </svg>
+                            <p class="admin-notif-empty-title">No new notifications</p>
+                            <span class="admin-notif-empty-desc">You're all caught up!</span>
+                        </div>
+                    `;
+                }
+                if (btnViewMore) {
+                    btnViewMore.style.display = 'none';
+                }
+            }
+
+            function getNotifIconSvg(type) {
+                if (type === 'tenant') {
+                    return `
+                        <div class="admin-notif-icon-wrap admin-notif-icon-tenant">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"></path>
+                                <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"></path>
+                                <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"></path>
+                                <path d="M10 6h4"></path>
+                                <path d="M10 10h4"></path>
+                            </svg>
+                        </div>
+                    `;
+                }
+                if (type === 'ticket') {
+                    return `
+                        <div class="admin-notif-icon-wrap admin-notif-icon-ticket">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+                                <path d="M13 5v2"></path>
+                                <path d="M13 17v2"></path>
+                                <path d="M13 11v2"></path>
+                            </svg>
+                        </div>
+                    `;
+                }
+                if (type === 'billing') {
+                    return `
+                        <div class="admin-notif-icon-wrap admin-notif-icon-billing">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect width="20" height="14" x="2" y="5" rx="2"></rect>
+                                <line x1="2" x2="22" y1="10" y2="10"></line>
+                            </svg>
+                        </div>
+                    `;
+                }
+                if (type === 'agent') {
+                    return `
+                        <div class="admin-notif-icon-wrap admin-notif-icon-agent">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+                                <circle cx="12" cy="5" r="2"></circle>
+                                <path d="M12 7v4"></path>
+                                <line x1="8" y1="16" x2="8" y2="16"></line>
+                                <line x1="16" y1="16" x2="16" y2="16"></line>
+                            </svg>
+                        </div>
+                    `;
+                }
+                if (type === 'user') {
+                    return `
+                        <div class="admin-notif-icon-wrap admin-notif-icon-user">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="admin-notif-icon-wrap admin-notif-icon-security">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        </svg>
+                    </div>
+                `;
+            }
+
+            function escapeText(str) {
+                return String(str || '')
+                    .replaceAll('&', '&amp;')
+                    .replaceAll('<', '&lt;')
+                    .replaceAll('>', '&gt;')
+                    .replaceAll('"', '&quot;')
+                    .replaceAll("'", '&#039;');
+            }
+
+            async function fetchNotifications(append = false) {
+                if (isLoading) return;
+                isLoading = true;
+
+                if (btnViewMore) {
+                    btnViewMore.disabled = true;
+                    if (append) btnViewMore.textContent = 'Loading...';
+                }
+
+                if (!append && notifList) {
+                    notifList.innerHTML = `<div style="padding: 24px; text-align: center; color: #94a3b8; font-size: 13px;">Loading notifications...</div>`;
+                }
+
+                try {
+                    const res = await fetch(`/api/admin/notifications/?unread_only=1&limit=${NOTIF_LIMIT}&offset=${notifOffset}`);
+                    const data = await res.json();
+
+                    if (!res.ok || !data.success) {
+                        throw new Error(data.error || 'Failed to load notifications');
+                    }
+
+                    hasMore = Boolean(data.has_more);
+
+                    if (!append) {
+                        const unread = Number(data.unread_count || 0);
+                        lastKnownUnreadCount = unread;
+                        if (notifCountBadge) {
+                            if (unread > 0) {
+                                notifCountBadge.textContent = `${unread} new`;
+                                notifCountBadge.classList.remove('zero');
+                            } else {
+                                notifCountBadge.textContent = '0 new';
+                                notifCountBadge.classList.add('zero');
+                            }
+                        }
+                        if (notifBadgeDot) {
+                            notifBadgeDot.style.display = unread > 0 ? 'block' : 'none';
+                        }
+                    }
+
+                    const items = Array.isArray(data.notifications) ? data.notifications : [];
+
+                    if (!append && items.length === 0) {
+                        renderEmptyState();
+                        return;
+                    }
+
+                    const html = items.map(n => `
+                        <div class="admin-notif-item ${n.unread ? 'unread' : ''}" data-id="${escapeText(n.id)}" data-link="${escapeText(n.link)}" role="button" tabindex="0">
+                            ${getNotifIconSvg(n.type)}
+                            <div class="admin-notif-content">
+                                <div class="admin-notif-title">${escapeText(n.title)}</div>
+                                <div class="admin-notif-desc">${escapeText(n.description)}</div>
+                                <div class="admin-notif-time">${escapeText(n.time_ago)}</div>
+                            </div>
+                            <span class="admin-notif-unread-dot"></span>
+                        </div>
+                    `).join('');
+
+                    if (notifList) {
+                        if (append) {
+                            notifList.insertAdjacentHTML('beforeend', html);
+                        } else {
+                            notifList.innerHTML = html;
+                        }
+                        bindItemClicks();
+                    }
+
+                    if (btnViewMore) {
+                        btnViewMore.style.display = 'block';
+                        if (hasMore) {
+                            btnViewMore.textContent = 'View more';
+                            btnViewMore.disabled = false;
+                        } else {
+                            btnViewMore.textContent = 'No more notifications';
+                            btnViewMore.disabled = true;
+                        }
+                    }
+
+                } catch (err) {
+                    console.error('Admin notifications load error:', err);
+                    if (!append && notifList) {
+                        notifList.innerHTML = `<div style="padding: 20px; text-align: center; color: #dc2626; font-size: 13px;">Failed to load notifications</div>`;
+                    }
+                } finally {
+                    isLoading = false;
+                }
+            }
+
+            function bindItemClicks() {
+                if (!notifList) return;
+                const items = notifList.querySelectorAll('.admin-notif-item:not([data-bound-click="true"])');
+                items.forEach(item => {
+                    item.dataset.boundClick = 'true';
+                    const handleClick = async () => {
+                        const id = item.getAttribute('data-id');
+                        const link = item.getAttribute('data-link');
+
+                        try {
+                            fetch('/api/admin/notifications/', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'mark_read', id: id })
+                            }).catch(() => {});
+                        } catch (e) {}
+
+                        // Smoothly remove item
+                        item.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+                        item.style.opacity = '0';
+                        item.style.transform = 'translateX(10px)';
+                        setTimeout(() => {
+                            item.remove();
+                            const remaining = notifList.querySelectorAll('.admin-notif-item');
+                            if (remaining.length === 0) {
+                                renderEmptyState();
+                                if (notifCountBadge) {
+                                    notifCountBadge.textContent = '0 new';
+                                    notifCountBadge.classList.add('zero');
+                                }
+                                if (notifBadgeDot) {
+                                    notifBadgeDot.style.display = 'none';
+                                }
+                            } else {
+                                if (notifCountBadge) {
+                                    notifCountBadge.textContent = `${remaining.length} new`;
+                                    notifCountBadge.classList.remove('zero');
+                                }
+                            }
+                        }, 200);
+
+                        if (link) {
+                            notifDropdown.classList.remove('show');
+                            notifBellBtn.setAttribute('aria-expanded', 'false');
+                            window.location.href = link;
+                        }
+                    };
+
+                    item.addEventListener('click', handleClick);
+                    item.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleClick();
+                        }
+                    });
+                });
+            }
+
+            notifBellBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+
+                document.getElementById('adminDatePickerDropdown')?.classList.remove('show');
+                document.getElementById('adminProfileDropdown')?.classList.remove('show');
+
+                const isExpanded = notifDropdown.classList.contains('show');
+                if (isExpanded) {
+                    notifDropdown.classList.remove('show');
+                    notifBellBtn.setAttribute('aria-expanded', 'false');
+                } else {
+                    notifDropdown.classList.add('show');
+                    notifBellBtn.setAttribute('aria-expanded', 'true');
+                    notifOffset = 0;
+                    fetchNotifications(false);
+                }
+            });
+
+            if (btnViewMore) {
+                btnViewMore.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (hasMore && !isLoading) {
+                        notifOffset += NOTIF_LIMIT;
+                        fetchNotifications(true);
+                    }
+                });
+            }
+
+            if (markAllNotifsRead) {
+                markAllNotifsRead.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    renderEmptyState();
+                    if (notifCountBadge) {
+                        notifCountBadge.textContent = '0 new';
+                        notifCountBadge.classList.add('zero');
+                    }
+                    if (notifBadgeDot) {
+                        notifBadgeDot.style.display = 'none';
+                    }
+                    lastKnownUnreadCount = 0;
+
+                    try {
+                        await fetch('/api/admin/notifications/', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'mark_all_read' })
+                        });
+                    } catch (err) {
+                        console.error('Error marking all admin notifications read:', err);
+                    }
+                });
+            }
+
+            document.addEventListener('click', (e) => {
+                if (!notifDropdown.contains(e.target) && !notifBellBtn.contains(e.target)) {
+                    notifDropdown.classList.remove('show');
+                    notifBellBtn.setAttribute('aria-expanded', 'false');
+                }
+            });
+
+            // Background polling for incoming admin notifications & soft audio alert
+            async function checkIncomingAdminNotifications() {
+                try {
+                    const res = await fetch('/api/admin/notifications/?unread_only=1&limit=1');
+                    const data = await res.json();
+                    if (!res.ok || !data.success) return;
+
+                    const currentUnread = Number(data.unread_count || 0);
+
+                    if (isInitialLoad) {
+                        lastKnownUnreadCount = currentUnread;
+                        isInitialLoad = false;
+                    } else if (lastKnownUnreadCount !== null && currentUnread > lastKnownUnreadCount) {
+                        // Play soft audio alert
+                        playAdminNotificationSound();
+
+                        // If dropdown is open, reload items
+                        if (notifDropdown && notifDropdown.classList.contains('show')) {
+                            notifOffset = 0;
+                            fetchNotifications(false);
+                        }
+                    }
+
+                    lastKnownUnreadCount = currentUnread;
+
+                    if (notifCountBadge) {
+                        if (currentUnread > 0) {
+                            notifCountBadge.textContent = `${currentUnread} new`;
+                            notifCountBadge.classList.remove('zero');
+                        } else {
+                            notifCountBadge.textContent = '0 new';
+                            notifCountBadge.classList.add('zero');
+                        }
+                    }
+                    if (notifBadgeDot) {
+                        notifBadgeDot.style.display = currentUnread > 0 ? 'block' : 'none';
+                    }
+                } catch (e) {}
+            }
+
+            // Initial fetch to get badge dot and count
+            fetchNotifications(false);
+
+            // Poll every 30 seconds for platform-wide alerts
+            setInterval(checkIncomingAdminNotifications, 30000);
         },
 
         showToast(message, type = 'success') {

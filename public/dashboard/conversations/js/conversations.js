@@ -304,6 +304,12 @@ async function selectConversation(id) {
         const msgContainer = document.getElementById('conversationMessages');
         if (msgContainer) {
             msgContainer.scrollTop = msgContainer.scrollHeight;
+            requestAnimationFrame(() => {
+                msgContainer.scrollTop = msgContainer.scrollHeight;
+            });
+            setTimeout(() => {
+                msgContainer.scrollTop = msgContainer.scrollHeight;
+            }, 60);
         }
 
     } catch (error) {

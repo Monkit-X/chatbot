@@ -442,60 +442,15 @@
                 <div class="notif-header">
                     <div class="notif-header-title">
                         <span>Notifications</span>
-                        <span class="notif-count-badge" id="notifCountBadge">3 new</span>
+                        <span class="notif-count-badge zero" id="notifCountBadge">0 new</span>
                     </div>
                     <button type="button" class="notif-mark-read-btn" id="markAllNotifsRead">Mark all as read</button>
                 </div>
                 <div class="notif-body" id="notifList">
-                    <div class="notif-item unread" data-id="notif-1" role="button" tabindex="0">
-                        <div class="notif-icon-wrap notif-icon-lead">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                                <circle cx="8.5" cy="7" r="4"></circle>
-                                <line x1="20" y1="8" x2="20" y2="14"></line>
-                                <line x1="23" y1="11" x2="17" y2="11"></line>
-                            </svg>
-                        </div>
-                        <div class="notif-content">
-                            <div class="notif-title">New Qualified Lead Captured</div>
-                            <div class="notif-desc">Sarah Connor qualified via Website Bot. Score: 85</div>
-                            <div class="notif-time">10 minutes ago</div>
-                        </div>
-                        <span class="notif-unread-dot"></span>
-                    </div>
-                    <div class="notif-item unread" data-id="notif-2" role="button" tabindex="0">
-                        <div class="notif-icon-wrap notif-icon-agent">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="11" width="18" height="10" rx="2"></rect>
-                                <circle cx="12" cy="5" r="2"></circle>
-                                <path d="M12 7v4"></path>
-                                <line x1="8" y1="16" x2="8" y2="16"></line>
-                                <line x1="16" y1="16" x2="16" y2="16"></line>
-                            </svg>
-                        </div>
-                        <div class="notif-content">
-                            <div class="notif-title">AI Agent Milestone</div>
-                            <div class="notif-desc">Monk IT X Bot successfully resolved 50+ conversations today.</div>
-                            <div class="notif-time">1 hour ago</div>
-                        </div>
-                        <span class="notif-unread-dot"></span>
-                    </div>
-                    <div class="notif-item unread" data-id="notif-3" role="button" tabindex="0">
-                        <div class="notif-icon-wrap notif-icon-system">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
-                            </svg>
-                        </div>
-                        <div class="notif-content">
-                            <div class="notif-title">Monthly Quota Update</div>
-                            <div class="notif-desc">Your workspace has used 42% of monthly AI messages.</div>
-                            <div class="notif-time">3 hours ago</div>
-                        </div>
-                        <span class="notif-unread-dot"></span>
-                    </div>
+                    <div style="padding: 24px; text-align: center; color: #94a3b8; font-size: 13px;">Loading notifications...</div>
                 </div>
                 <div class="notif-footer">
-                    <a href="/dashboard/leads/" class="notif-footer-link">View all activity &rarr;</a>
+                    <button type="button" class="notif-footer-btn" id="btnNotifViewMore">View more</button>
                 </div>
             </div>
         </div>
@@ -593,7 +548,113 @@
     }
 
     /**
-     * Initializes notification bell and dropdown interactions safely
+     * Synthesizes and plays a gentle, soft notification sound using the Web Audio API
+     */
+    function playNotificationSound(customTone, force = false) {
+        try {
+            if (!force) {
+                const soundPref = localStorage.getItem('monk_notif_sound_enabled');
+                if (soundPref === 'false') return;
+            }
+
+            const tone = customTone || localStorage.getItem('monk_notif_sound_tone') || 'chime';
+            if (tone === 'none' || tone === 'mute') return;
+
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+                ctx.resume();
+            }
+
+            const now = ctx.currentTime;
+
+            if (tone === 'chime') {
+                // Soft two-tone chime (E5 -> A5)
+                const osc1 = ctx.createOscillator();
+                const gain1 = ctx.createGain();
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(659.25, now);
+                gain1.gain.setValueAtTime(0, now);
+                gain1.gain.linearRampToValueAtTime(0.12, now + 0.02);
+                gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+                osc1.connect(gain1);
+                gain1.connect(ctx.destination);
+                osc1.start(now);
+                osc1.stop(now + 0.4);
+
+                const osc2 = ctx.createOscillator();
+                const gain2 = ctx.createGain();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(880, now + 0.12);
+                gain2.gain.setValueAtTime(0, now + 0.12);
+                gain2.gain.linearRampToValueAtTime(0.15, now + 0.15);
+                gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+                osc2.connect(gain2);
+                gain2.connect(ctx.destination);
+                osc2.start(now + 0.12);
+                osc2.stop(now + 0.65);
+            } else if (tone === 'bell') {
+                // Warm gentle bell (D5 + harmonic overtone)
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(587.33, now);
+                gain.gain.setValueAtTime(0, now);
+                gain.gain.linearRampToValueAtTime(0.15, now + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.75);
+
+                const oscH = ctx.createOscillator();
+                const gainH = ctx.createGain();
+                oscH.type = 'sine';
+                oscH.frequency.setValueAtTime(1174.66, now);
+                gainH.gain.setValueAtTime(0, now);
+                gainH.gain.linearRampToValueAtTime(0.05, now + 0.01);
+                gainH.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+                oscH.connect(gainH);
+                gainH.connect(ctx.destination);
+                oscH.start(now);
+                oscH.stop(now + 0.4);
+            } else if (tone === 'ping') {
+                // Subtle crisp ping (C6)
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1046.5, now);
+                gain.gain.setValueAtTime(0, now);
+                gain.gain.linearRampToValueAtTime(0.14, now + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            } else if (tone === 'pop') {
+                // Gentle bubble pop (440Hz -> 880Hz)
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+                gain.gain.setValueAtTime(0, now);
+                gain.gain.linearRampToValueAtTime(0.15, now + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+        } catch (e) {
+            console.warn('Audio playback not permitted or unavailable:', e);
+        }
+    }
+    window.playNotificationSound = playNotificationSound;
+
+    /**
+     * Initializes notification bell and dynamic dropdown interactions
      */
     function initNotifications() {
         const notifBellBtn = document.getElementById('notifBellBtn');
@@ -602,117 +663,381 @@
         const notifCountBadge = document.getElementById('notifCountBadge');
         const markAllNotifsRead = document.getElementById('markAllNotifsRead');
         const notifList = document.getElementById('notifList');
+        const btnViewMore = document.getElementById('btnNotifViewMore');
 
-        if (notifBellBtn && notifDropdown && !notifBellBtn.dataset.boundNotif) {
-            notifBellBtn.dataset.boundNotif = 'true';
+        if (!notifBellBtn || !notifDropdown || notifBellBtn.dataset.boundNotif) {
+            return;
+        }
+        notifBellBtn.dataset.boundNotif = 'true';
 
-            const STORAGE_KEY = 'monk_topbar_notifs_read';
+        let notifOffset = 0;
+        const NOTIF_LIMIT = 5;
+        let isLoading = false;
+        let hasMore = true;
+        let lastKnownUnreadCount = null;
+        let isInitialLoad = true;
 
-            const updateBadgeState = () => {
-                const unreadItems = notifList ? notifList.querySelectorAll('.notif-item.unread') : [];
-                const count = unreadItems.length;
+        function renderEmptyState() {
+            if (notifList) {
+                notifList.innerHTML = `
+                    <div class="notif-empty-state">
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.75">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                        </svg>
+                        <p class="notif-empty-title">No new notifications</p>
+                        <span class="notif-empty-desc">You're all caught up!</span>
+                    </div>
+                `;
+            }
+            if (btnViewMore) {
+                btnViewMore.style.display = 'none';
+            }
+        }
+
+        function getNotifIconSvg(type) {
+            if (type === 'lead') {
+                return `
+                    <div class="notif-icon-wrap notif-icon-lead">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="8.5" cy="7" r="4"></circle>
+                            <line x1="20" y1="8" x2="20" y2="14"></line>
+                            <line x1="23" y1="11" x2="17" y2="11"></line>
+                        </svg>
+                    </div>
+                `;
+            }
+            if (type === 'conversation') {
+                return `
+                    <div class="notif-icon-wrap notif-icon-conversation">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                    </div>
+                `;
+            }
+            if (type === 'document') {
+                return `
+                    <div class="notif-icon-wrap notif-icon-document">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                            <line x1="16" y1="13" x2="8" y2="13"></line>
+                            <line x1="16" y1="17" x2="8" y2="17"></line>
+                        </svg>
+                    </div>
+                `;
+            }
+            if (type === 'billing') {
+                return `
+                    <div class="notif-icon-wrap notif-icon-billing">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect width="20" height="14" x="2" y="5" rx="2"></rect>
+                            <line x1="2" x2="22" y1="10" y2="10"></line>
+                        </svg>
+                    </div>
+                `;
+            }
+            if (type === 'security') {
+                return `
+                    <div class="notif-icon-wrap notif-icon-security">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        </svg>
+                    </div>
+                `;
+            }
+            return `
+                <div class="notif-icon-wrap notif-icon-agent">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+                        <circle cx="12" cy="5" r="2"></circle>
+                        <path d="M12 7v4"></path>
+                        <line x1="8" y1="16" x2="8" y2="16"></line>
+                        <line x1="16" y1="16" x2="16" y2="16"></line>
+                    </svg>
+                </div>
+            `;
+        }
+
+        function escapeText(str) {
+            return String(str || '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        async function fetchNotifications(append = false) {
+            if (isLoading) return;
+            isLoading = true;
+
+            if (btnViewMore) {
+                btnViewMore.disabled = true;
+                if (append) btnViewMore.textContent = 'Loading...';
+            }
+
+            if (!append && notifList) {
+                notifList.innerHTML = `<div style="padding: 24px; text-align: center; color: #94a3b8; font-size: 13px;">Loading notifications...</div>`;
+            }
+
+            try {
+                // Fetch unread notifications only so when read, the notification area clears and becomes blank
+                const res = await fetch(`/api/notifications/?unread_only=1&limit=${NOTIF_LIMIT}&offset=${notifOffset}`);
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to load notifications');
+                }
+
+                hasMore = Boolean(data.has_more);
+
+                if (!append) {
+                    const unread = Number(data.unread_count || 0);
+                    lastKnownUnreadCount = unread;
+                    if (notifCountBadge) {
+                        if (unread > 0) {
+                            notifCountBadge.textContent = `${unread} new`;
+                            notifCountBadge.classList.remove('zero');
+                        } else {
+                            notifCountBadge.textContent = '0 new';
+                            notifCountBadge.classList.add('zero');
+                        }
+                    }
+                    if (notifBadgeDot) {
+                        notifBadgeDot.style.display = unread > 0 ? 'block' : 'none';
+                    }
+                }
+
+                const items = Array.isArray(data.notifications) ? data.notifications : [];
+
+                if (!append && items.length === 0) {
+                    renderEmptyState();
+                    return;
+                }
+
+                const html = items.map(n => `
+                    <div class="notif-item ${n.unread ? 'unread' : ''}" data-id="${escapeText(n.id)}" data-link="${escapeText(n.link)}" role="button" tabindex="0">
+                        ${getNotifIconSvg(n.type)}
+                        <div class="notif-content">
+                            <div class="notif-title">${escapeText(n.title)}</div>
+                            <div class="notif-desc">${escapeText(n.description)}</div>
+                            <div class="notif-time">${escapeText(n.time_ago)}</div>
+                        </div>
+                        <span class="notif-unread-dot"></span>
+                    </div>
+                `).join('');
+
+                if (notifList) {
+                    if (append) {
+                        notifList.insertAdjacentHTML('beforeend', html);
+                    } else {
+                        notifList.innerHTML = html;
+                    }
+                    bindItemClicks();
+                }
+
+                if (btnViewMore) {
+                    btnViewMore.style.display = 'block';
+                    if (hasMore) {
+                        btnViewMore.textContent = 'View more';
+                        btnViewMore.disabled = false;
+                    } else {
+                        btnViewMore.textContent = 'No more notifications';
+                        btnViewMore.disabled = true;
+                    }
+                }
+
+            } catch (err) {
+                console.error('Notifications load error:', err);
+                if (!append && notifList) {
+                    notifList.innerHTML = `<div style="padding: 20px; text-align: center; color: #dc2626; font-size: 13px;">Failed to load notifications</div>`;
+                }
+            } finally {
+                isLoading = false;
+            }
+        }
+
+        function bindItemClicks() {
+            if (!notifList) return;
+            const items = notifList.querySelectorAll('.notif-item:not([data-bound-click="true"])');
+            items.forEach(item => {
+                item.dataset.boundClick = 'true';
+                const handleClick = async () => {
+                    const id = item.getAttribute('data-id');
+                    const link = item.getAttribute('data-link');
+
+                    // Mark as read in backend
+                    try {
+                        fetch('/api/notifications/', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'mark_read', id: id })
+                        }).catch(() => {});
+                    } catch (e) {}
+
+                    // Remove read item from list so it becomes blank when read
+                    item.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+                    item.style.opacity = '0';
+                    item.style.transform = 'translateX(10px)';
+                    setTimeout(() => {
+                        item.remove();
+                        const remainingItems = notifList.querySelectorAll('.notif-item');
+                        const remainingCount = remainingItems.length;
+                        if (remainingCount === 0) {
+                            renderEmptyState();
+                            if (notifCountBadge) {
+                                notifCountBadge.textContent = '0 new';
+                                notifCountBadge.classList.add('zero');
+                            }
+                            if (notifBadgeDot) {
+                                notifBadgeDot.style.display = 'none';
+                            }
+                        } else {
+                            if (notifCountBadge) {
+                                notifCountBadge.textContent = `${remainingCount} new`;
+                                notifCountBadge.classList.remove('zero');
+                            }
+                        }
+                    }, 200);
+
+                    if (link) {
+                        notifDropdown.classList.remove('show');
+                        notifBellBtn.setAttribute('aria-expanded', 'false');
+                        window.location.href = link;
+                    }
+                };
+
+                item.addEventListener('click', handleClick);
+                item.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleClick();
+                    }
+                });
+            });
+        }
+
+        notifBellBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+
+            const datePickerDropdown = document.getElementById('datePickerDropdown');
+            const datePickerBtn = document.getElementById('datePickerBtn');
+            if (datePickerDropdown) datePickerDropdown.classList.remove('show');
+            if (datePickerBtn) datePickerBtn.setAttribute('aria-expanded', 'false');
+
+            const isExpanded = notifDropdown.classList.contains('show');
+            if (isExpanded) {
+                notifDropdown.classList.remove('show');
+                notifBellBtn.setAttribute('aria-expanded', 'false');
+            } else {
+                notifDropdown.classList.add('show');
+                notifBellBtn.setAttribute('aria-expanded', 'true');
+                notifOffset = 0;
+                fetchNotifications(false);
+            }
+        });
+
+        // View more button click - DOES NOT NAVIGATE, LOADS MORE INLINE
+        if (btnViewMore) {
+            btnViewMore.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (hasMore && !isLoading) {
+                    notifOffset += NOTIF_LIMIT;
+                    fetchNotifications(true);
+                }
+            });
+        }
+
+        // Mark all as read: clears all notifications and displays blank state
+        if (markAllNotifsRead) {
+            markAllNotifsRead.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                renderEmptyState();
                 if (notifCountBadge) {
-                    if (count === 0) {
+                    notifCountBadge.textContent = '0 new';
+                    notifCountBadge.classList.add('zero');
+                }
+                if (notifBadgeDot) {
+                    notifBadgeDot.style.display = 'none';
+                }
+                lastKnownUnreadCount = 0;
+
+                try {
+                    await fetch('/api/notifications/', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'mark_all_read' })
+                    });
+                } catch (err) {
+                    console.error('Error marking all notifications read:', err);
+                }
+            });
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!notifDropdown.contains(e.target) && !notifBellBtn.contains(e.target)) {
+                notifDropdown.classList.remove('show');
+                notifBellBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && notifDropdown.classList.contains('show')) {
+                notifDropdown.classList.remove('show');
+                notifBellBtn.setAttribute('aria-expanded', 'false');
+                notifBellBtn.focus();
+            }
+        });
+
+        // Background polling for new notifications & soft audio alert
+        async function checkIncomingNotifications() {
+            try {
+                const res = await fetch('/api/notifications/?unread_only=1&limit=1');
+                const data = await res.json();
+                if (!res.ok || !data.success) return;
+
+                const currentUnread = Number(data.unread_count || 0);
+
+                if (isInitialLoad) {
+                    lastKnownUnreadCount = currentUnread;
+                    isInitialLoad = false;
+                } else if (lastKnownUnreadCount !== null && currentUnread > lastKnownUnreadCount) {
+                    // Play soft chime alert
+                    playNotificationSound();
+
+                    // If dropdown is open, reload items
+                    if (notifDropdown && notifDropdown.classList.contains('show')) {
+                        notifOffset = 0;
+                        fetchNotifications(false);
+                    }
+                }
+
+                lastKnownUnreadCount = currentUnread;
+
+                if (notifCountBadge) {
+                    if (currentUnread > 0) {
+                        notifCountBadge.textContent = `${currentUnread} new`;
+                        notifCountBadge.classList.remove('zero');
+                    } else {
                         notifCountBadge.textContent = '0 new';
                         notifCountBadge.classList.add('zero');
-                    } else {
-                        notifCountBadge.textContent = `${count} new`;
-                        notifCountBadge.classList.remove('zero');
                     }
                 }
                 if (notifBadgeDot) {
-                    notifBadgeDot.style.display = count === 0 ? 'none' : 'block';
+                    notifBadgeDot.style.display = currentUnread > 0 ? 'block' : 'none';
                 }
-            };
-
-            // Check persisted read status
-            try {
-                if (localStorage.getItem(STORAGE_KEY) === 'true') {
-                    if (notifList) {
-                        notifList.querySelectorAll('.notif-item').forEach(item => item.classList.remove('unread'));
-                    }
-                    updateBadgeState();
-                }
-            } catch (e) {
-                // Ignore storage access errors
-            }
-
-            notifBellBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-
-                // If date picker is open, close it
-                const datePickerDropdown = document.getElementById('datePickerDropdown');
-                const datePickerBtn = document.getElementById('datePickerBtn');
-                if (datePickerDropdown) datePickerDropdown.classList.remove('show');
-                if (datePickerBtn) datePickerBtn.setAttribute('aria-expanded', 'false');
-
-                const isExpanded = notifDropdown.classList.contains('show');
-                if (isExpanded) {
-                    notifDropdown.classList.remove('show');
-                    notifBellBtn.setAttribute('aria-expanded', 'false');
-                } else {
-                    notifDropdown.classList.add('show');
-                    notifBellBtn.setAttribute('aria-expanded', 'true');
-                }
-            });
-
-            // Close dropdown when clicking outside
-            document.addEventListener('click', (e) => {
-                if (!notifDropdown.contains(e.target) && !notifBellBtn.contains(e.target)) {
-                    notifDropdown.classList.remove('show');
-                    notifBellBtn.setAttribute('aria-expanded', 'false');
-                }
-            });
-
-            // Close on Escape key
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && notifDropdown.classList.contains('show')) {
-                    notifDropdown.classList.remove('show');
-                    notifBellBtn.setAttribute('aria-expanded', 'false');
-                    notifBellBtn.focus();
-                }
-            });
-
-            // Mark all notifications as read
-            if (markAllNotifsRead) {
-                markAllNotifsRead.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    if (notifList) {
-                        notifList.querySelectorAll('.notif-item').forEach(item => item.classList.remove('unread'));
-                    }
-                    updateBadgeState();
-                    try {
-                        localStorage.setItem(STORAGE_KEY, 'true');
-                    } catch (err) {}
-                });
-            }
-
-            // Individual notification item clicks
-            if (notifList) {
-                notifList.querySelectorAll('.notif-item').forEach(item => {
-                    const handleItemClick = () => {
-                        if (item.classList.contains('unread')) {
-                            item.classList.remove('unread');
-                            const unreadItems = notifList.querySelectorAll('.notif-item.unread');
-                            if (unreadItems.length === 0) {
-                                try {
-                                    localStorage.setItem(STORAGE_KEY, 'true');
-                                } catch (err) {}
-                            }
-                            updateBadgeState();
-                        }
-                    };
-
-                    item.addEventListener('click', handleItemClick);
-                    item.addEventListener('keydown', (e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleItemClick();
-                        }
-                    });
-                });
-            }
+            } catch (e) {}
         }
+
+        // Initial fetch to get badge dot and count
+        fetchNotifications(false);
+
+        // Check for new notifications every 30 seconds
+        setInterval(checkIncomingNotifications, 30000);
     }
 
     /**

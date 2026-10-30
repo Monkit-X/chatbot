@@ -188,6 +188,8 @@ class SettingsService
                 'lead_alerts' => true,
                 'conversation_alerts' => true,
                 'quota_alerts' => true,
+                'sound_enabled' => true,
+                'sound_tone' => 'chime',
             ],
         ];
 
@@ -404,6 +406,22 @@ class SettingsService
             $validated['quota_alerts'] = $preferences['quota_alerts'];
         }
 
+        if (array_key_exists('sound_enabled', $preferences)) {
+            if (!is_bool($preferences['sound_enabled'])) {
+                throw new InvalidArgumentException('Preference sound_enabled must be a boolean.');
+            }
+            $validated['sound_enabled'] = $preferences['sound_enabled'];
+        }
+
+        if (array_key_exists('sound_tone', $preferences)) {
+            $allowedTones = ['chime', 'bell', 'ping', 'pop', 'mute'];
+            $tone = (string)$preferences['sound_tone'];
+            if (!in_array($tone, $allowedTones, true)) {
+                throw new InvalidArgumentException('Invalid sound_tone preference.');
+            }
+            $validated['sound_tone'] = $tone;
+        }
+
         if (empty($validated)) {
             throw new InvalidArgumentException('At least one valid notification preference must be provided.');
         }
@@ -429,6 +447,8 @@ class SettingsService
             'lead_alerts' => true,
             'conversation_alerts' => true,
             'quota_alerts' => true,
+            'sound_enabled' => true,
+            'sound_tone' => 'chime',
         ];
 
         if ($existingRaw) {
