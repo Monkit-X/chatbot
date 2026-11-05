@@ -1137,15 +1137,6 @@
 
                 </nav>
 
-                <div class="sidebar-footer">
-
-                    <div class="sidebar-status">
-                        <span class="status-dot"></span>
-                        <span>System Operational</span>
-                    </div>
-
-                </div>
-
             </aside>
         `;
 

@@ -4,16 +4,21 @@ class EmbeddingService
 {
     private string $baseUrl;
     private string $model = 'nomic-embed-text';
+    private string $cacheDir;
 
     public function __construct(?string $host = null, ?int $port = null)
     {
         $h = $host ?? \App\Config\Config::get('OLLAMA_HOST', 'ollama');
         $p = $port ?? \App\Config\Config::getInt('OLLAMA_PORT', 11434);
         $this->baseUrl = "http://{$h}:{$p}";
+        $this->cacheDir = __DIR__ . '/../../storage/cache/embeddings';
+        if (!is_dir($this->cacheDir)) {
+            @mkdir($this->cacheDir, 0777, true);
+        }
     }
 
     /**
-     * Generate an embedding for a single text.
+     * Generate an embedding for a single text (with persistent caching).
      */
     public function embed(string $text): array
     {
@@ -23,6 +28,20 @@ class EmbeddingService
             throw new InvalidArgumentException(
                 'Cannot generate embedding for empty text.'
             );
+        }
+
+        // Fast cache lookup
+        $cacheKey = hash('sha256', $this->model . ':' . mb_strtolower($text, 'UTF-8'));
+        $cacheFile = $this->cacheDir . '/' . $cacheKey . '.json';
+
+        if (is_file($cacheFile)) {
+            $cachedContent = @file_get_contents($cacheFile);
+            if ($cachedContent !== false && $cachedContent !== '') {
+                $cached = json_decode($cachedContent, true);
+                if (is_array($cached) && count($cached) === 768) {
+                    return $cached;
+                }
+            }
         }
 
         $payload = [
@@ -36,8 +55,7 @@ class EmbeddingService
 
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS =>
-                json_encode($payload),
+            CURLOPT_POSTFIELDS => json_encode($payload),
             CURLOPT_HTTPHEADER => [
                 'Content-Type: application/json'
             ],
@@ -84,6 +102,13 @@ class EmbeddingService
             );
         }
 
-        return $data['embeddings'][0];
+        $vector = $data['embeddings'][0];
+
+        // Cache vector for future queries
+        if (count($vector) === 768) {
+            @file_put_contents($cacheFile, json_encode($vector));
+        }
+
+        return $vector;
     }
 }

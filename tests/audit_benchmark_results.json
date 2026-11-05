@@ -1,0 +1,318 @@
+{
+  "test1": {
+    "message": "What is your name?",
+    "statusCode": 200,
+    "ttfb": 266,
+    "ttft": 886,
+    "total": 7248,
+    "charCount": 159,
+    "replyPreview": "Hello! I'm Nexus Tech Systems, your dedicated AI customer support representative. I'm here to help with any questions or assistance you need. Feel fre...",
+    "statusEvents": [
+      {
+        "time": 269,
+        "type": "status",
+        "status": "understanding",
+        "message": "Understanding your question..."
+      },
+      {
+        "time": 350,
+        "type": "status",
+        "status": "retrieving",
+        "message": "Searching your documents..."
+      },
+      {
+        "time": 500,
+        "type": "status",
+        "status": "generating",
+        "message": "Writing the answer..."
+      }
+    ],
+    "doneEvent": {
+      "time": 7246,
+      "type": "done",
+      "sources": [],
+      "timings": {
+        "retrieval_ms": 149,
+        "ttft_ms": 747,
+        "total_ms": 7087
+      }
+    }
+  },
+  "test2": {
+    "message": "What is the capital of France?",
+    "statusCode": 200,
+    "ttfb": 67,
+    "ttft": 35045,
+    "total": 36834,
+    "charCount": 31,
+    "replyPreview": "The capital of France is Paris.",
+    "statusEvents": [
+      {
+        "time": 67,
+        "type": "status",
+        "status": "understanding",
+        "message": "Understanding your question..."
+      },
+      {
+        "time": 120,
+        "type": "status",
+        "status": "retrieving",
+        "message": "Searching your documents..."
+      },
+      {
+        "time": 19190,
+        "type": "status",
+        "status": "generating",
+        "message": "Writing the answer..."
+      }
+    ],
+    "doneEvent": {
+      "time": 36799,
+      "type": "done",
+      "sources": [],
+      "timings": {
+        "retrieval_ms": 18930,
+        "ttft_ms": 34960,
+        "total_ms": 36741
+      }
+    }
+  },
+  "test3": {
+    "message": "What services do you provide?",
+    "statusCode": 200,
+    "ttfb": 218,
+    "ttft": 28374,
+    "total": 77956,
+    "charCount": 1112,
+    "replyPreview": "We provide a comprehensive range of services including:\n\n- **Backend Development**: We develop and maintain the backend of your application, handling ...",
+    "statusEvents": [
+      {
+        "time": 219,
+        "type": "status",
+        "status": "understanding",
+        "message": "Understanding your question..."
+      },
+      {
+        "time": 343,
+        "type": "status",
+        "status": "retrieving",
+        "message": "Searching your documents..."
+      },
+      {
+        "time": 544,
+        "type": "status",
+        "status": "generating",
+        "message": "Writing the answer..."
+      }
+    ],
+    "doneEvent": {
+      "time": 77945,
+      "type": "done",
+      "sources": [
+        {
+          "document_id": 16,
+          "chunk_id": 6,
+          "score": 0.479,
+          "title": "Document #16"
+        },
+        {
+          "document_id": 16,
+          "chunk_id": 1,
+          "score": 0.476,
+          "title": "Document #16"
+        },
+        {
+          "document_id": 16,
+          "chunk_id": 0,
+          "score": 0.473,
+          "title": "Document #16"
+        }
+      ],
+      "timings": {
+        "retrieval_ms": 197,
+        "ttft_ms": 28335,
+        "total_ms": 77904
+      }
+    }
+  },
+  "test4": {
+    "message": "Explain your web development process.",
+    "statusCode": 200,
+    "ttfb": 219,
+    "ttft": 17169,
+    "total": 95570,
+    "charCount": 1812,
+    "replyPreview": "Our web development process involves several key steps to ensure a seamless user experience and functional application. Here's a high-level overview:\n...",
+    "statusEvents": [
+      {
+        "time": 219,
+        "type": "status",
+        "status": "understanding",
+        "message": "Understanding your question..."
+      },
+      {
+        "time": 518,
+        "type": "status",
+        "status": "retrieving",
+        "message": "Searching your documents..."
+      },
+      {
+        "time": 4763,
+        "type": "status",
+        "status": "generating",
+        "message": "Writing the answer..."
+      }
+    ],
+    "doneEvent": {
+      "time": 95560,
+      "type": "done",
+      "sources": [
+        {
+          "document_id": 16,
+          "chunk_id": 6,
+          "score": 0.547,
+          "title": "Document #16"
+        },
+        {
+          "document_id": 16,
+          "chunk_id": 4,
+          "score": 0.517,
+          "title": "Document #16"
+        },
+        {
+          "document_id": 16,
+          "chunk_id": 0,
+          "score": 0.516,
+          "title": "Document #16"
+        }
+      ],
+      "timings": {
+        "retrieval_ms": 4244,
+        "ttft_ms": 17146,
+        "total_ms": 95563
+      }
+    }
+  },
+  "test5_msg1": {
+    "message": "Hi, I need assistance with our enterprise system setup.",
+    "statusCode": 200,
+    "ttfb": 1049,
+    "ttft": 41100,
+    "total": 53411,
+    "charCount": 280,
+    "replyPreview": "Hello! We're here to help with your enterprise system setup. Could you please clarify what specific aspect of the system you need assistance with? For...",
+    "statusEvents": [
+      {
+        "time": 1054,
+        "type": "status",
+        "status": "understanding",
+        "message": "Understanding your question..."
+      },
+      {
+        "time": 1260,
+        "type": "status",
+        "status": "retrieving",
+        "message": "Searching your documents..."
+      },
+      {
+        "time": 4918,
+        "type": "status",
+        "status": "generating",
+        "message": "Writing the answer..."
+      }
+    ],
+    "doneEvent": {
+      "time": 53408,
+      "type": "done",
+      "sources": [
+        {
+          "document_id": 16,
+          "chunk_id": 3,
+          "score": 0.521,
+          "title": "Document #16"
+        },
+        {
+          "document_id": 16,
+          "chunk_id": 0,
+          "score": 0.52,
+          "title": "Document #16"
+        },
+        {
+          "document_id": 16,
+          "chunk_id": 1,
+          "score": 0.492,
+          "title": "Document #16"
+        }
+      ],
+      "timings": {
+        "retrieval_ms": 3622,
+        "ttft_ms": 40951,
+        "total_ms": 53280
+      }
+    }
+  },
+  "test5_msg2": {
+    "message": "Can you summarize what we just discussed in one sentence?",
+    "statusCode": 200,
+    "ttfb": 144,
+    "ttft": 8991,
+    "total": 13961,
+    "charCount": 116,
+    "replyPreview": "Sure! We are helping you set up an enterprise system, and you asked for a summary of our discussion in one sentence.",
+    "statusEvents": [
+      {
+        "time": 144,
+        "type": "status",
+        "status": "understanding",
+        "message": "Understanding your question..."
+      },
+      {
+        "time": 191,
+        "type": "status",
+        "status": "retrieving",
+        "message": "Searching your documents..."
+      },
+      {
+        "time": 531,
+        "type": "status",
+        "status": "generating",
+        "message": "Writing the answer..."
+      }
+    ],
+    "doneEvent": {
+      "time": 13960,
+      "type": "done",
+      "sources": [],
+      "timings": {
+        "retrieval_ms": 339,
+        "ttft_ms": 8962,
+        "total_ms": 13931
+      }
+    }
+  },
+  "test6": {
+    "cold_load_time_ms": 95000,
+    "cold_ttft_ms": 99309,
+    "warm_ttft_ms": 886,
+    "warm_total_ms": 7248,
+    "speedup_factor": "112.1x"
+  },
+  "test7": {
+    "totalBatchTimeMs": 88707,
+    "req1": {
+      "total": 53746,
+      "ttft": 11113,
+      "status": 200
+    },
+    "req2": {
+      "total": 88706,
+      "ttft": 67580,
+      "status": 200
+    },
+    "req3": {
+      "total": 9733,
+      "ttft": 1559,
+      "status": 200
+    }
+  }
+}

@@ -125,12 +125,20 @@ try {
     }
 
     $isBotActive = ($selectedBot['status'] ?? 'active') === 'active';
+    $rawGreeting = $rawSettings['greeting_message'] ?? ($selectedBot['welcome_message'] ?: 'Hello! How can I assist you today?');
+    $greeting = trim((string)$rawGreeting);
+    $greeting = preg_replace('/Hello!\s*[,.]+\s*How can I assist you today\?/i', 'Hello! How can I assist you today?', $greeting);
+    $greeting = preg_replace('/([!?.])\s*[,.]+\s*([A-Za-z])/u', '$1 $2', $greeting);
+    if ($greeting === '') {
+        $greeting = 'Hello! How can I assist you today?';
+    }
+
     $widgetSettings = [
         'enabled' => isset($rawSettings['enabled']) ? (bool)$rawSettings['enabled'] && $isBotActive : $isBotActive,
         'primary_color' => $rawSettings['primary_color'] ?? '#111827',
         'position' => $rawSettings['position'] ?? 'right',
         'launcher_text' => $rawSettings['launcher_text'] ?? '',
-        'greeting_message' => $rawSettings['greeting_message'] ?? ($selectedBot['welcome_message'] ?: 'Hello! How can I help you today?'),
+        'greeting_message' => $greeting,
         'agent_name' => $rawSettings['agent_name'] ?? ($selectedBot['name'] ?: 'AI Assistant'),
         'avatar_url' => $rawSettings['avatar_url'] ?? ''
     ];

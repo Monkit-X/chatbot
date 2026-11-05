@@ -7,7 +7,7 @@
     <title>Knowledge Base | Monk IT X AI Platform</title>
 
     <link rel="stylesheet" href="/dashboard/css/dashboard.css">
-    <link rel="stylesheet" href="/dashboard/knowledge/knowledge.css?v=2.2">
+    <link rel="stylesheet" href="/dashboard/knowledge/knowledge.css?v=2.3">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -138,9 +138,8 @@
             role="dialog"
             aria-modal="true"
             aria-labelledby="viewDocumentModalTitle"
-            style="max-width: 760px; height: min(780px, calc(100vh - 40px));"
         >
-            <div class="knowledge-modal-header" style="flex-shrink: 0;">
+            <div class="knowledge-modal-header">
                 <div style="flex: 1; min-width: 0;">
                     <h2 id="viewDocumentModalTitle" style="font-size: 18px; margin: 0 0 6px 0; color: #0f172a; word-break: break-all;">
                         Document Viewer
@@ -161,12 +160,12 @@
                 </button>
             </div>
 
-            <div class="knowledge-modal-body" style="flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 20px 24px;">
-                <div class="view-document-toolbar" style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px;">
-                    <span id="viewDocumentInfo" class="view-document-info" style="font-size: 13px; color: #475569; font-weight: 500;">
+            <div class="knowledge-modal-body view-document-body">
+                <div class="view-document-toolbar">
+                    <span id="viewDocumentInfo" class="view-document-info">
                         Loading document preview...
                     </span>
-                    <div class="view-document-toolbar-actions" style="display: flex; gap: 8px; align-items: center;">
+                    <div class="view-document-toolbar-actions">
                         <button type="button" class="secondary-btn" id="copyDocContentBtn" style="padding: 6px 12px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
@@ -185,16 +184,16 @@
                     </div>
                 </div>
 
-                <div id="viewDocumentContentWrapper" class="view-document-content-wrapper" style="flex: 1; min-height: 250px; background: #0f172a; border-radius: 8px; border: 1px solid #1e293b; overflow: hidden; display: flex; flex-direction: column;">
-                    <div style="background: #1e293b; padding: 6px 14px; font-size: 11.5px; color: #94a3b8; font-family: monospace; display: flex; justify-content: space-between;">
+                <div id="viewDocumentContentWrapper" class="view-document-content-wrapper">
+                    <div class="view-document-content-header">
                         <span>DOCUMENT TEXT / CONTENT EXTRACT</span>
                         <span id="viewDocCharCount">0 characters</span>
                     </div>
-                    <pre id="viewDocumentContent" style="margin: 0; padding: 16px; color: #f8fafc; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; line-height: 1.6; overflow-y: auto; flex: 1; white-space: pre-wrap; word-break: break-word;">Loading content...</pre>
+                    <pre id="viewDocumentContent" class="view-document-pre">Loading content...</pre>
                 </div>
             </div>
 
-            <div class="knowledge-modal-footer" style="flex-shrink: 0;">
+            <div class="knowledge-modal-footer">
                 <button
                     type="button"
                     class="secondary-btn"
@@ -210,7 +209,7 @@
     <!-- Scripts -->
     <script src="/dashboard/components/sidebar.js"></script>
     <script src="/dashboard/js/dashboard.js"></script>
-    <script src="/dashboard/knowledge/js/knowledge.js"></script>
+    <script src="/dashboard/knowledge/js/knowledge.js?v=2.3"></script>
 
 </body>
 </html>

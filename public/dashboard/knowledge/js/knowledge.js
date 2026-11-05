@@ -1351,6 +1351,7 @@
         confirmButton.textContent = 'Delete Document';
 
         modal.hidden = false;
+        document.body.style.overflow = 'hidden';
 
     }
 
@@ -1374,6 +1375,7 @@
         error.textContent = '';
 
         modal.hidden = true;
+        document.body.style.overflow = '';
 
     }
 
@@ -1576,6 +1578,8 @@
 
         modal.hidden = false;
         modal.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+        if (contentPre) contentPre.scrollTop = 0;
 
         try {
             const res = await fetch(`/api/knowledge/view.php?document_id=${documentId}`, {
@@ -1612,6 +1616,7 @@
 
             if (contentPre) {
                 contentPre.textContent = doc.content || '[Empty document content]';
+                contentPre.scrollTop = 0;
             }
 
             if (charCount) {
@@ -1640,6 +1645,7 @@
             modal.hidden = true;
             modal.style.display = 'none';
         }
+        document.body.style.overflow = '';
         currentViewingDoc = null;
     }
 

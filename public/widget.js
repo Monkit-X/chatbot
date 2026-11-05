@@ -208,6 +208,161 @@
             border-bottom-left-radius: 4px;
         }
 
+        .ai-chatbot-bot p {
+            margin: 0 0 8px 0;
+        }
+
+        .ai-chatbot-bot p:last-child {
+            margin-bottom: 0;
+        }
+
+        .ai-chatbot-bot pre {
+            background: #1f2937;
+            color: #f3f4f6;
+            padding: 8px 10px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 12px;
+            margin: 6px 0;
+        }
+
+        .ai-chatbot-bot code {
+            background: #f3f4f6;
+            color: #1f2937;
+            padding: 2px 4px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-family: monospace;
+        }
+
+        .ai-chatbot-bot pre code {
+            background: transparent;
+            color: inherit;
+            padding: 0;
+        }
+
+        .ai-chatbot-bot ul,
+        .ai-chatbot-bot ol {
+            margin: 4px 0 8px 18px;
+            padding: 0;
+        }
+
+        .ai-chatbot-bot li {
+            margin-bottom: 3px;
+        }
+
+        .ai-chatbot-bot a {
+            color: var(--ai-chatbot-primary, #2563eb);
+            text-decoration: underline;
+        }
+
+        /*
+         * Typing indicator bubble
+         */
+        .ai-chatbot-typing-bubble {
+            margin-right: auto;
+            background: #ffffff;
+            color: #4b5563;
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            border-bottom-left-radius: 4px;
+            padding: 10px 14px;
+            margin-bottom: 10px;
+            max-width: 80%;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        }
+
+        .ai-chatbot-typing-dots {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            height: 14px;
+        }
+
+        .ai-chatbot-typing-dot {
+            width: 6px;
+            height: 6px;
+            background: #9ca3af;
+            border-radius: 50%;
+            display: inline-block;
+            animation: aiChatbotBounce 1.4s infinite ease-in-out both;
+        }
+
+        .ai-chatbot-typing-dot:nth-child(1) {
+            animation-delay: 0s;
+        }
+
+        .ai-chatbot-typing-dot:nth-child(2) {
+            animation-delay: 0.18s;
+        }
+
+        .ai-chatbot-typing-dot:nth-child(3) {
+            animation-delay: 0.36s;
+        }
+
+        @keyframes aiChatbotBounce {
+            0%, 80%, 100% {
+                transform: scale(0.6);
+                opacity: 0.4;
+            }
+            40% {
+                transform: scale(1.1);
+                opacity: 1;
+                background: var(--ai-chatbot-primary, #111827);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .ai-chatbot-typing-dot {
+                animation: none;
+                opacity: 0.8;
+            }
+        }
+
+        .ai-chatbot-typing-status {
+            font-size: 11px;
+            color: #6b7280;
+            font-style: italic;
+            line-height: 1.3;
+        }
+
+        /*
+         * Error bubble & Retry
+         */
+        .ai-chatbot-error-bubble {
+            background: #fef2f2 !important;
+            border: 1px solid #fecaca !important;
+            color: #991b1b !important;
+        }
+
+        .ai-chatbot-retry-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 6px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #991b1b;
+            background: #ffffff;
+            border: 1px solid #fca5a5;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .ai-chatbot-retry-btn:hover {
+            background: #fee2e2;
+        }
+
+        /* Stop button mode */
+        .ai-chatbot-send.ai-chatbot-stop-mode {
+            background: #dc2626 !important;
+        }
+
         .ai-chatbot-input-area {
             display: flex;
             gap: 8px;
@@ -426,6 +581,7 @@
     const launcherSvg = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>';
     const closeSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
     const sendSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+    const stopSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:block;"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/></svg>';
 
     /*
      * ==========================================
@@ -455,7 +611,7 @@
             <button class="ai-chatbot-close" type="button" aria-label="Close chatbot">${closeSvg}</button>
         </div>
 
-        <div class="ai-chatbot-messages"></div>
+        <div class="ai-chatbot-messages" role="log" aria-live="polite"></div>
 
         <button type="button" class="ai-chatbot-lead-trigger">Get in Touch</button>
 
@@ -566,70 +722,95 @@
 
     /*
      * ==========================================
-     * DYNAMIC CONFIGURATION LOADER
+     * DYNAMIC CONFIGURATION LOADER (WITH SESSION CACHE)
      * ==========================================
      */
 
+    function applyWidgetConfig(config) {
+        if (!config || !config.success) return;
+
+        if (config.enabled === false) {
+            button.style.display = "none";
+            chatWindow.style.display = "none";
+            return;
+        }
+
+        // Primary color
+        if (config.primary_color) {
+            document.documentElement.style.setProperty("--ai-chatbot-primary", config.primary_color);
+            button.style.backgroundColor = config.primary_color;
+            const header = chatWindow.querySelector(".ai-chatbot-header");
+            if (header) header.style.backgroundColor = config.primary_color;
+            if (sendButton) sendButton.style.backgroundColor = config.primary_color;
+            if (leadSubmit) leadSubmit.style.backgroundColor = config.primary_color;
+        }
+
+        // Position
+        if (config.position === "left") {
+            button.classList.add("ai-chatbot-position-left");
+            chatWindow.classList.add("ai-chatbot-position-left");
+        } else {
+            button.classList.remove("ai-chatbot-position-left");
+            chatWindow.classList.remove("ai-chatbot-position-left");
+        }
+
+        // Title / Agent Name
+        if (config.agent_name) {
+            const titleEl = chatWindow.querySelector(".ai-chatbot-title");
+            if (titleEl) titleEl.textContent = config.agent_name;
+        }
+
+        // Launcher text
+        if (config.launcher_text) {
+            button.innerHTML = `<span style="display:inline-flex;align-items:center;">${launcherSvg}</span><span style="font-size:14px; font-weight:600; margin-left:6px;">${escapeHtml(config.launcher_text)}</span>`;
+            button.style.width = "auto";
+            button.style.borderRadius = "30px";
+            button.style.padding = "0 18px";
+        } else {
+            button.innerHTML = launcherSvg;
+            button.style.width = "60px";
+            button.style.borderRadius = "50%";
+            button.style.padding = "0";
+        }
+
+        // Greeting message
+        if (config.greeting_message && !greetingMessageShown && messagesContainer.children.length === 0) {
+            addMessage(sanitizeGreeting(config.greeting_message), "bot");
+            greetingMessageShown = true;
+        }
+    }
+
     async function loadWidgetConfig() {
+        const cacheKey = "ai_chatbot_cfg_" + botApiKey;
+        try {
+            const cached = sessionStorage.getItem(cacheKey);
+            if (cached) {
+                applyWidgetConfig(JSON.parse(cached));
+            }
+        } catch (_) {}
+
         try {
             const res = await fetch(`${CONFIG_API_URL}?key=${encodeURIComponent(botApiKey)}`);
             if (!res.ok) return;
 
             const config = await res.json();
-            if (!config || !config.success) return;
-
-            if (config.enabled === false) {
-                button.style.display = "none";
-                chatWindow.style.display = "none";
-                return;
-            }
-
-            // Primary color
-            if (config.primary_color) {
-                document.documentElement.style.setProperty("--ai-chatbot-primary", config.primary_color);
-                button.style.backgroundColor = config.primary_color;
-                const header = chatWindow.querySelector(".ai-chatbot-header");
-                if (header) header.style.backgroundColor = config.primary_color;
-                if (sendButton) sendButton.style.backgroundColor = config.primary_color;
-                if (leadSubmit) leadSubmit.style.backgroundColor = config.primary_color;
-            }
-
-            // Position
-            if (config.position === "left") {
-                button.classList.add("ai-chatbot-position-left");
-                chatWindow.classList.add("ai-chatbot-position-left");
-            } else {
-                button.classList.remove("ai-chatbot-position-left");
-                chatWindow.classList.remove("ai-chatbot-position-left");
-            }
-
-            // Title / Agent Name
-            if (config.agent_name) {
-                const titleEl = chatWindow.querySelector(".ai-chatbot-title");
-                if (titleEl) titleEl.textContent = config.agent_name;
-            }
-
-            // Launcher text
-            if (config.launcher_text) {
-                button.innerHTML = `<span style="display:inline-flex;align-items:center;">${launcherSvg}</span><span style="font-size:14px; font-weight:600; margin-left:6px;">${escapeHtml(config.launcher_text)}</span>`;
-                button.style.width = "auto";
-                button.style.borderRadius = "30px";
-                button.style.padding = "0 18px";
-            } else {
-                button.innerHTML = launcherSvg;
-                button.style.width = "60px";
-                button.style.borderRadius = "50%";
-                button.style.padding = "0";
-            }
-
-            // Greeting message
-            if (config.greeting_message && !greetingMessageShown && messagesContainer.children.length === 0) {
-                addMessage(config.greeting_message, "bot");
-                greetingMessageShown = true;
+            if (config && config.success) {
+                applyWidgetConfig(config);
+                try {
+                    sessionStorage.setItem(cacheKey, JSON.stringify(config));
+                } catch (_) {}
             }
         } catch (e) {
             console.warn("AI Chatbot: Could not load remote configuration, using defaults.");
         }
+    }
+
+    function sanitizeGreeting(text) {
+        if (!text) return "Hello! How can I assist you today?";
+        let cleaned = String(text).trim();
+        cleaned = cleaned.replace(/Hello!\s*[,.]+\s*How can I assist you today\?/i, "Hello! How can I assist you today?");
+        cleaned = cleaned.replace(/([!?.])\s*[,.]+\s*([A-Za-z])/g, "$1 $2");
+        return cleaned;
     }
 
     function escapeHtml(str) {
@@ -639,6 +820,60 @@
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;")
             .replace(/'/g, "&#039;");
+    }
+
+    function renderMarkdown(raw) {
+        if (!raw) return "";
+
+        // 1. Escape HTML special characters for safety
+        let escaped = escapeHtml(raw);
+
+        // 2. Fenced code blocks ```lang\ncode\n```
+        const codeBlocks = [];
+        escaped = escaped.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, function (_, lang, code) {
+            const placeholder = `__CB_${codeBlocks.length}__`;
+            const langClass = lang ? ` class="language-${lang}"` : "";
+            codeBlocks.push(`<pre><code${langClass}>${code.trim()}</code></pre>`);
+            return placeholder;
+        });
+
+        // 3. Inline code `code`
+        escaped = escaped.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+
+        // 4. Bold **text**
+        escaped = escaped.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+
+        // 5. Italic *text* or _text_
+        escaped = escaped.replace(/(^|[^*])\*([^*]+)\*([^*]|$)/g, "$1<em>$2</em>$3");
+
+        // 6. Safe links [text](url) - only http(s) or mailto
+        escaped = escaped.replace(/\[([^\]]+)\]\((https?:\/\/[^\s<)]+|mailto:[^\s<)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+        // 7. Unordered lists (- item or * item)
+        escaped = escaped.replace(/((?:^[ \t]*[-*][ \t]+[^\n]+(?:\n|$))+)/gm, function (match) {
+            const items = match.trim().split("\n").map(function (line) {
+                return `<li>${line.replace(/^[ \t]*[-*][ \t]+/, "")}</li>`;
+            }).join("");
+            return `<ul>${items}</ul>`;
+        });
+
+        // 8. Ordered lists (1. item)
+        escaped = escaped.replace(/((?:^[ \t]*\d+\.[ \t]+[^\n]+(?:\n|$))+)/gm, function (match) {
+            const items = match.trim().split("\n").map(function (line) {
+                return `<li>${line.replace(/^[ \t]*\d+\.[ \t]+/, "")}</li>`;
+            }).join("");
+            return `<ol>${items}</ol>`;
+        });
+
+        // 9. Convert newlines to breaks outside code blocks
+        escaped = escaped.replace(/\n\n+/g, "<br><br>").replace(/\n/g, "<br>");
+
+        // 10. Restore code blocks
+        codeBlocks.forEach(function (block, idx) {
+            escaped = escaped.replace(`__CB_${idx}__`, block);
+        });
+
+        return escaped;
     }
 
     loadWidgetConfig();
@@ -694,6 +929,23 @@
 
     /*
      * ==========================================
+     * SCROLLING & STREAMING STATE
+     * ==========================================
+     */
+
+    let isStreaming = false;
+    let activeAbortController = null;
+    let lastUserMessage = "";
+    let shouldAutoScroll = true;
+
+    messagesContainer.addEventListener("scroll", function () {
+        const threshold = 60;
+        const atBottom = (messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight) <= threshold;
+        shouldAutoScroll = atBottom;
+    });
+
+    /*
+     * ==========================================
      * ADD MESSAGE
      * ==========================================
      */
@@ -701,33 +953,157 @@
     function addMessage(text, type) {
         const message = document.createElement("div");
         message.className = "ai-chatbot-message " + (type === "user" ? "ai-chatbot-user" : "ai-chatbot-bot");
-        message.textContent = text;
+        
+        if (type === "bot" && text) {
+            message.innerHTML = renderMarkdown(text);
+        } else {
+            message.textContent = text;
+        }
 
         messagesContainer.appendChild(message);
-        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        if (shouldAutoScroll) {
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
 
         return message;
     }
 
+    function showErrorWithRetry(errorMessage) {
+        const errBubble = document.createElement("div");
+        errBubble.className = "ai-chatbot-message ai-chatbot-bot ai-chatbot-error-bubble";
+
+        const errText = document.createElement("div");
+        errText.textContent = errorMessage || "Unable to connect to the AI server.";
+        errBubble.appendChild(errText);
+
+        if (lastUserMessage) {
+            const retryBtn = document.createElement("button");
+            retryBtn.type = "button";
+            retryBtn.className = "ai-chatbot-retry-btn";
+            retryBtn.innerHTML = "↻ Retry";
+            retryBtn.addEventListener("click", function () {
+                errBubble.remove();
+                sendMessage(lastUserMessage);
+            });
+            errBubble.appendChild(retryBtn);
+        }
+
+        messagesContainer.appendChild(errBubble);
+        if (shouldAutoScroll) {
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+    }
+
     /*
      * ==========================================
-     * SEND MESSAGE
+     * SEND MESSAGE & REAL-TIME STREAMING
      * ==========================================
      */
 
-    async function sendMessage() {
-        const message = input.value.trim();
+    async function sendMessage(retryText) {
+        const message = typeof retryText === "string" ? retryText.trim() : input.value.trim();
 
         if (!message) {
             return;
         }
 
-        addMessage(message, "user");
-        input.value = "";
-        sendButton.disabled = true;
-        input.disabled = true;
+        if (isStreaming) {
+            return;
+        }
 
-        const botMessage = addMessage("", "bot");
+        lastUserMessage = message;
+
+        if (typeof retryText !== "string") {
+            addMessage(message, "user");
+            input.value = "";
+        }
+
+        // Set streaming state & switch send button to Stop button
+        isStreaming = true;
+        input.disabled = true;
+        sendButton.disabled = false;
+        sendButton.innerHTML = stopSvg;
+        sendButton.classList.add("ai-chatbot-stop-mode");
+        sendButton.setAttribute("aria-label", "Stop generating");
+        sendButton.setAttribute("title", "Stop generating");
+        shouldAutoScroll = true;
+
+        // Processing state: NEVER create an empty bot bubble!
+        // Show typing indicator bubble with 3 animated dots and updating status line
+        const typingIndicator = document.createElement("div");
+        typingIndicator.className = "ai-chatbot-typing-bubble";
+        typingIndicator.setAttribute("role", "status");
+        typingIndicator.setAttribute("aria-live", "polite");
+        typingIndicator.innerHTML = `
+            <div class="ai-chatbot-typing-dots">
+                <span class="ai-chatbot-typing-dot"></span>
+                <span class="ai-chatbot-typing-dot"></span>
+                <span class="ai-chatbot-typing-dot"></span>
+            </div>
+            <div class="ai-chatbot-typing-status">Understanding your question...</div>
+        `;
+        messagesContainer.appendChild(typingIndicator);
+        if (shouldAutoScroll) {
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        const statusEl = typingIndicator.querySelector(".ai-chatbot-typing-status");
+
+        // Timed fallbacks in case network / server events are delayed
+        let currentStatusStep = 1;
+        const timer1 = setTimeout(function () {
+            if (currentStatusStep < 2 && statusEl && typingIndicator.parentNode) {
+                statusEl.textContent = "Searching your documents...";
+                currentStatusStep = 2;
+            }
+        }, 1000);
+
+        const timer2 = setTimeout(function () {
+            if (currentStatusStep < 3 && statusEl && typingIndicator.parentNode) {
+                statusEl.textContent = "Writing the answer...";
+                currentStatusStep = 3;
+            }
+        }, 2400);
+
+        activeAbortController = new AbortController();
+        const abortSignal = activeAbortController.signal;
+
+        // Dynamic activity-based timeout:
+        // Initial connection / TTFT timeout: 45s (handles cold-start / heavy prompt evaluation)
+        // Inactivity timeout: 20s between subsequent chunks once streaming begins
+        let timeoutId = setTimeout(function () {
+            if (isStreaming && activeAbortController) {
+                activeAbortController.abort("timeout");
+            }
+        }, 45000);
+
+        function resetActivityTimeout(ms) {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(function () {
+                if (isStreaming && activeAbortController) {
+                    activeAbortController.abort("timeout");
+                }
+            }, ms || 20000);
+        }
+
+        let botMessage = null;
+        let accumulatedText = "";
+        let renderPending = false;
+
+        function scheduleRender() {
+            if (!renderPending) {
+                renderPending = true;
+                requestAnimationFrame(function () {
+                    renderPending = false;
+                    if (botMessage) {
+                        botMessage.innerHTML = renderMarkdown(accumulatedText);
+                        if (shouldAutoScroll) {
+                            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                        }
+                    }
+                });
+            }
+        }
 
         try {
             const response = await fetch(API_URL, {
@@ -739,15 +1115,25 @@
                     api_key: botApiKey,
                     session_id: sessionId,
                     message: message
-                })
+                }),
+                signal: abortSignal
             });
 
             if (!response.ok) {
-                throw new Error("HTTP " + response.status);
+                let errDetail = "HTTP " + response.status;
+                try {
+                    const errJson = await response.json();
+                    if (errJson && errJson.error) {
+                        errDetail = errJson.error;
+                    }
+                } catch {
+                    // Ignore JSON parse error on non-200
+                }
+                throw new Error(errDetail);
             }
 
             if (!response.body) {
-                throw new Error("Streaming is not supported.");
+                throw new Error("Streaming is not supported by your browser.");
             }
 
             const reader = response.body.getReader();
@@ -760,6 +1146,8 @@
                 if (done) {
                     break;
                 }
+
+                resetActivityTimeout(20000);
 
                 buffer += decoder.decode(value, { stream: true });
                 const events = buffer.split("\n\n");
@@ -785,9 +1173,37 @@
                             continue;
                         }
 
+                        // Server-sent status event
+                        if (data.type === "status") {
+                            if (statusEl && typingIndicator.parentNode) {
+                                if (data.status === "retrieving") {
+                                    statusEl.textContent = data.message || "Searching your documents...";
+                                    currentStatusStep = 2;
+                                } else if (data.status === "generating") {
+                                    statusEl.textContent = data.message || "Writing the answer...";
+                                    currentStatusStep = 3;
+                                } else if (data.message) {
+                                    statusEl.textContent = data.message;
+                                }
+                            }
+                            continue;
+                        }
+
+                        // Token event: on FIRST token, swap typing indicator for the real bubble
                         if (data.type === "token") {
-                            botMessage.textContent += data.content;
-                            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                            clearTimeout(timer1);
+                            clearTimeout(timer2);
+
+                            if (typingIndicator && typingIndicator.parentNode) {
+                                typingIndicator.parentNode.removeChild(typingIndicator);
+                            }
+
+                            if (!botMessage) {
+                                botMessage = addMessage("", "bot");
+                            }
+
+                            accumulatedText += data.content;
+                            scheduleRender();
                         }
 
                         if (data.type === "error") {
@@ -797,11 +1213,59 @@
                 }
             }
 
+            // Ensure final text is completely rendered
+            if (botMessage) {
+                botMessage.innerHTML = renderMarkdown(accumulatedText);
+                if (shouldAutoScroll) {
+                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                }
+            }
+
         } catch (error) {
-            console.error("AI Chatbot:", error);
-            botMessage.textContent = "Unable to connect to the AI server.";
+            clearTimeout(timer1);
+            clearTimeout(timer2);
+
+            if (typingIndicator && typingIndicator.parentNode) {
+                typingIndicator.parentNode.removeChild(typingIndicator);
+            }
+
+            const isTimeout = abortSignal.aborted && abortSignal.reason === "timeout";
+            const isUserStop = abortSignal.aborted && abortSignal.reason === "user_stop";
+
+            if (isUserStop) {
+                // User intentionally stopped generation: preserve partial answer
+                if (botMessage) {
+                    botMessage.innerHTML = renderMarkdown(accumulatedText);
+                }
+            } else if (isTimeout) {
+                if (!botMessage) {
+                    showErrorWithRetry("Response timed out. The server took too long to reply.");
+                } else {
+                    botMessage.innerHTML = renderMarkdown(accumulatedText) + '<p style="color:#dc2626;font-size:12px;margin-top:6px;">[Response timed out]</p>';
+                }
+            } else {
+                console.error("AI Chatbot:", error);
+                if (!botMessage) {
+                    showErrorWithRetry(error && error.message ? error.message : "Unable to connect to the AI server.");
+                } else {
+                    botMessage.innerHTML = renderMarkdown(accumulatedText) + '<p style="color:#dc2626;font-size:12px;margin-top:6px;">[Connection lost]</p>';
+                }
+            }
         } finally {
-            sendButton.disabled = false;
+            clearTimeout(timeoutId);
+            clearTimeout(timer1);
+            clearTimeout(timer2);
+
+            if (typingIndicator && typingIndicator.parentNode) {
+                typingIndicator.parentNode.removeChild(typingIndicator);
+            }
+
+            isStreaming = false;
+            activeAbortController = null;
+            sendButton.innerHTML = sendSvg;
+            sendButton.classList.remove("ai-chatbot-stop-mode");
+            sendButton.setAttribute("aria-label", "Send message");
+            sendButton.removeAttribute("title");
             input.disabled = false;
             input.focus();
         }
@@ -894,12 +1358,22 @@
      * ==========================================
      */
 
-    sendButton.addEventListener("click", sendMessage);
+    sendButton.addEventListener("click", function () {
+        if (isStreaming) {
+            if (activeAbortController) {
+                activeAbortController.abort("user_stop");
+            }
+            return;
+        }
+        sendMessage();
+    });
 
     input.addEventListener("keydown", function (event) {
-        if (event.key === "Enter") {
+        if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            sendMessage();
+            if (!isStreaming) {
+                sendMessage();
+            }
         }
     });
 

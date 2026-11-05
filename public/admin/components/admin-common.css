@@ -18,7 +18,7 @@
     --admin-warning-light: #fffbeb;
     --admin-danger: #ef4444;
     --admin-danger-light: #fef2f2;
-    --admin-sidebar-width: 260px;
+    --admin-sidebar-width: 200px;
     --admin-header-height: 64px;
     --admin-radius: 8px;
     --admin-radius-lg: 12px;
@@ -54,6 +54,9 @@ body.admin-body {
     z-index: 100;
     overflow-y: auto;
     border-right: 1px solid rgba(255, 255, 255, 0.05);
+    scrollbar-width:thin;
+    scroll-behavior: smooth;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
 .admin-sidebar-brand {
@@ -90,8 +93,8 @@ body.admin-body {
 }
 
 .admin-brand-title {
-    font-size: 1.15rem;
-    font-weight: 700;
+    font-size: 1rem;
+    font-weight: 600;
     letter-spacing: -0.02em;
 }
 
@@ -129,12 +132,12 @@ body.admin-body {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 10px 14px;
+    padding: 8px 14px;
     border-radius: var(--admin-radius);
     color: #94a3b8;
     text-decoration: none;
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: 0.87rem;
+    font-weight: 400;
     transition: all 0.15s ease;
 }
 
@@ -146,7 +149,7 @@ body.admin-body {
 .admin-nav-item.active {
     background: linear-gradient(90deg, rgba(79, 70, 229, 0.9), rgba(99, 102, 241, 0.8));
     color: #ffffff;
-    font-weight: 600;
+    font-weight: 500;
     box-shadow: 0 2px 4px rgba(79, 70, 229, 0.3);
 }
 
@@ -288,7 +291,7 @@ body.admin-body {
 
 /* Content Container */
 .admin-content {
-    padding: 32px;
+    padding: 20px;
     flex: 1;
 }
 
@@ -304,7 +307,7 @@ body.admin-body {
     background-color: var(--admin-card-bg);
     border: 1px solid var(--admin-card-border);
     border-radius: var(--admin-radius-lg);
-    padding: 24px;
+    padding: 18px;
     box-shadow: var(--admin-shadow);
     display: flex;
     flex-direction: column;
@@ -336,7 +339,7 @@ body.admin-body {
 }
 
 .admin-stat-title {
-    font-size: 0.85rem;
+    font-size: 0.75rem;
     font-weight: 600;
     color: var(--admin-text-muted);
     text-transform: uppercase;
@@ -366,10 +369,10 @@ body.admin-body {
 }
 
 .admin-stat-value {
-    font-size: 2rem;
+    font-size: 1.625rem;
     font-weight: 800;
     color: var(--admin-text-main);
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
     line-height: 1.1;
     margin-bottom: 6px;
 }
@@ -395,18 +398,18 @@ body.admin-body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
+    /* flex-wrap: wrap; */
     gap: 16px;
 }
 
 .admin-card-title {
     font-size: 1.1rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--admin-text-main);
 }
 
 .admin-card-body {
-    padding: 24px;
+    padding: 20px;
 }
 
 /* Filter Controls Bar */
@@ -414,7 +417,7 @@ body.admin-body {
     display: flex;
     align-items: center;
     gap: 12px;
-    flex-wrap: wrap;
+    /* flex-wrap: wrap; */
     margin-bottom: 20px;
 }
 
@@ -469,13 +472,13 @@ body.admin-body {
     font-size: 0.75rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    padding: 12px 14px;
+    padding: 12px 10px;
     border-bottom: 1px solid var(--admin-card-border);
     white-space: nowrap;
 }
 
 .admin-table td {
-    padding: 12px 14px;
+    padding: 12px 8px;
     border-bottom: 1px solid #f1f5f9;
     color: var(--admin-text-main);
     vertical-align: middle;
@@ -935,12 +938,12 @@ body.admin-body {
 .entity-cell {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
 }
 
 .entity-avatar {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
     display: flex;
     align-items: center;
@@ -985,7 +988,7 @@ body.admin-body {
 }
 
 .entity-info-name {
-    font-weight: 600;
+    font-weight: 500;
     color: var(--admin-text-main);
     font-size: 0.875rem;
     line-height: 1.25;
@@ -1919,4 +1922,415 @@ body.admin-body {
 .admin-profile-dropdown-item.item-danger:hover {
     background: #fef2f2;
     color: #dc2626;
+}
+
+/* ==============================================================================
+   Admin Dashboard Redesign: KPI Cards, Growth Charts, and Health Monitoring
+   ============================================================================== */
+
+.admin-overview-header {
+    margin-bottom: 24px;
+}
+
+.admin-overview-title {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+}
+
+.admin-overview-subtitle {
+    font-size: 0.875rem;
+    color: #64748b;
+    margin: 0;
+}
+
+/* Top Loading Bar */
+.admin-loading-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 0%;
+    height: 3px;
+    background: linear-gradient(90deg, #6366f1, #3b82f6, #10b981);
+    z-index: 9999;
+    opacity: 0;
+    transition: width 0.3s ease, opacity 0.2s ease;
+    pointer-events: none;
+}
+.admin-loading-bar.active {
+    opacity: 1;
+    width: 70%;
+}
+.admin-loading-bar.done {
+    opacity: 1;
+    width: 100%;
+}
+
+/* Header Live Badge */
+.admin-overview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.admin-live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #475569;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    display: inline-block;
+    animation: livePulse 2s infinite ease-in-out;
+}
+
+@keyframes livePulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+/* 8 KPI Cards Grid - Matching Image 1 (Row 1: 6 cards, Row 2: 2 cards) */
+.admin-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+}
+
+@media (max-width: 1400px) {
+    .admin-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .admin-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.admin-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    min-height: 110px;
+}
+
+.admin-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    border-color: #cbd5e1;
+}
+
+.kpi-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.kpi-card-title {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    line-height: 1.3;
+}
+
+.kpi-card-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+    flex-shrink: 0;
+}
+
+.kpi-card-icon svg {
+    width: 15px;
+    height: 15px;
+}
+
+.kpi-icon-green-badge {
+    background: #ecfdf5;
+    border-color: #d1fae5;
+    color: #10b981;
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.kpi-icon-amber-badge {
+    background: #fffbeb;
+    border-color: #fef3c7;
+    color: #f59e0b;
+}
+
+.kpi-card-val {
+    font-size: 1.625rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+    margin-bottom: 6px;
+    letter-spacing: -0.02em;
+}
+
+.kpi-card-sub {
+    font-size: 0.75rem;
+    color: #64748b;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+/* Charts Grid (Tenant Growth, Conversations & Messages, Revenue) */
+.admin-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+@media (max-width: 1100px) {
+    .admin-charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.admin-chart-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+}
+
+.chart-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.chart-card-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.chart-svg-wrap {
+    position: relative;
+    width: 100%;
+    min-height: 200px;
+    flex: 1;
+    overflow: hidden;
+}
+
+.chart-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    margin-top: 14px;
+    flex-wrap: wrap;
+}
+
+.chart-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+/* Chart Interactive Elements & Tooltips */
+.chart-bar-group,
+.chart-month-group,
+.chart-revenue-group {
+    transition: opacity 0.15s ease;
+}
+
+.chart-bar-group:hover,
+.chart-month-group:hover,
+.chart-revenue-group:hover {
+    opacity: 1;
+}
+
+.chart-bar-rect {
+    transition: transform 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+    cursor: pointer;
+}
+
+.chart-bar-rect:hover {
+    filter: brightness(1.15) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
+}
+
+.admin-chart-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: #0f172a;
+    color: #ffffff;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    line-height: 1.3;
+    z-index: 100;
+    display: none;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    transform: translate(-50%, -100%);
+    margin-top: -8px;
+    white-space: nowrap;
+}
+
+/* Bottom Grid (Platform Usage & Quick Health) */
+.admin-bottom-grid {
+    display: grid;
+    grid-template-columns: 1.8fr 1.2fr;
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+@media (max-width: 960px) {
+    .admin-bottom-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.usage-overall-badge {
+    padding: 3px 8px;
+    background: #eff6ff;
+    color: #2563eb;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.quick-health-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.quick-health-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+    border-radius: 8px;
+    transition: background 0.15s ease;
+}
+
+.quick-health-item:hover {
+    background: #f1f5f9;
+}
+
+.health-item-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.health-status-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ecfdf5;
+    color: #10b981;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.health-item-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.2;
+}
+
+.health-item-desc {
+    font-size: 0.7rem;
+    color: #64748b;
+}
+
+.health-item-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.health-badge-op {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #10b981;
+    background: #ecfdf5;
+    padding: 2px 7px;
+    border-radius: 4px;
+}
+
+.health-badge-err {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #ef4444;
+    background: #fef2f2;
+    padding: 2px 7px;
+    border-radius: 4px;
+}
+
+.health-latency {
+    font-size: 0.72rem;
+    color: #64748b;
+    font-family: monospace;
 }

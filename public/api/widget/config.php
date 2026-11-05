@@ -70,13 +70,22 @@ try {
     $isBotActive = ($row['bot_status'] ?? 'active') === 'active';
     $isEnabled = isset($settings['enabled']) ? (bool)$settings['enabled'] && $isBotActive : $isBotActive;
 
+    // Sanitize greeting message to avoid stray punctuation such as "Hello!,."
+    $rawGreeting = $settings['greeting_message'] ?? ($row['welcome_message'] ?: 'Hello! How can I assist you today?');
+    $greeting = trim((string)$rawGreeting);
+    $greeting = preg_replace('/Hello!\s*[,.]+\s*How can I assist you today\?/i', 'Hello! How can I assist you today?', $greeting);
+    $greeting = preg_replace('/([!?.])\s*[,.]+\s*([A-Za-z])/u', '$1 $2', $greeting);
+    if ($greeting === '') {
+        $greeting = 'Hello! How can I assist you today?';
+    }
+
     $config = [
         'success' => true,
         'enabled' => $isEnabled,
         'primary_color' => $settings['primary_color'] ?? '#111827',
         'position' => $settings['position'] ?? 'right',
         'launcher_text' => $settings['launcher_text'] ?? '',
-        'greeting_message' => $settings['greeting_message'] ?? ($row['welcome_message'] ?: 'Hello! How can I help you today?'),
+        'greeting_message' => $greeting,
         'agent_name' => $settings['agent_name'] ?? ($row['name'] ?: 'AI Assistant'),
         'avatar_url' => $settings['avatar_url'] ?? ''
     ];

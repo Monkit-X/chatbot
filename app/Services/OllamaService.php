@@ -10,7 +10,7 @@ class OllamaService
         $h = $host ?? \App\Config\Config::get('OLLAMA_HOST', 'ollama');
         $p = $port ?? \App\Config\Config::getInt('OLLAMA_PORT', 11434);
         $this->baseUrl = "http://{$h}:{$p}";
-        $this->model = $model ?? \App\Config\Config::get('OLLAMA_DEFAULT_MODEL', 'qwen3:1.7b');
+        $this->model = $model ?? \App\Config\Config::get('OLLAMA_DEFAULT_MODEL', 'qwen3:0.6b');
     }
 
     public function setModel(string $model): void
@@ -32,7 +32,15 @@ class OllamaService
             'messages' => $messages,
             'stream' => false,
             'think' => false,
-            'keep_alive' => '10m'
+            'keep_alive' => -1,
+            'options' => [
+                'num_thread' => 2,
+                'num_predict' => 350,
+                'num_ctx' => 2048,
+                'temperature' => 0.4,
+                'top_p' => 0.9,
+                'stop' => ["\nUser:", "User:"]
+            ]
         ];
 
         $ch = curl_init(
@@ -99,7 +107,15 @@ class OllamaService
             'messages' => $messages,
             'stream' => true,
             'think' => false,
-            'keep_alive' => '10m'
+            'keep_alive' => -1,
+            'options' => [
+                'num_thread' => 2,
+                'num_predict' => 350,
+                'num_ctx' => 2048,
+                'temperature' => 0.4,
+                'top_p' => 0.9,
+                'stop' => ["\nUser:", "User:"]
+            ]
         ];
 
         $ch = curl_init(

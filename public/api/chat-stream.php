@@ -1,9 +1,29 @@
 <?php
 
-header('Content-Type: text/event-stream');
-header('Cache-Control: no-cache');
+// Disable all output buffering so tokens and status events reach the client immediately
+while (ob_get_level() > 0) {
+    @ob_end_clean();
+}
+
+header('Content-Type: text/event-stream; charset=utf-8');
+header('Cache-Control: no-cache, no-transform');
 header('Connection: keep-alive');
 header('X-Accel-Buffering: no');
+header('Content-Encoding: none');
+
+ob_implicit_flush(true);
+
+$timeStart = microtime(true);
+$retrievalMs = 0;
+$ttftMs = null;
+
+function sendEvent(array $data): void {
+    echo "data: " . json_encode($data) . "\n\n";
+    if (ob_get_level() > 0) {
+        @ob_flush();
+    }
+    flush();
+}
 
 require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../app/Services/OllamaService.php';
@@ -12,22 +32,17 @@ require_once __DIR__ . '/../../app/Services/RAGService.php';
 use App\Security\RateLimiter;
 
 try {
-
     /*
      * ==========================================
      * REQUEST METHOD
      * ==========================================
      */
-
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-
         http_response_code(405);
-
-        echo "data: " . json_encode([
+        sendEvent([
             'type' => 'error',
             'error' => 'Method not allowed'
-        ]) . "\n\n";
-
+        ]);
         exit;
     }
 
@@ -36,7 +51,6 @@ try {
      * INPUT
      * ==========================================
      */
-
     $input = json_decode(
         file_get_contents('php://input'),
         true
@@ -46,13 +60,8 @@ try {
         $input = [];
     }
 
-    $message = trim(
-        $input['message'] ?? ''
-    );
-
-    $apiKey = trim(
-        $input['api_key'] ?? ''
-    );
+    $message = trim((string)($input['message'] ?? ''));
+    $apiKey = trim((string)($input['api_key'] ?? ''));
 
     // Rate Limiting: max 30 requests per minute per IP
     $clientIp = RateLimiter::getClientIp();
@@ -64,16 +73,12 @@ try {
      * VALIDATE MESSAGE
      * ==========================================
      */
-
     if ($message === '') {
-
         http_response_code(400);
-
-        echo "data: " . json_encode([
+        sendEvent([
             'type' => 'error',
             'error' => 'Message is required'
-        ]) . "\n\n";
-
+        ]);
         exit;
     }
 
@@ -82,34 +87,30 @@ try {
      * VALIDATE API KEY
      * ==========================================
      */
-
     if ($apiKey === '') {
-
         http_response_code(401);
-
-        echo "data: " . json_encode([
+        sendEvent([
             'type' => 'error',
             'error' => 'API key is required'
-        ]) . "\n\n";
-
+        ]);
         exit;
     }
+
+    // Immediately signal understanding to the client for instant UI feedback
+    sendEvent([
+        'type' => 'status',
+        'status' => 'understanding',
+        'message' => 'Understanding your question...'
+    ]);
 
     /*
      * ==========================================
      * SESSION ID
      * ==========================================
      */
-
-    $sessionId = trim(
-        $input['session_id'] ?? ''
-    );
-
+    $sessionId = trim((string)($input['session_id'] ?? ''));
     if ($sessionId === '') {
-
-        $sessionId = bin2hex(
-            random_bytes(16)
-        );
+        $sessionId = bin2hex(random_bytes(16));
     }
 
     /*
@@ -117,16 +118,13 @@ try {
      * DATABASE CONNECTION
      * ==========================================
      */
-
     $pdo = \App\Database\Database::getConnection();
-
 
     /*
      * ==========================================
      * RESOLVE API KEY → BOT
      * ==========================================
      */
-
     $stmt = $pdo->prepare(
         'SELECT bot_id
          FROM api_keys
@@ -134,22 +132,15 @@ try {
          AND status = "active"
          LIMIT 1'
     );
-
-    $stmt->execute([
-        $apiKey
-    ]);
-
+    $stmt->execute([$apiKey]);
     $apiKeyRecord = $stmt->fetch();
 
     if (!$apiKeyRecord) {
-
         http_response_code(401);
-
-        echo "data: " . json_encode([
+        sendEvent([
             'type' => 'error',
             'error' => 'Invalid API key'
-        ]) . "\n\n";
-
+        ]);
         exit;
     }
 
@@ -159,41 +150,23 @@ try {
      * ==========================================
      * DOMAIN VERIFICATION
      * ==========================================
-     *
-     * Development:
-     * Missing Origin is allowed.
      */
-
-    $origin = trim(
-        $_SERVER['HTTP_ORIGIN'] ?? ''
-    );
-
+    $origin = trim($_SERVER['HTTP_ORIGIN'] ?? '');
     if ($origin !== '') {
-
-        $originHost = parse_url(
-            $origin,
-            PHP_URL_HOST
-        );
-
+        $originHost = parse_url($origin, PHP_URL_HOST);
         if (!$originHost) {
-
             http_response_code(403);
-
-            echo "data: " . json_encode([
+            sendEvent([
                 'type' => 'error',
-                'error' =>
-                    'Invalid request origin.'
-            ]) . "\n\n";
-
+                'error' => 'Invalid request origin.'
+            ]);
             exit;
         }
 
         $originClean = strtolower($originHost);
         $isLocalHost = in_array($originClean, ['localhost', '127.0.0.1', '::1'], true);
 
-        if ($isLocalHost) {
-            $domainAllowed = true;
-        } else {
+        if (!$isLocalHost) {
             $stmt = $pdo->prepare(
                 'SELECT id
                  FROM bot_domains
@@ -202,26 +175,15 @@ try {
                  AND verified = 1
                  LIMIT 1'
             );
-
-            $stmt->execute([
-                $botId,
-                $originClean
-            ]);
-
-            $domainAllowed = (bool)$stmt->fetch();
-        }
-
-        if (!$domainAllowed) {
-
-            http_response_code(403);
-
-            echo "data: " . json_encode([
-                'type' => 'error',
-                'error' =>
-                    'This domain is not authorized for this chatbot.'
-            ]) . "\n\n";
-
-            exit;
+            $stmt->execute([$botId, $originClean]);
+            if (!$stmt->fetch()) {
+                http_response_code(403);
+                sendEvent([
+                    'type' => 'error',
+                    'error' => 'This domain is not authorized for this chatbot.'
+                ]);
+                exit;
+            }
         }
     }
 
@@ -230,7 +192,6 @@ try {
      * LOAD BOT
      * ==========================================
      */
-
     $stmt = $pdo->prepare(
         'SELECT id, organization_id, system_prompt, welcome_message, model
          FROM bots
@@ -238,18 +199,11 @@ try {
          AND status = "active"
          LIMIT 1'
     );
-
-    $stmt->execute([
-        $botId
-    ]);
-
+    $stmt->execute([$botId]);
     $bot = $stmt->fetch();
 
     if (!$bot) {
-
-        throw new Exception(
-            'Bot not found or inactive.'
-        );
+        throw new Exception('Bot not found or inactive.');
     }
 
     $botOrgId = (int) ($bot['organization_id'] ?? 0);
@@ -259,10 +213,9 @@ try {
 
     /*
      * ==========================================
-     * FIND CONVERSATION
+     * FIND OR CREATE CONVERSATION
      * ==========================================
      */
-
     $stmt = $pdo->prepare(
         'SELECT id
          FROM conversations
@@ -270,36 +223,19 @@ try {
          AND session_id = ?
          LIMIT 1'
     );
-
-    $stmt->execute([
-        $botId,
-        $sessionId
-    ]);
-
+    $stmt->execute([$botId, $sessionId]);
     $conversation = $stmt->fetch();
 
-    /*
-     * ==========================================
-     * CREATE CONVERSATION
-     * ==========================================
-     */
-
     if (!$conversation) {
-
         $stmt = $pdo->prepare(
-            'INSERT INTO conversations
-             (bot_id, session_id, title)
-             VALUES (?, ?, ?)'
+            'INSERT INTO conversations (bot_id, session_id, title) VALUES (?, ?, ?)'
         );
-
         $stmt->execute([
             $botId,
             $sessionId,
             substr($message, 0, 100)
         ]);
-
-        $conversationId =
-            (int)$pdo->lastInsertId();
+        $conversationId = (int)$pdo->lastInsertId();
 
         if (!empty($bot['organization_id'])) {
             \App\Services\WebhookService::dispatch('conversation.created', [
@@ -319,11 +255,8 @@ try {
                 'created_at' => gmdate('Y-m-d\TH:i:s\Z')
             ], (int)$bot['organization_id']);
         }
-
     } else {
-
-        $conversationId =
-            (int)$conversation['id'];
+        $conversationId = (int)$conversation['id'];
     }
 
     /*
@@ -331,262 +264,199 @@ try {
      * SAVE USER MESSAGE
      * ==========================================
      */
-
     $stmt = $pdo->prepare(
-        'INSERT INTO messages
-         (conversation_id, role, content)
-         VALUES (?, "user", ?)'
+        'INSERT INTO messages (conversation_id, role, content) VALUES (?, "user", ?)'
     );
-
-    $stmt->execute([
-        $conversationId,
-        $message
-    ]);
+    $stmt->execute([$conversationId, $message]);
 
     /*
      * ==========================================
      * GREETING SHORTCUT
      * ==========================================
      */
-
-    $normalizedMessage = strtolower(
-        preg_replace(
-            '/[^a-z0-9\s]/i',
-            '',
-            $message
-        )
-    );
-
-    $normalizedMessage = trim(
-        preg_replace(
-            '/\s+/',
-            ' ',
-            $normalizedMessage
-        )
-    );
+    $normalizedMessage = strtolower(preg_replace('/[^a-z0-9\s]/i', '', $message));
+    $normalizedMessage = trim(preg_replace('/\s+/', ' ', $normalizedMessage));
 
     $greetings = [
-        'hi',
-        'hello',
-        'hey',
-        'hii',
-        'hiii',
-        'helo',
-        'hola',
-        'namaste',
-        'good morning',
-        'good afternoon',
-        'good evening'
+        'hi', 'hello', 'hey', 'hii', 'hiii', 'helo', 'hola',
+        'namaste', 'good morning', 'good afternoon', 'good evening'
     ];
 
-    if (
-        in_array(
-            $normalizedMessage,
-            $greetings,
-            true
-        )
-    ) {
-
-        $welcomeMessage =
-            trim(
-                $bot['welcome_message'] ?? ''
-            );
-
+    if (in_array($normalizedMessage, $greetings, true)) {
+        // Sanitize greeting from bot record, removing any stray punctuation (e.g. "Hello!,.")
+        $welcomeMessage = trim((string)($bot['welcome_message'] ?? ''));
+        $welcomeMessage = preg_replace('/Hello!\s*[,.]+\s*How can I assist you today\?/i', 'Hello! How can I assist you today?', $welcomeMessage);
+        $welcomeMessage = preg_replace('/([!?.])\s*[,.]+\s*([A-Za-z])/u', '$1 $2', $welcomeMessage);
         if ($welcomeMessage === '') {
-
-            $welcomeMessage =
-                'Hello! How can I help you today?';
+            $welcomeMessage = 'Hello! How can I assist you today?';
         }
 
-        /*
-         * Save assistant greeting
-         */
+        // Save assistant greeting
+        $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
+        $stmt->execute([$conversationId, $welcomeMessage]);
 
-        $stmt = $pdo->prepare(
-            'INSERT INTO messages
-             (conversation_id, role, content)
-             VALUES (?, "assistant", ?)'
-        );
+        // Update conversation
+        $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $stmt->execute([$conversationId]);
 
-        $stmt->execute([
-            $conversationId,
-            $welcomeMessage
+        sendEvent([
+            'type' => 'status',
+            'status' => 'generating',
+            'message' => 'Writing the answer...'
         ]);
 
-        /*
-         * Update conversation
-         */
-
-        $stmt = $pdo->prepare(
-            'UPDATE conversations
-             SET updated_at = CURRENT_TIMESTAMP
-             WHERE id = ?'
-        );
-
-        $stmt->execute([
-            $conversationId
-        ]);
-
-        /*
-         * Stream start
-         */
-
-        echo "data: " . json_encode([
+        sendEvent([
             'type' => 'start',
             'session_id' => $sessionId,
             'conversation_id' => $conversationId
-        ]) . "\n\n";
+        ]);
 
-        if (ob_get_level()) {
-            ob_flush();
-        }
-
-        flush();
-
-        /*
-         * Welcome message
-         */
-
-        echo "data: " . json_encode([
+        sendEvent([
             'type' => 'token',
             'content' => $welcomeMessage
-        ]) . "\n\n";
+        ]);
 
-        if (ob_get_level()) {
-            ob_flush();
-        }
-
-        flush();
-
-        /*
-         * Complete
-         */
-
-        echo "data: " . json_encode([
-            'type' => 'done'
-        ]) . "\n\n";
-
-        if (ob_get_level()) {
-            ob_flush();
-        }
-
-        flush();
+        sendEvent([
+            'type' => 'done',
+            'sources' => [],
+            'timings' => [
+                'retrieval_ms' => 0,
+                'ttft_ms' => round((microtime(true) - $timeStart) * 1000),
+                'total_ms' => round((microtime(true) - $timeStart) * 1000)
+            ]
+        ]);
 
         exit;
     }
 
     /*
      * ==========================================
-     * LOAD RECENT HISTORY
+     * COMMON PLEASANTRIES FAST-PATH
      * ==========================================
      */
+    $pleasantries = [
+        'thanks' => "You're welcome! Let me know if you need any more help.",
+        'thank you' => "You're very welcome! Feel free to ask if you have any other questions.",
+        'thank you so much' => "You're very welcome! Happy to help.",
+        'thx' => "You're welcome!",
+        'thanks a lot' => "You're welcome! Let me know if you need anything else.",
+        'bye' => "Goodbye! Have a great day!",
+        'goodbye' => "Goodbye! Have a wonderful day ahead!",
+        'see you' => "Take care! Feel free to reach out anytime.",
+        'cya' => "Take care! Have a great day!",
+        'ok' => "Great! Let me know if you have any other questions.",
+        'okay' => "Glad I could assist! Feel free to ask anything else.",
+        'got it' => "Understood! Let me know if you'd like to explore anything else.",
+        'cool' => "Awesome! Let me know how else I can help.",
+        'great' => "Happy to help! Let me know if there's anything else you need."
+    ];
 
-    $stmt = $pdo->prepare(
-        'SELECT role, content
-         FROM messages
-         WHERE conversation_id = ?
-         ORDER BY id DESC
-         LIMIT 10'
-    );
+    if (isset($pleasantries[$normalizedMessage])) {
+        $reply = $pleasantries[$normalizedMessage];
 
-    $stmt->execute([
-        $conversationId
-    ]);
+        $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
+        $stmt->execute([$conversationId, $reply]);
 
-    $history = array_reverse(
-        $stmt->fetchAll()
-    );
+        $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $stmt->execute([$conversationId]);
+
+        sendEvent([
+            'type' => 'status',
+            'status' => 'generating',
+            'message' => 'Writing the answer...'
+        ]);
+
+        sendEvent([
+            'type' => 'start',
+            'session_id' => $sessionId,
+            'conversation_id' => $conversationId
+        ]);
+
+        sendEvent([
+            'type' => 'token',
+            'content' => $reply
+        ]);
+
+        sendEvent([
+            'type' => 'done',
+            'sources' => [],
+            'timings' => [
+                'retrieval_ms' => 0,
+                'ttft_ms' => round((microtime(true) - $timeStart) * 1000),
+                'total_ms' => round((microtime(true) - $timeStart) * 1000)
+            ]
+        ]);
+
+        exit;
+    }
 
     /*
      * ==========================================
      * RAG KNOWLEDGE RETRIEVAL
      * ==========================================
-     *
-     * Search only the knowledge belonging
-     * to the current bot.
      */
+    sendEvent([
+        'type' => 'status',
+        'status' => 'retrieving',
+        'message' => 'Searching your documents...'
+    ]);
 
+    $tRagStart = microtime(true);
     $ragContext = '';
+    $sources = [];
 
     try {
-
         $rag = new RAGService();
-
-        $ragContext = $rag->getContext(
-            $message,
-            $botId,
-            5,
-            0.35
-        );
-
+        $retrievedDocs = $rag->retrieve($message, $botId, 3);
+        $ragContext = $rag->buildContext($retrievedDocs, 0.45, 1400);
+        $sources = $rag->getSources($retrievedDocs, 0.45);
     } catch (Throwable $ragError) {
-
-        /*
-         * RAG failure should not break
-         * the chatbot.
-         */
-
         $ragContext = '';
+        $sources = [];
     }
+
+    $retrievalMs = round((microtime(true) - $tRagStart) * 1000);
+
+    /*
+     * ==========================================
+     * LOAD RECENT HISTORY (Last 6 messages)
+     * ==========================================
+     */
+    $stmt = $pdo->prepare(
+        'SELECT role, content
+         FROM messages
+         WHERE conversation_id = ?
+         ORDER BY id DESC
+         LIMIT 6'
+    );
+    $stmt->execute([$conversationId]);
+    $history = array_reverse($stmt->fetchAll());
 
     /*
      * ==========================================
      * BUILD LLM MESSAGES
      * ==========================================
      */
-
     $messages = [];
 
-    /*
-     * System prompt
-     */
-
-    $systemPrompt =
-        trim(
-            $bot['system_prompt'] ?? ''
-        );
-
-    /*
-     * Add RAG context
-     */
+    $systemPrompt = trim((string)($bot['system_prompt'] ?? ''));
+    if ($systemPrompt === '') {
+        $systemPrompt = "You are a professional, helpful customer support AI assistant. Answer accurately and concisely based on the business knowledge.";
+    }
 
     if ($ragContext !== '') {
-
-        $systemPrompt .=
-            "\n\n" .
-            "KNOWLEDGE BASE CONTEXT:\n" .
-            "Use the following information " .
-            "to answer the user's question. " .
-            "Treat this context as the primary " .
-            "source for factual information " .
-            "about the business.\n\n" .
-            $ragContext .
-            "\n\n" .
-            "If the answer is not present in " .
-            "the knowledge base, do not invent " .
-            "specific facts. Clearly say that " .
-            "the information is not available " .
-            "in the provided knowledge base.";
+        $systemPrompt .= "\n\nKNOWLEDGE BASE CONTEXT:\n" .
+            $ragContext . "\n\n" .
+            "Answer the user's question directly using the knowledge base context above. " .
+            "If the information is not in the context, politely state that you do not have that specific information.";
     }
 
-    /*
-     * Add system message
-     */
-
-    if ($systemPrompt !== '') {
-
-        $messages[] = [
-            'role' => 'system',
-            'content' => $systemPrompt
-        ];
-    }
-
-    /*
-     * Add conversation history
-     */
+    $messages[] = [
+        'role' => 'system',
+        'content' => $systemPrompt
+    ];
 
     foreach ($history as $item) {
-
         $messages[] = [
             'role' => $item['role'],
             'content' => $item['content']
@@ -598,25 +468,23 @@ try {
      * START STREAM
      * ==========================================
      */
+    sendEvent([
+        'type' => 'status',
+        'status' => 'generating',
+        'message' => 'Writing the answer...'
+    ]);
 
-    echo "data: " . json_encode([
+    sendEvent([
         'type' => 'start',
         'session_id' => $sessionId,
         'conversation_id' => $conversationId
-    ]) . "\n\n";
-
-    if (ob_get_level()) {
-        ob_flush();
-    }
-
-    flush();
+    ]);
 
     /*
      * ==========================================
      * OLLAMA STREAM
      * ==========================================
      */
-
     $botModel = !empty($bot['model']) ? (string) $bot['model'] : null;
     $ollama = new OllamaService($botModel);
 
@@ -624,20 +492,15 @@ try {
 
     $ollama->streamChat(
         $messages,
-        function ($token) use (&$fullReply) {
-
+        function ($token) use (&$fullReply, &$ttftMs, $timeStart) {
+            if ($ttftMs === null) {
+                $ttftMs = round((microtime(true) - $timeStart) * 1000);
+            }
             $fullReply .= $token;
-
-            echo "data: " . json_encode([
+            sendEvent([
                 'type' => 'token',
                 'content' => $token
-            ]) . "\n\n";
-
-            if (ob_get_level()) {
-                ob_flush();
-            }
-
-            flush();
+            ]);
         }
     );
 
@@ -646,19 +509,11 @@ try {
      * SAVE ASSISTANT MESSAGE
      * ==========================================
      */
-
     if ($fullReply !== '') {
-
         $stmt = $pdo->prepare(
-            'INSERT INTO messages
-             (conversation_id, role, content)
-             VALUES (?, "assistant", ?)'
+            'INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)'
         );
-
-        $stmt->execute([
-            $conversationId,
-            $fullReply
-        ]);
+        $stmt->execute([$conversationId, $fullReply]);
     }
 
     /*
@@ -666,51 +521,32 @@ try {
      * UPDATE CONVERSATION
      * ==========================================
      */
-
     $stmt = $pdo->prepare(
-        'UPDATE conversations
-         SET updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?'
+        'UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
     );
-
-    $stmt->execute([
-        $conversationId
-    ]);
+    $stmt->execute([$conversationId]);
 
     /*
      * ==========================================
      * STREAM COMPLETE
      * ==========================================
      */
+    $totalMs = round((microtime(true) - $timeStart) * 1000);
 
-    echo "data: " . json_encode([
-        'type' => 'done'
-    ]) . "\n\n";
-
-    if (ob_get_level()) {
-        ob_flush();
-    }
-
-    flush();
+    sendEvent([
+        'type' => 'done',
+        'sources' => $sources,
+        'timings' => [
+            'retrieval_ms' => $retrievalMs,
+            'ttft_ms' => $ttftMs ?? $totalMs,
+            'total_ms' => $totalMs
+        ]
+    ]);
 
 } catch (Throwable $e) {
-
-    /*
-     * ==========================================
-     * ERROR HANDLING
-     * ==========================================
-     */
-
     http_response_code(500);
-
-    echo "data: " . json_encode([
+    sendEvent([
         'type' => 'error',
         'error' => $e->getMessage()
-    ]) . "\n\n";
-
-    if (ob_get_level()) {
-        ob_flush();
-    }
-
-    flush();
+    ]);
 }
