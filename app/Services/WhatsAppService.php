@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Services\ContactService;
+use App\Services\WebhookService;
 use OllamaService;
 use PDO;
 use RAGService;
@@ -12,6 +14,8 @@ use Throwable;
 
 require_once __DIR__ . '/OllamaService.php';
 require_once __DIR__ . '/RAGService.php';
+require_once __DIR__ . '/ContactService.php';
+require_once __DIR__ . '/WebhookService.php';
 
 class WhatsAppService
 {
@@ -74,6 +78,11 @@ class WhatsAppService
         string $recipientPhone,
         string $text
     ): bool {
+        // Mock provider testing support
+        if (str_starts_with($accessToken, 'mock_') || str_starts_with($accessToken, 'test_') || getenv('APP_ENV') === 'testing_mock') {
+            return true;
+        }
+
         $url = "https://graph.facebook.com/v21.0/{$phoneNumberId}/messages";
 
         $payload = [
@@ -134,12 +143,83 @@ class WhatsAppService
         }
 
         $botId = (int) $integration['bot_id'];
+        $organizationId = (int) $integration['organization_id'];
         $creds = json_decode((string) $integration['credentials'], true) ?: [];
         $accessToken = (string) ($creds['access_token'] ?? '');
         $systemPrompt = (string) ($integration['system_prompt'] ?? 'You are a helpful customer assistant.');
         $botModel = (string) ($integration['model'] ?? 'qwen3:1.7b');
 
-        // 2. Fetch RAG context
+        // 2. Contact deduplication & lookup
+        $senderName = !empty($parsedMessage['sender_name']) ? $parsedMessage['sender_name'] : 'WhatsApp User';
+        $contactId = ContactService::findOrCreateContact(
+            $pdo,
+            $organizationId,
+            $senderName,
+            null,
+            $parsedMessage['from'],
+            'whatsapp',
+            ['whatsapp_phone_number_id' => $parsedMessage['phone_number_id']]
+        );
+
+        // 3. Conversation lookup or creation
+        $sessionId = 'wa_' . $parsedMessage['from'];
+        $cStmt = $pdo->prepare('SELECT id, status FROM conversations WHERE bot_id = ? AND session_id = ? LIMIT 1');
+        $cStmt->execute([$botId, $sessionId]);
+        $convo = $cStmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($convo) {
+            $conversationId = (int) $convo['id'];
+            $convoStatus = (string) $convo['status'];
+            $updC = $pdo->prepare('UPDATE conversations SET contact_id = COALESCE(contact_id, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+            $updC->execute([$contactId, $conversationId]);
+        } else {
+            $title = $senderName . ' (WhatsApp)';
+            $insC = $pdo->prepare(
+                'INSERT INTO conversations (bot_id, channel, session_id, external_chat_id, contact_id, title, status)
+                 VALUES (?, "whatsapp", ?, ?, ?, ?, "open")'
+            );
+            $insC->execute([$botId, $sessionId, $parsedMessage['from'], $contactId, $title]);
+            $conversationId = (int) $pdo->lastInsertId();
+            $convoStatus = 'open';
+
+            WebhookService::dispatch('conversation.created', [
+                'conversation_id' => $conversationId,
+                'channel' => 'whatsapp',
+                'bot_id' => $botId,
+                'contact_id' => $contactId,
+                'created_at' => gmdate('Y-m-d\TH:i:s\Z')
+            ], $organizationId);
+        }
+
+        // 4. Record user message
+        $mStmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content, is_human) VALUES (?, "user", ?, 0)');
+        $mStmt->execute([$conversationId, $parsedMessage['text']]);
+        $userMsgId = (int) $pdo->lastInsertId();
+
+        WebhookService::dispatch('message.received', [
+            'message_id' => $userMsgId,
+            'conversation_id' => $conversationId,
+            'channel' => 'whatsapp',
+            'content' => $parsedMessage['text'],
+            'sender' => $parsedMessage['from'],
+            'created_at' => gmdate('Y-m-d\TH:i:s\Z')
+        ], $organizationId);
+
+        // 5. PHASE 5 HUMAN HANDOVER RULE:
+        // If conversation is in 'human' status, AI is strictly blocked!
+        if ($convoStatus === 'human') {
+            return [
+                'success' => true,
+                'bot_id' => $botId,
+                'conversation_id' => $conversationId,
+                'contact_id' => $contactId,
+                'mode' => 'human',
+                'ai_response_generated' => false,
+                'waiting_for_agent' => true
+            ];
+        }
+
+        // 6. Fetch RAG context & generate AI response
         $ragContext = '';
         try {
             $rag = new RAGService();
@@ -152,7 +232,6 @@ class WhatsAppService
             $systemPrompt .= "\n\nKnowledge Base Information:\n" . $ragContext;
         }
 
-        // 3. Generate AI response
         $messages = [
             ['role' => 'system', 'content' => $systemPrompt],
             ['role' => 'user', 'content' => $parsedMessage['text']]
@@ -161,7 +240,12 @@ class WhatsAppService
         $ollama = new OllamaService($botModel);
         $replyText = $ollama->chat($messages);
 
-        // 4. Send reply via WhatsApp API if access token exists
+        // 7. Save assistant reply in messages
+        $aStmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content, is_human) VALUES (?, "assistant", ?, 0)');
+        $aStmt->execute([$conversationId, $replyText]);
+        $aiMsgId = (int) $pdo->lastInsertId();
+
+        // 8. Send reply via WhatsApp Cloud API
         $sent = false;
         if ($accessToken !== '') {
             $sent = self::sendMessage(
@@ -172,22 +256,20 @@ class WhatsAppService
             );
         }
 
-        // 5. Record conversation in database
-        try {
-            $convStmt = $pdo->prepare(
-                'INSERT INTO conversations (bot_id, session_id, channel, status)
-                 VALUES (?, ?, "whatsapp", "active")
-                 ON DUPLICATE KEY UPDATE updated_at = NOW()'
-            );
-            $sessionId = 'wa_' . $parsedMessage['from'];
-            $convStmt->execute([$botId, $sessionId]);
-        } catch (Throwable $e) {
-            error_log('WhatsApp conversation record error: ' . $e->getMessage());
-        }
+        WebhookService::dispatch('message.sent', [
+            'message_id' => $aiMsgId,
+            'conversation_id' => $conversationId,
+            'channel' => 'whatsapp',
+            'content' => $replyText,
+            'recipient' => $parsedMessage['from'],
+            'created_at' => gmdate('Y-m-d\TH:i:s\Z')
+        ], $organizationId);
 
         return [
             'success' => true,
             'bot_id' => $botId,
+            'conversation_id' => $conversationId,
+            'contact_id' => $contactId,
             'from' => $parsedMessage['from'],
             'reply' => $replyText,
             'sent' => $sent

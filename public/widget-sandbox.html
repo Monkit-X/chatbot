@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monk IT X — Live Chat Widget Sandbox</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-page: #f8fafc;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-page);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            background: #ffffff;
+            border-bottom: 1px solid var(--border);
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            font-size: 18px;
+            color: #111827;
+        }
+
+        .sandbox-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            background: #eef2ff;
+            color: #4f46e5;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        main {
+            flex: 1;
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 0 20px;
+            width: 100%;
+        }
+
+        .hero-card {
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 32px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+            margin-bottom: 24px;
+        }
+
+        h1 {
+            font-size: 26px;
+            font-weight: 800;
+            margin-bottom: 12px;
+            color: #111827;
+        }
+
+        p {
+            font-size: 15px;
+            line-height: 1.6;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        .info-box {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+        }
+
+        .info-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+
+        .info-value {
+            font-size: 14px;
+            font-weight: 700;
+            color: #111827;
+            word-break: break-all;
+        }
+
+        .actions-row {
+            margin-top: 24px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: #4f46e5;
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            background: #4338ca;
+        }
+
+        .btn-outline {
+            background: #ffffff;
+            border-color: var(--border);
+            color: #374151;
+        }
+        .btn-outline:hover {
+            background: #f1f5f9;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-wrap">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+            <span>Monk IT X</span>
+            <span class="sandbox-badge">Widget Test Sandbox</span>
+        </div>
+        <a href="/dashboard/channels/" class="btn btn-outline" style="padding: 6px 14px; font-size: 13px;">&larr; Back to Dashboard</a>
+    </header>
+
+    <main>
+        <div class="hero-card">
+            <h1>Customer Chat Widget Sandbox</h1>
+            <p>
+                This page simulates an external customer website embedding the Monk IT X chatbot.
+                The chat widget in the bottom corner reflects the exact dimensions, brand colors, position, and configuration saved in the customer dashboard.
+            </p>
+
+            <div class="info-grid">
+                <div class="info-box">
+                    <div class="info-title">Public Key</div>
+                    <div class="info-value" id="displayKey">Loading...</div>
+                </div>
+                <div class="info-box">
+                    <div class="info-title">Configured Dimensions</div>
+                    <div class="info-value" id="displayDimensions">Loading...</div>
+                </div>
+                <div class="info-box">
+                    <div class="info-title">Widget Status</div>
+                    <div class="info-value" id="displayStatus" style="color:#059669;">Checking...</div>
+                </div>
+            </div>
+
+            <div class="actions-row">
+                <button type="button" class="btn btn-primary" id="openChatBtn">Open Chat Widget</button>
+                <button type="button" class="btn btn-outline" id="refreshConfigBtn">Reload Config</button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const apiKey = urlParams.get('key') || 'pk_live_3afa413fb32de3de07501c4792fa331d5c907ab755284bb7';
+            document.getElementById('displayKey').textContent = apiKey;
+
+            // Fetch config to display dimensions info
+            fetch('/api/widget/config.php?key=' + encodeURIComponent(apiKey))
+                .then(r => r.json())
+                .then(cfg => {
+                    if (cfg && cfg.success) {
+                        const w = cfg.widget_width || 360;
+                        const h = cfg.widget_height || 520;
+                        document.getElementById('displayDimensions').textContent = `${w} px × ${h} px`;
+                        document.getElementById('displayStatus').textContent = cfg.enabled ? 'Enabled (Active)' : 'Disabled';
+                        document.getElementById('displayStatus').style.color = cfg.enabled ? '#059669' : '#dc2626';
+                    }
+                })
+                .catch(err => {
+                    console.error('Config fetch error:', err);
+                });
+
+            // Dynamically inject widget script
+            const s = document.createElement('script');
+            s.src = '/widget.js';
+            s.setAttribute('data-key', apiKey);
+            document.body.appendChild(s);
+
+            // Button actions
+            document.getElementById('openChatBtn').addEventListener('click', () => {
+                const btn = document.querySelector('.ai-chatbot-button');
+                if (btn) btn.click();
+            });
+
+            document.getElementById('refreshConfigBtn').addEventListener('click', () => {
+                window.location.reload();
+            });
+        })();
+    </script>
+</body>
+</html>

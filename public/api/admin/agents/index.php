@@ -186,11 +186,15 @@ try {
             $input = [];
         }
 
+        // Enforce CSRF token verification for all mutating requests
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
         $action = (string) ($input['action'] ?? '');
         $botId = (int) ($input['bot_id'] ?? 0);
 
-        // Action 1: Create New Agent
+        // Action 1: Create New Agent (Super Admin only)
         if ($action === 'create_agent') {
+            AdminAuth::requireSuperAdmin();
             $orgId = (int) ($input['organization_id'] ?? 0);
             $name = trim((string) ($input['name'] ?? ''));
             $slug = trim((string) ($input['slug'] ?? ''));
@@ -352,8 +356,9 @@ try {
             exit;
         }
 
-        // Action 6: Duplicate Agent
+        // Action 6: Duplicate Agent (Super Admin only)
         if ($action === 'duplicate_agent') {
+            AdminAuth::requireSuperAdmin();
             $stmtBot = $pdo->prepare('SELECT * FROM bots WHERE id = ? LIMIT 1');
             $stmtBot->execute([$botId]);
             $b = $stmtBot->fetch();
@@ -395,8 +400,9 @@ try {
             exit;
         }
 
-        // Action 8: Permanent Delete Agent
+        // Action 8: Permanent Delete Agent (Super Admin only)
         if ($action === 'delete_agent' || $action === 'delete') {
+            AdminAuth::requireSuperAdmin();
             $stmtBot = $pdo->prepare('SELECT id, organization_id, name, slug FROM bots WHERE id = ? LIMIT 1');
             $stmtBot->execute([$botId]);
             $bot = $stmtBot->fetch();
@@ -463,6 +469,11 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+    error_log('Admin agents error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    $isDev = in_array(getenv('APP_ENV'), ['local', 'testing'], true);
+    echo json_encode([
+        'success' => false,
+        'error' => $isDev ? $e->getMessage() : 'An internal server error occurred'
+    ]);
 }

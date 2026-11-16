@@ -9,6 +9,7 @@ use App\Database\Database;
 use App\Services\TenantApiService;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 if (!SaaSAuth::hasPermission('integrations.view')) {
     http_response_code(403);

@@ -18,6 +18,7 @@ try {
     }
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('team.view');
 
     $targetUserId = (int) ($_GET['user_id'] ?? 0);

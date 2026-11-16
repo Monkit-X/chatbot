@@ -7,11 +7,13 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 use App\Auth\SaaSAuth;
 use App\Database\Database;
 use App\Services\ContactService;
+use App\Services\WebhookService;
 
 header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('leads.update');
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -71,8 +73,11 @@ try {
     $name = isset($input['name']) ? trim((string)$input['name']) : (string)($existingContact['name'] ?? '');
     $email = isset($input['email']) ? trim((string)$input['email']) : (string)($existingContact['email'] ?? '');
     $phone = isset($input['phone']) ? trim((string)$input['phone']) : (string)($existingContact['phone'] ?? '');
+    $company = isset($input['company']) ? trim((string)$input['company']) : (string)($existingContact['company'] ?? '');
+    $tags = isset($input['tags']) ? (is_array($input['tags']) ? $input['tags'] : json_decode((string)$input['tags'], true)) : null;
+    $customFields = isset($input['custom_fields']) ? (is_array($input['custom_fields']) ? $input['custom_fields'] : json_decode((string)$input['custom_fields'], true)) : null;
 
-    if ($name === '' && $email === '' && $phone === '') {
+    if ($name === '' && $email === '' && $phone === '' && $company === '') {
         http_response_code(422);
         echo json_encode([
             'success' => false,
@@ -126,6 +131,9 @@ try {
             name = :name,
             email = :email,
             phone = :phone,
+            company = :company,
+            tags = :tags,
+            custom_fields = :custom_fields,
             normalized_email = :normalized_email,
             normalized_phone = :normalized_phone,
             updated_at = CURRENT_TIMESTAMP
@@ -137,11 +145,25 @@ try {
         ':name' => $name !== '' ? $name : null,
         ':email' => $email !== '' ? $email : null,
         ':phone' => $phone !== '' ? $phone : null,
+        ':company' => $company !== '' ? $company : null,
+        ':tags' => $tags !== null ? json_encode($tags, JSON_UNESCAPED_UNICODE) : ($existingContact['tags'] ?? null),
+        ':custom_fields' => $customFields !== null ? json_encode($customFields, JSON_UNESCAPED_UNICODE) : ($existingContact['custom_fields'] ?? null),
         ':normalized_email' => $normEmail,
         ':normalized_phone' => $normPhone,
         ':id' => $contactId,
         ':organization_id' => $organizationId
     ]);
+
+    // Dispatch webhook for contact.updated
+    WebhookService::dispatch('contact.updated', [
+        'contact_id' => $contactId,
+        'organization_id' => $organizationId,
+        'name' => $name,
+        'email' => $email,
+        'phone' => $phone,
+        'company' => $company,
+        'updated_at' => gmdate('Y-m-d\TH:i:s\Z')
+    ], $organizationId);
 
     echo json_encode([
         'success' => true,

@@ -9,12 +9,24 @@ use App\Database\Database;
 
 AdminAuth::requireLogin();
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+
+$sensitiveKeys = [
+    'razorpay_key_secret',
+    'razorpay_webhook_secret',
+    'smtp_password',
+    'slack_webhook_url'
+];
 
 try {
     $pdo = Database::getConnection();
     $method = $_SERVER['REQUEST_METHOD'];
 
+    // =========================================================================
+    // GET: Retrieve Platform System Settings (with Sensitive Secret Masking)
+    // =========================================================================
     if ($method === 'GET') {
         $stmt = $pdo->query('SELECT setting_key, setting_value, group_name, updated_at FROM system_settings ORDER BY group_name, setting_key');
         $rows = $stmt->fetchAll();
@@ -22,8 +34,19 @@ try {
         $grouped = [];
         $settingsMap = [];
         foreach ($rows as $row) {
-            $grouped[$row['group_name']][] = $row;
-            $settingsMap[$row['setting_key']] = $row['setting_value'];
+            $key = $row['setting_key'];
+            $val = (string) ($row['setting_value'] ?? '');
+
+            // Mask sensitive credentials
+            if (in_array($key, $sensitiveKeys, true) && $val !== '') {
+                $maskedRow = $row;
+                $maskedRow['setting_value'] = '••••••••••••••••';
+                $grouped[$row['group_name']][] = $maskedRow;
+                $settingsMap[$key] = '••••••••••••••••';
+            } else {
+                $grouped[$row['group_name']][] = $row;
+                $settingsMap[$key] = $val;
+            }
         }
 
         echo json_encode([
@@ -34,7 +57,11 @@ try {
         exit;
     }
 
+    // =========================================================================
+    // POST: Update Platform System Settings (Super Admin Only for Security/Billing)
+    // =========================================================================
     if ($method === 'POST') {
+        AdminAuth::requireSuperAdmin();
         $input = json_decode(file_get_contents('php://input'), true);
         if (!is_array($input)) {
             $input = [];
@@ -129,16 +156,29 @@ try {
             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()
         ');
 
+        $updatedKeys = [];
+
         foreach ($settings as $key => $val) {
             $keyStr = trim((string) $key);
             $valStr = (string) $val;
-            if ($keyStr !== '') {
-                $grp = $groupMap[$keyStr] ?? $defaultGroup;
-                $stmt->execute([$keyStr, $valStr, $grp]);
+
+            if ($keyStr === '') {
+                continue;
             }
+
+            // Guard: If secret key was left masked (••••••••), do not overwrite with bullets
+            if (in_array($keyStr, $sensitiveKeys, true)) {
+                if (preg_match('/^[•*]+$/u', $valStr) || str_starts_with($valStr, '••••')) {
+                    continue; // Keep existing real secret unchanged
+                }
+            }
+
+            $grp = $groupMap[$keyStr] ?? $defaultGroup;
+            $stmt->execute([$keyStr, $valStr, $grp]);
+            $updatedKeys[] = $keyStr;
         }
 
-        // Audit log
+        // Audit log (never log raw secrets in metadata)
         $stmtAudit = $pdo->prepare('
             INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, user_agent, created_at)
             VALUES (NULL, NULL, "admin_update_system_settings", "system_settings", NULL, ?, ?, ?, NOW())
@@ -146,7 +186,7 @@ try {
         $stmtAudit->execute([
             json_encode([
                 'admin_id' => AdminAuth::adminId(),
-                'updated_keys' => array_keys($settings),
+                'updated_keys' => $updatedKeys,
                 'group' => $defaultGroup
             ]),
             $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
@@ -156,7 +196,7 @@ try {
         echo json_encode([
             'success' => true,
             'message' => 'System settings updated successfully',
-            'updated_count' => count($settings)
+            'updated_count' => count($updatedKeys)
         ]);
         exit;
     }

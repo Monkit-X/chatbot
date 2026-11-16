@@ -152,11 +152,15 @@ try {
             $input = [];
         }
 
+        // Enforce CSRF token verification for all mutating requests
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
         $action = (string) ($input['action'] ?? '');
         $userId = (int) ($input['user_id'] ?? 0);
 
-        // Action 1: Create Platform User
+        // Action 1: Create Platform User (Super Admin only)
         if ($action === 'create') {
+            AdminAuth::requireSuperAdmin();
             $name = trim((string) ($input['name'] ?? ''));
             $email = trim(strtolower((string) ($input['email'] ?? '')));
             $password = (string) ($input['password'] ?? '');
@@ -253,8 +257,9 @@ try {
             exit;
         }
 
-        // Action 4: Change Role
+        // Action 4: Change Role (Super Admin only)
         if ($action === 'change_role') {
+            AdminAuth::requireSuperAdmin();
             $roleId = (int) ($input['role_id'] ?? 0);
             $orgId = (int) ($input['organization_id'] ?? 0);
             if ($roleId <= 0) {
@@ -275,8 +280,9 @@ try {
             exit;
         }
 
-        // Action 5: Reset Password
+        // Action 5: Reset Password (Super Admin only)
         if ($action === 'reset_password') {
+            AdminAuth::requireSuperAdmin();
             $newPassword = (string) ($input['password'] ?? '');
             if (strlen($newPassword) < 6) {
                 http_response_code(400);
@@ -304,7 +310,8 @@ try {
             }
 
             $inviteToken = bin2hex(random_bytes(16));
-            $inviteUrl = "https://{$_SERVER['HTTP_HOST']}/login/?invited=1&token={$inviteToken}";
+            $appUrl = getenv('APP_URL') ?: 'http://localhost:8080';
+            $inviteUrl = rtrim($appUrl, '/') . "/login/?invited=1&token={$inviteToken}";
 
             echo json_encode([
                 'success' => true,
@@ -314,8 +321,9 @@ try {
             exit;
         }
 
-        // Action 7: Change Tenant
+        // Action 7: Change Tenant (Super Admin only)
         if ($action === 'change_tenant') {
+            AdminAuth::requireSuperAdmin();
             $targetOrgId = (int) ($input['organization_id'] ?? 0);
             if ($targetOrgId <= 0) {
                 http_response_code(400);
@@ -362,8 +370,9 @@ try {
             exit;
         }
 
-        // Action 10: Permanent Delete User
+        // Action 10: Permanent Delete User (Super Admin only)
         if ($action === 'delete' || $action === 'delete_user') {
+            AdminAuth::requireSuperAdmin();
             $stmtUser = $pdo->prepare('SELECT id, name, email FROM users WHERE id = ? LIMIT 1');
             $stmtUser->execute([$userId]);
             $targetUser = $stmtUser->fetch();
@@ -431,6 +440,11 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+    error_log('Admin users error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    $isDev = in_array(getenv('APP_ENV'), ['local', 'testing'], true);
+    echo json_encode([
+        'success' => false,
+        'error' => $isDev ? $e->getMessage() : 'An internal server error occurred'
+    ]);
 }

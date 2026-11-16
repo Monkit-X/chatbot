@@ -10,18 +10,32 @@
     let logsPagination = { page: 1, perPage: 20, total: 0 };
     let deleteRuleId = null;
 
+    let slaPolicy = null;
+    let slaBreaches = [];
+
     const SUPPORTED_FIELDS = [
-        { value: 'lead.score', label: 'Lead Score (number)' },
-        { value: 'lead.status', label: 'Lead Status (NEW, CONTACTED, QUALIFIED, UNQUALIFIED)' },
+        { value: 'lead.score', label: 'Lead Score (number 0-100)' },
+        { value: 'lead.status', label: 'Lead Status (NEW, CONTACTED, QUALIFIED, UNQUALIFIED, CONVERTED)' },
         { value: 'lead.source', label: 'Lead Source (e.g. widget, api)' },
         { value: 'lead.email', label: 'Lead Email' },
         { value: 'lead.phone', label: 'Lead Phone' },
         { value: 'lead.name', label: 'Lead Name' },
-        { value: 'conversation.status', label: 'Conversation Status (open, resolved)' },
+        { value: 'conversation.status', label: 'Conversation Status (open, resolved, human)' },
         { value: 'conversation.title', label: 'Conversation Title' },
+        { value: 'conversation.language', label: 'Visitor Language (e.g. en, es, hi, fr)' },
+        { value: 'message.content', label: 'Message Text Content' },
+        { value: 'message.sentiment', label: 'Message Sentiment (positive, neutral, negative, urgent)' },
+        { value: 'message.keywords', label: 'Keyword Match in Message' },
+        { value: 'sla.status', label: 'SLA Status (within_sla, breached)' },
+        { value: 'sla.breached', label: 'SLA Breached Boolean (1/0)' },
         { value: 'bot.id', label: 'Bot ID (number)' },
         { value: 'business_hours.is_open', label: 'Business Hours State (1 = open, 0 = closed)' },
-        { value: 'contact.source', label: 'Contact Source' }
+        { value: 'contact.source', label: 'Contact Source' },
+        { value: 'contact.lifecycle_stage', label: 'Contact Lifecycle Stage' },
+        { value: 'contact.tag', label: 'Contact Tag' },
+        { value: 'ticket.priority', label: 'Support Ticket Priority' },
+        { value: 'ticket.status', label: 'Support Ticket Status' },
+        { value: 'ticket.category', label: 'Support Ticket Category' }
     ];
 
     const SUPPORTED_OPERATORS = [
@@ -46,8 +60,14 @@
         { value: 'assign_conversation', label: 'Assign Conversation to Team Member' },
         { value: 'change_conversation_status', label: 'Change Conversation Status' },
         { value: 'send_bot_message', label: 'Send Automated Chat Message' },
+        { value: 'send_channel_message', label: 'Send Channel Message (WhatsApp/Telegram/Web)' },
         { value: 'update_lead_status', label: 'Update Lead Status' },
-        { value: 'trigger_webhook', label: 'Trigger Custom Webhook' }
+        { value: 'qualify_lead', label: 'Qualify Lead' },
+        { value: 'add_contact_tag', label: 'Add Tag to Contact' },
+        { value: 'trigger_webhook', label: 'Trigger Custom Webhook' },
+        { value: 'send_notification', label: 'Send In-App Notification' },
+        { value: 'apply_sla_policy', label: 'Apply SLA Policy' },
+        { value: 'route_by_language', label: 'Route by Visitor Language' }
     ];
 
     const DAYS_OF_WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -56,9 +76,11 @@
     const tabBtnRules = document.getElementById('tabBtnRules');
     const tabBtnBizHours = document.getElementById('tabBtnBizHours');
     const tabBtnLogs = document.getElementById('tabBtnLogs');
+    const tabBtnSla = document.getElementById('tabBtnSla');
     const tabContentRules = document.getElementById('tabContentRules');
     const tabContentBizHours = document.getElementById('tabContentBizHours');
     const tabContentLogs = document.getElementById('tabContentLogs');
+    const tabContentSla = document.getElementById('tabContentSla');
 
     // Rule modal
     const modalRuleBuilder = document.getElementById('modalRuleBuilder');
@@ -131,7 +153,9 @@
             fetchTeamMembers(),
             fetchBusinessHours(),
             fetchRules(),
-            fetchExecutions()
+            fetchExecutions(),
+            fetchSlaPolicy(),
+            fetchSlaBreaches()
         ]);
     }
 
@@ -140,14 +164,16 @@
         const tabs = [
             { btn: tabBtnRules, pane: tabContentRules },
             { btn: tabBtnBizHours, pane: tabContentBizHours },
-            { btn: tabBtnLogs, pane: tabContentLogs }
+            { btn: tabBtnLogs, pane: tabContentLogs },
+            { btn: tabBtnSla, pane: tabContentSla }
         ];
 
         tabs.forEach(({ btn, pane }) => {
+            if (!btn || !pane) return;
             btn.addEventListener('click', () => {
                 tabs.forEach(t => {
-                    t.btn.classList.remove('active');
-                    t.pane.classList.remove('active');
+                    if (t.btn) t.btn.classList.remove('active');
+                    if (t.pane) t.pane.classList.remove('active');
                 });
                 btn.classList.add('active');
                 pane.classList.add('active');
@@ -155,6 +181,10 @@
                 if (btn === tabBtnRules) fetchRules();
                 if (btn === tabBtnBizHours) fetchBusinessHours();
                 if (btn === tabBtnLogs) fetchExecutions();
+                if (btn === tabBtnSla) {
+                    fetchSlaPolicy();
+                    fetchSlaBreaches();
+                }
             });
         });
     }
@@ -424,6 +454,10 @@
         document.getElementById('ruleDescription').value = rule ? (rule.description || '') : '';
         document.getElementById('ruleTriggerType').value = rule ? rule.trigger_type : 'lead.created';
         document.getElementById('ruleIsActive').checked = rule ? rule.is_active : true;
+        const matchTypeSelect = document.getElementById('ruleMatchType');
+        if (matchTypeSelect) {
+            matchTypeSelect.value = (rule && rule.condition_groups && rule.condition_groups.match_type) ? rule.condition_groups.match_type : 'AND';
+        }
 
         conditionsContainer.innerHTML = '';
         actionsContainer.innerHTML = '';
@@ -506,8 +540,9 @@
                     <select class="cfg-assign-mode" style="flex:1;">
                         <option value="round_robin" ${mode === 'round_robin' ? 'selected' : ''}>Round-Robin (All Members)</option>
                         <option value="specific_user" ${mode === 'specific_user' ? 'selected' : ''}>Specific Team Member</option>
+                        <option value="language_match" ${mode === 'language_match' ? 'selected' : ''}>Match Spoken Language</option>
                     </select>
-                    <select class="cfg-assign-user ${mode === 'round_robin' ? 'hidden' : ''}" style="flex:1.5;">
+                    <select class="cfg-assign-user ${mode === 'specific_user' ? '' : 'hidden'}" style="flex:1.5;">
                         <option value="">Select Assignee...</option>
                         ${teamMembers.map(m => `<option value="${m.id}" ${m.id == userId ? 'selected' : ''}>${escapeHtml(m.name)} (${m.role_name})</option>`).join('')}
                     </select>
@@ -534,6 +569,17 @@
                 configContainer.innerHTML = `
                     <input type="text" class="cfg-bot-message" style="width:100%;" placeholder="Enter automated message to send in chat..." value="${escapeHtml(msg)}">
                 `;
+            } else if (type === 'send_channel_message') {
+                const ch = cfg.channel || 'webchat';
+                const msg = cfg.message || '';
+                configContainer.innerHTML = `
+                    <select class="cfg-channel" style="flex:1;">
+                        <option value="webchat" ${ch === 'webchat' ? 'selected' : ''}>Webchat Widget</option>
+                        <option value="whatsapp" ${ch === 'whatsapp' ? 'selected' : ''}>WhatsApp</option>
+                        <option value="telegram" ${ch === 'telegram' ? 'selected' : ''}>Telegram</option>
+                    </select>
+                    <input type="text" class="cfg-channel-msg" style="flex:2;" placeholder="Message to deliver across channel..." value="${escapeHtml(msg)}">
+                `;
             } else if (type === 'update_lead_status') {
                 const status = cfg.status || 'QUALIFIED';
                 configContainer.innerHTML = `
@@ -544,10 +590,44 @@
                         <option value="UNQUALIFIED" ${status === 'UNQUALIFIED' ? 'selected' : ''}>Status: UNQUALIFIED</option>
                     </select>
                 `;
+            } else if (type === 'qualify_lead') {
+                configContainer.innerHTML = `
+                    <span style="font-size:12px; color:#16a34a; font-weight:600; padding:6px 0;">Automatically qualifies lead and triggers qualification workflows</span>
+                `;
+            } else if (type === 'add_contact_tag') {
+                const tag = cfg.tag || '';
+                configContainer.innerHTML = `
+                    <input type="text" class="cfg-contact-tag" style="width:100%;" placeholder="Tag name (e.g. VIP, Hot Lead, Urgent)" value="${escapeHtml(tag)}">
+                `;
             } else if (type === 'trigger_webhook') {
                 const eventName = cfg.event_name || 'automation.triggered';
                 configContainer.innerHTML = `
                     <input type="text" class="cfg-webhook-event" style="width:100%;" placeholder="Webhook event name (e.g. automation.triggered)" value="${escapeHtml(eventName)}">
+                `;
+            } else if (type === 'send_notification') {
+                const title = cfg.title || '';
+                const body = cfg.message || cfg.body || '';
+                configContainer.innerHTML = `
+                    <input type="text" class="cfg-notif-title" style="flex:1;" placeholder="Notification Title" value="${escapeHtml(title)}">
+                    <input type="text" class="cfg-notif-msg" style="flex:2;" placeholder="Notification message body..." value="${escapeHtml(body)}">
+                `;
+            } else if (type === 'apply_sla_policy') {
+                const prio = cfg.priority || 'normal';
+                configContainer.innerHTML = `
+                    <select class="cfg-sla-prio" style="width:100%;">
+                        <option value="urgent" ${prio === 'urgent' ? 'selected' : ''}>Urgent Priority SLA</option>
+                        <option value="high" ${prio === 'high' ? 'selected' : ''}>High Priority SLA</option>
+                        <option value="normal" ${prio === 'normal' ? 'selected' : ''}>Normal Priority SLA</option>
+                        <option value="low" ${prio === 'low' ? 'selected' : ''}>Low Priority SLA</option>
+                    </select>
+                `;
+            } else if (type === 'route_by_language') {
+                const fb = cfg.fallback_user_id || '';
+                configContainer.innerHTML = `
+                    <select class="cfg-route-fallback" style="width:100%;">
+                        <option value="">Fallback Assignee (Round Robin)</option>
+                        ${teamMembers.map(m => `<option value="${m.id}" ${m.id == fb ? 'selected' : ''}>Fallback: ${escapeHtml(m.name)}</option>`).join('')}
+                    </select>
                 `;
             }
         }
@@ -678,6 +758,7 @@
 
             tbody.innerHTML = logs.map(l => {
                 const targetText = l.entity_id ? `${l.entity_type} #${l.entity_id}` : l.entity_type;
+                const canRetry = l.status === 'failed' || l.status === 'retrying';
                 return `
                     <tr>
                         <td style="font-size: 12px; color:#4b5563;">${escapeHtml(l.created_at)}</td>
@@ -686,7 +767,8 @@
                         <td><code>${escapeHtml(l.trigger_event)}</code></td>
                         <td><span class="tag-pill">${escapeHtml(targetText)}</span></td>
                         <td><span style="color:#6b7280; font-size:12px;">${l.latency_ms} ms</span></td>
-                        <td style="text-align: right;">
+                        <td style="text-align: right; white-space:nowrap;">
+                            ${canRetry ? `<button class="btn btn-warning btn-sm btn-retry-exec" data-id="${l.id}" style="margin-right:4px;">Retry</button>` : ''}
                             <button class="btn btn-secondary btn-sm btn-view-trace" data-log='${escapeJsonForAttr(l)}'>View Trace</button>
                         </td>
                     </tr>
@@ -699,6 +781,29 @@
                 btn.addEventListener('click', () => {
                     const log = JSON.parse(btn.dataset.log);
                     openExecutionDetailsModal(log);
+                });
+            });
+
+            tbody.querySelectorAll('.btn-retry-exec').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.dataset.id;
+                    btn.disabled = true;
+                    btn.textContent = 'Retrying...';
+                    try {
+                        const res = await fetch('/api/automation/executions/retry.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ execution_id: parseInt(id, 10) })
+                        });
+                        const data = await res.json();
+                        if (data.success) {
+                            await fetchExecutions();
+                        } else {
+                            alert(data.error || 'Failed to retry execution');
+                        }
+                    } finally {
+                        btn.disabled = false;
+                    }
                 });
             });
         } catch (e) {
@@ -797,6 +902,8 @@
                 conditions.push({ field, operator, value });
             });
 
+            const matchType = document.getElementById('ruleMatchType') ? document.getElementById('ruleMatchType').value : 'AND';
+
             // Collect actions
             const actions = [];
             actionsContainer.querySelectorAll('.dynamic-row').forEach(row => {
@@ -813,10 +920,25 @@
                     config.status = row.querySelector('.cfg-conv-status').value;
                 } else if (type === 'send_bot_message') {
                     config.message = row.querySelector('.cfg-bot-message').value.trim();
+                } else if (type === 'send_channel_message') {
+                    config.channel = row.querySelector('.cfg-channel') ? row.querySelector('.cfg-channel').value : 'webchat';
+                    config.message = row.querySelector('.cfg-channel-msg') ? row.querySelector('.cfg-channel-msg').value.trim() : '';
                 } else if (type === 'update_lead_status') {
                     config.status = row.querySelector('.cfg-lead-status').value;
+                } else if (type === 'qualify_lead') {
+                    // empty config
+                } else if (type === 'add_contact_tag') {
+                    config.tag = row.querySelector('.cfg-contact-tag') ? row.querySelector('.cfg-contact-tag').value.trim() : '';
                 } else if (type === 'trigger_webhook') {
                     config.event_name = row.querySelector('.cfg-webhook-event').value.trim();
+                } else if (type === 'send_notification') {
+                    config.title = row.querySelector('.cfg-notif-title') ? row.querySelector('.cfg-notif-title').value.trim() : '';
+                    config.message = row.querySelector('.cfg-notif-msg') ? row.querySelector('.cfg-notif-msg').value.trim() : '';
+                } else if (type === 'apply_sla_policy') {
+                    config.priority = row.querySelector('.cfg-sla-prio') ? row.querySelector('.cfg-sla-prio').value : 'normal';
+                } else if (type === 'route_by_language') {
+                    const fb = row.querySelector('.cfg-route-fallback') ? row.querySelector('.cfg-route-fallback').value : '';
+                    config.fallback_user_id = fb ? parseInt(fb, 10) : null;
                 }
 
                 actions.push({ type, config });
@@ -833,6 +955,10 @@
                 priority,
                 trigger_type,
                 conditions,
+                condition_groups: {
+                    match_type: matchType,
+                    conditions: conditions
+                },
                 actions,
                 is_active
             };
@@ -987,6 +1113,152 @@
         document.getElementById('btnNextLogs').addEventListener('click', () => {
             if (logsPagination.page < logsPagination.total_pages) { logsPagination.page++; fetchExecutions(); }
         });
+
+        // Process Queue Button
+        const btnProcessQueue = document.getElementById('btnProcessQueue');
+        if (btnProcessQueue) {
+            btnProcessQueue.addEventListener('click', async () => {
+                btnProcessQueue.disabled = true;
+                btnProcessQueue.textContent = 'Processing...';
+                try {
+                    const res = await fetch('/api/automation/queue/process.php', { method: 'POST' });
+                    const data = await res.json();
+                    if (data.success) {
+                        await fetchExecutions();
+                    }
+                } catch (e) {
+                    console.error('Queue processing error:', e);
+                } finally {
+                    btnProcessQueue.disabled = false;
+                    btnProcessQueue.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> <span>Process Queue</span>`;
+                }
+            });
+        }
+
+        // SLA Policy Form
+        const formSla = document.getElementById('formSlaPolicy');
+        if (formSla) {
+            formSla.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const payload = {
+                    name: document.getElementById('slaName').value.trim(),
+                    first_response_target_minutes: parseInt(document.getElementById('slaFirstResponseTarget').value, 10),
+                    resolution_target_minutes: parseInt(document.getElementById('slaResolutionTarget').value, 10),
+                    priority: document.getElementById('slaPriority').value,
+                    use_business_hours: document.getElementById('slaUseBusinessHours').checked ? 1 : 0,
+                    is_active: document.getElementById('slaIsActive').checked ? 1 : 0
+                };
+
+                const saveBtn = document.getElementById('btnSaveSlaPolicy');
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving...';
+
+                try {
+                    const res = await fetch('/api/automation/slas/save.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        const status = document.getElementById('slaSaveStatus');
+                        if (status) {
+                            status.style.display = 'inline';
+                            setTimeout(() => status.style.display = 'none', 3000);
+                        }
+                        await fetchSlaPolicy();
+                    } else {
+                        alert(data.error || 'Failed to save SLA policy');
+                    }
+                } catch (err) {
+                    alert('Network error saving SLA policy');
+                } finally {
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = 'Save SLA Policy';
+                }
+            });
+        }
+
+        // Check SLA Breaches Button
+        const btnCheckSla = document.getElementById('btnCheckSlaBreaches');
+        if (btnCheckSla) {
+            btnCheckSla.addEventListener('click', async () => {
+                btnCheckSla.disabled = true;
+                btnCheckSla.textContent = 'Checking...';
+                try {
+                    await fetch('/api/automation/slas/check.php', { method: 'POST' });
+                    await fetchSlaBreaches();
+                } catch (e) {
+                    console.error('Error checking SLA breaches:', e);
+                } finally {
+                    btnCheckSla.disabled = false;
+                    btnCheckSla.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg> <span>Check Breaches Now</span>`;
+                }
+            });
+        }
+    }
+
+    // Fetch SLA Policy
+    async function fetchSlaPolicy() {
+        try {
+            const res = await fetch('/api/automation/slas/index.php');
+            const data = await res.json();
+            if (data.success && data.policy) {
+                slaPolicy = data.policy;
+                const nameEl = document.getElementById('slaName');
+                const respEl = document.getElementById('slaFirstResponseTarget');
+                const resolEl = document.getElementById('slaResolutionTarget');
+                const prioEl = document.getElementById('slaPriority');
+                const bhEl = document.getElementById('slaUseBusinessHours');
+                const actEl = document.getElementById('slaIsActive');
+
+                if (nameEl) nameEl.value = slaPolicy.name || 'Standard Support SLA';
+                if (respEl) respEl.value = slaPolicy.first_response_target_minutes || 15;
+                if (resolEl) resolEl.value = slaPolicy.resolution_target_minutes || 120;
+                if (prioEl) prioEl.value = slaPolicy.priority || 'normal';
+                if (bhEl) bhEl.checked = slaPolicy.use_business_hours ? true : false;
+                if (actEl) actEl.checked = slaPolicy.is_active ? true : false;
+            }
+        } catch (e) {
+            console.error('Error fetching SLA policy:', e);
+        }
+    }
+
+    // Fetch SLA Breaches
+    async function fetchSlaBreaches() {
+        const tbody = document.getElementById('slaBreachesTableBody');
+        if (!tbody) return;
+        try {
+            const res = await fetch('/api/automation/slas/breaches.php?limit=25');
+            const data = await res.json();
+            if (data.success && Array.isArray(data.breaches)) {
+                slaBreaches = data.breaches;
+                const badge = document.getElementById('badgeSlaBreaches');
+                if (badge) {
+                    badge.textContent = slaBreaches.length;
+                    badge.style.display = slaBreaches.length > 0 ? 'inline-block' : 'none';
+                }
+
+                if (slaBreaches.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell" style="text-align:center; padding:20px; color:#10b981;">No active SLA breaches. Team is within target times!</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = slaBreaches.map(b => `
+                    <tr>
+                        <td style="font-size:12px; color:#475467;">${escapeHtml(b.created_at)}</td>
+                        <td><strong>#${b.conversation_id}</strong></td>
+                        <td><span class="status-badge ${b.breach_type === 'resolution' ? 'urgent' : 'high'}">${escapeHtml(b.breach_type)}</span></td>
+                        <td>${b.target_minutes} min</td>
+                        <td><strong style="color:#ef4444;">${b.actual_minutes} min</strong></td>
+                        <td><span class="status-badge ${b.status === 'open' ? 'failed' : 'success'}">${escapeHtml(b.status)}</span></td>
+                    </tr>
+                `).join('');
+            }
+        } catch (e) {
+            console.error('Error fetching SLA breaches:', e);
+            tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">Failed to load SLA breaches.</td></tr>`;
+        }
     }
 
     // Helpers

@@ -70,6 +70,7 @@ try {
     echo json_encode([
         'success' => true,
         'message' => 'Admin authentication successful',
+        'csrf_token' => AdminAuth::csrfToken(),
         'redirect' => '/admin/',
         'role' => $role,
         'is_super_admin' => ($role === 'super_admin'),

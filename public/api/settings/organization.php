@@ -18,6 +18,7 @@ try {
     }
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('settings.view');
 
     $pdo = Database::getConnection();

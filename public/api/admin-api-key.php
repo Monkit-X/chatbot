@@ -58,9 +58,10 @@ try {
     }
 
     /*
-     * POST — Generate / regenerate API key
+     * POST — Generate / regenerate API key (Super Admin only)
      */
     if ($method === 'POST') {
+        AdminAuth::requireSuperAdmin();
 
         $input = json_decode(
             file_get_contents('php://input'),
@@ -77,6 +78,8 @@ try {
 
             exit;
         }
+
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $botId = isset($input['bot_id'])
             ? (int) $input['bot_id']

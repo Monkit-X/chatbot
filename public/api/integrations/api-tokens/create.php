@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Services\TenantApiService;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 if (!SaaSAuth::hasPermission('integrations.manage')) {
     http_response_code(403);

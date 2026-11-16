@@ -107,6 +107,46 @@
         });
     }
 
+    function getSafeRedirectUrl(fallback = '/') {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const redirect = params.get('redirect');
+            if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')) {
+                return redirect;
+            }
+            const action = params.get('action');
+            if (action === 'trial') {
+                return '/pricing/?action=trial';
+            }
+            const plan = (params.get('plan') || '').trim().toLowerCase();
+            if (plan && plan !== 'free' && /^[a-z0-9_-]{2,40}$/.test(plan)) {
+                const cycle = params.get('cycle') === 'yearly' ? 'yearly' : 'monthly';
+                return `/dashboard/billing/?plan=${encodeURIComponent(plan)}&cycle=${encodeURIComponent(cycle)}&checkout=1`;
+            }
+        } catch (_) {}
+        return fallback;
+    }
+
+    // Preserve trial/plan/cycle/redirect query parameters on signup switch link
+    try {
+        const queryParams = new URLSearchParams(window.location.search);
+        const actionParam = queryParams.get('action');
+        const planParam = queryParams.get('plan');
+        const cycleParam = queryParams.get('cycle');
+        const redirectParam = queryParams.get('redirect');
+        const signupLink = document.querySelector('a[href^="/signup"]');
+        if (signupLink) {
+            const parts = [];
+            if (actionParam) parts.push(`action=${encodeURIComponent(actionParam)}`);
+            if (planParam) parts.push(`plan=${encodeURIComponent(planParam)}`);
+            if (cycleParam) parts.push(`cycle=${encodeURIComponent(cycleParam)}`);
+            if (redirectParam) parts.push(`redirect=${encodeURIComponent(redirectParam)}`);
+            if (parts.length > 0) {
+                signupLink.href = `/signup/?${parts.join('&')}`;
+            }
+        }
+    } catch (_) {}
+
     async function checkExistingSession() {
         try {
             const response = await fetch('/api/auth/session.php', {
@@ -119,7 +159,7 @@
 
             const data = await response.json();
             if (data && data.success) {
-                window.location.href = '/dashboard/';
+                window.location.href = getSafeRedirectUrl('/');
                 return true;
             }
         } catch (error) {
@@ -176,7 +216,7 @@
             }
 
             setStatus('Login successful. Redirecting...', 'success');
-            window.location.href = '/dashboard/';
+            window.location.href = getSafeRedirectUrl(data.redirect || '/');
         } catch (error) {
             setStatus(error.message || 'Unable to sign in.', 'error');
         } finally {
@@ -252,7 +292,7 @@
                 if (resp.ok && data.success) {
                     setStatus('Email verified successfully! Redirecting...', 'success');
                     setTimeout(() => {
-                        window.location.href = data.redirect || '/dashboard/';
+                        window.location.href = getSafeRedirectUrl(data.redirect || '/');
                     }, 500);
                 } else {
                     throw new Error(data.error || 'Verification failed. Please check your code.');

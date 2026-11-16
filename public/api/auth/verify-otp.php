@@ -35,6 +35,14 @@ try {
         exit;
     }
 
+    if (!in_array($type, ['signup_otp', 'email_verify'], true)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Invalid verification type']);
+        exit;
+    }
+
+    RateLimiter::enforce('verify_otp:' . RateLimiter::getClientIp() . ':' . sha1($email), 10, 300);
+
     if ($otpCode === '' || strlen($otpCode) < 4) {
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'Please enter the complete 6-digit verification code']);
@@ -131,7 +139,7 @@ try {
 
     // Find and update user record
     $stmtUser = $pdo->prepare(
-        'SELECT u.id, u.name, u.email, u.email_verified_at, om.organization_id, om.role_id, o.name AS organization_name
+        'SELECT u.id, u.name, u.email, u.status AS user_status, u.email_verified_at, om.organization_id, om.role_id, o.name AS organization_name, o.status AS organization_status
          FROM users u
          LEFT JOIN organization_members om ON om.user_id = u.id
          LEFT JOIN organizations o ON o.id = om.organization_id
@@ -142,6 +150,16 @@ try {
     $user = $stmtUser->fetch();
 
     if ($user) {
+        if (in_array(strtolower((string) ($user['user_status'] ?? '')), ['suspended', 'deleted'], true)
+            || in_array(strtolower((string) ($user['organization_status'] ?? 'active')), ['suspended', 'deleted'], true)) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'error' => 'Your workspace account is suspended or inactive.'
+            ]);
+            exit;
+        }
+
         $isFirstVerification = empty($user['email_verified_at']);
 
         $stmtVerifyUser = $pdo->prepare('UPDATE users SET email_verified_at = NOW(), status = "active" WHERE id = ?');
@@ -169,12 +187,13 @@ try {
     echo json_encode([
         'success' => true,
         'message' => 'Email verified successfully!',
-        'redirect' => '/dashboard/'
+        'redirect' => '/'
     ]);
 } catch (\Throwable $e) {
+    error_log('verify-otp error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'An error occurred during verification: ' . $e->getMessage()
+        'error' => 'An error occurred during verification.'
     ]);
 }

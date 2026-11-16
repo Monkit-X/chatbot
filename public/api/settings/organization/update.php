@@ -18,6 +18,7 @@ try {
     }
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('settings.manage');
 
     $input = json_decode(file_get_contents('php://input'), true);

@@ -11,6 +11,14 @@ class Database
 
     public static function getConnection(): PDO
     {
+        if (self::$connection !== null) {
+            try {
+                self::$connection->query('SELECT 1');
+            } catch (\Throwable $e) {
+                self::$connection = null;
+            }
+        }
+
         if (self::$connection === null) {
             $host = Config::get('DB_HOST', 'mysql');
             $port = Config::getInt('DB_PORT', 3306);

@@ -11,6 +11,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('leads.view');
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
@@ -44,10 +45,13 @@ try {
             name,
             email,
             phone,
+            company,
             source,
+            tags,
             first_seen_at,
             last_seen_at,
             metadata,
+            custom_fields,
             created_at,
             updated_at
          FROM contacts
@@ -73,6 +77,14 @@ try {
     if (isset($contact['metadata']) && is_string($contact['metadata']) && $contact['metadata'] !== '') {
         $decoded = json_decode($contact['metadata'], true);
         $contact['metadata'] = is_array($decoded) ? $decoded : null;
+    }
+    if (isset($contact['tags']) && is_string($contact['tags']) && $contact['tags'] !== '') {
+        $decoded = json_decode($contact['tags'], true);
+        $contact['tags'] = is_array($decoded) ? $decoded : null;
+    }
+    if (isset($contact['custom_fields']) && is_string($contact['custom_fields']) && $contact['custom_fields'] !== '') {
+        $decoded = json_decode($contact['custom_fields'], true);
+        $contact['custom_fields'] = is_array($decoded) ? $decoded : null;
     }
 
     // Fetch linked leads
@@ -151,11 +163,23 @@ try {
         unset($conv);
     }
 
+    // Fetch contact notes
+    $nStmt = $pdo->prepare(
+        'SELECT cn.id, cn.note, cn.created_at, u.name AS author_name, cn.author_user_id
+         FROM contact_notes cn
+         LEFT JOIN users u ON u.id = cn.author_user_id
+         WHERE cn.contact_id = ? AND cn.organization_id = ?
+         ORDER BY cn.created_at DESC'
+    );
+    $nStmt->execute([$contactId, $organizationId]);
+    $notes = $nStmt->fetchAll(PDO::FETCH_ASSOC);
+
     echo json_encode([
         'success' => true,
         'contact' => $contact,
         'leads' => $leads,
-        'conversations' => $conversations
+        'conversations' => $conversations,
+        'notes' => $notes
     ]);
 
 } catch (Throwable $e) {

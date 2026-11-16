@@ -193,7 +193,30 @@
                 userAvatarEl.setAttribute('title', displayName);
             }
 
-            return true;
+            // Render Workspace Setup & Readiness bar cleanly right after hero
+            renderWorkspaceReadinessSkeleton(data.organization || {});
+
+            // Prompt banner if onboarding has not been completed
+            if (data.organization && data.organization.onboarding_completed === false) {
+                const heroEl = document.querySelector('.dashboard-hero');
+                if (heroEl && !document.getElementById('onboardingPromptBanner')) {
+                    const banner = document.createElement('div');
+                    banner.id = 'onboardingPromptBanner';
+                    banner.style.cssText = 'margin-top: 16px; padding: 14px 20px; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;';
+                    banner.innerHTML = `
+                        <div style="flex: 1; min-width: 250px;">
+                            <strong style="color: #3730a3; font-size: 14px; display: block; margin-bottom: 2px;">Finish Workspace Setup</strong>
+                            <p style="margin: 0; font-size: 13px; color: #4338ca;">Complete our quick 5-step onboarding wizard to configure your AI agent, upload company knowledge, and connect your website widget.</p>
+                        </div>
+                        <a href="/onboarding/" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; background: #4f46e5; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px; white-space: nowrap;">
+                            Resume Setup &rarr;
+                        </a>
+                    `;
+                    heroEl.appendChild(banner);
+                }
+            }
+
+            return data.organization || true;
         } catch (error) {
             console.error('Session load error:', error);
             window.location.href = '/login/';
@@ -978,6 +1001,132 @@
         logoutButton.addEventListener('click', logout);
     }
 
+    /**
+     * Render and hydrate Workspace Setup & Readiness summary bar
+     */
+    function escReadinessText(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function renderWorkspaceReadinessSkeleton(org) {
+        const heroEl = document.querySelector('.dashboard-hero');
+        if (!heroEl || document.getElementById('workspaceReadinessBar')) return;
+
+        const bar = document.createElement('div');
+        bar.id = 'workspaceReadinessBar';
+        bar.style.cssText = 'margin: 14px 0 20px; padding: 14px 18px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.04);';
+
+        const orgName = (org && org.name) ? escReadinessText(org.name) : '—';
+        const isOnboarded = !!(org && org.onboarding_completed);
+
+        bar.innerHTML = `
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                <span style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#64748b;">Workspace Readiness</span>
+                <span id="readinessOnboardingBadge" style="font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; background:${isOnboarded ? '#dcfce7' : '#fef3c7'}; color:${isOnboarded ? '#166534' : '#92400e'};">
+                    Onboarding: ${isOnboarded ? 'Completed' : 'In Progress'}
+                </span>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px;">
+                <div style="padding:10px 12px; background:#f8fafc; border-radius:8px; border:1px solid #f1f5f9;">
+                    <div style="font-size:11px; color:#64748b; margin-bottom:3px;">Organization</div>
+                    <div id="readinessOrgName" style="font-size:13px; font-weight:600; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${orgName}</div>
+                </div>
+                <div style="padding:10px 12px; background:#f8fafc; border-radius:8px; border:1px solid #f1f5f9;">
+                    <div style="font-size:11px; color:#64748b; margin-bottom:3px;">Active Agent</div>
+                    <div id="readinessAgentName" style="font-size:13px; font-weight:600; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Checking...</div>
+                </div>
+                <div style="padding:10px 12px; background:#f8fafc; border-radius:8px; border:1px solid #f1f5f9;">
+                    <div style="font-size:11px; color:#64748b; margin-bottom:3px;">Knowledge Status</div>
+                    <div id="readinessKnowledgeStatus" style="font-size:13px; font-weight:600; color:#0f172a;">Checking...</div>
+                </div>
+                <div style="padding:10px 12px; background:#f8fafc; border-radius:8px; border:1px solid #f1f5f9;">
+                    <div style="font-size:11px; color:#64748b; margin-bottom:3px;">Widget Installation</div>
+                    <div id="readinessWidgetStatus" style="font-size:13px; font-weight:600; color:#0f172a;">Checking...</div>
+                </div>
+            </div>
+        `;
+
+        heroEl.insertAdjacentElement('afterend', bar);
+    }
+
+    async function loadWorkspaceReadiness() {
+        const agentEl = document.getElementById('readinessAgentName');
+        const knowledgeEl = document.getElementById('readinessKnowledgeStatus');
+        const widgetEl = document.getElementById('readinessWidgetStatus');
+        if (!agentEl || !knowledgeEl || !widgetEl) return;
+
+        try {
+            const agentsRes = await fetch('/api/agents/', {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+            const agentsData = agentsRes.ok ? await agentsRes.json().catch(() => ({})) : {};
+            const bots = Array.isArray(agentsData.agents)
+                ? agentsData.agents
+                : (Array.isArray(agentsData.bots) ? agentsData.bots : []);
+
+            const activeBot = bots.find(b => String(b.status || '').toLowerCase() === 'active') || bots[0] || null;
+            if (!activeBot) {
+                agentEl.textContent = 'None Created';
+                agentEl.style.color = '#b45309';
+                knowledgeEl.textContent = '0 indexed source(s)';
+                widgetEl.textContent = 'Not Connected';
+                widgetEl.style.color = '#64748b';
+                return;
+            }
+
+            agentEl.textContent = activeBot.name || 'AI Agent';
+            agentEl.style.color = '#0f172a';
+
+            const botParam = `bot_id=${encodeURIComponent(activeBot.id)}`;
+            const [knowRes, widgetRes, domainsRes] = await Promise.allSettled([
+                fetch(`/api/knowledge/?${botParam}`, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' }),
+                fetch(`/api/channels/widget/?${botParam}`, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' }),
+                fetch(`/api/channels/widget/domains.php?${botParam}`, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            ]);
+
+            if (knowRes.status === 'fulfilled' && knowRes.value.ok) {
+                const knowData = await knowRes.value.json().catch(() => ({}));
+                const docs = Array.isArray(knowData.documents) ? knowData.documents : [];
+                const indexedCount = docs.filter(d => String(d.status || '').toUpperCase() === 'INDEXED').length;
+                const failedCount = docs.filter(d => String(d.status || '').toUpperCase() === 'FAILED').length;
+                knowledgeEl.textContent = `${indexedCount} indexed source(s)` + (failedCount > 0 ? ` (${failedCount} failed)` : '');
+                knowledgeEl.style.color = indexedCount >= 1 ? '#166534' : '#b45309';
+            } else {
+                knowledgeEl.textContent = 'Unavailable';
+            }
+
+            let isConnected = false;
+            if (domainsRes.status === 'fulfilled' && domainsRes.value.ok) {
+                const domainsData = await domainsRes.value.json().catch(() => ({}));
+                const domains = Array.isArray(domainsData.domains) ? domainsData.domains : [];
+                isConnected = domains.some(d => {
+                    const verified = Number(d.verified) === 1 || d.verified === true;
+                    const host = String(d.domain || '').trim().toLowerCase();
+                    return verified && host !== '' && !['localhost', '127.0.0.1', '::1'].includes(host);
+                });
+            }
+            if (!isConnected && widgetRes.status === 'fulfilled' && widgetRes.value.ok) {
+                const widgetData = await widgetRes.value.json().catch(() => ({}));
+                const stats = widgetData.stats || {};
+                if (Number(stats.total_conversations || 0) > 0 && isConnected) {
+                    isConnected = true;
+                }
+            }
+
+            widgetEl.textContent = isConnected ? 'Connected' : 'Not Connected';
+            widgetEl.style.color = isConnected ? '#166534' : '#64748b';
+        } catch (err) {
+            console.warn('Workspace readiness load warning:', err);
+        }
+    }
+
     // Initialize Page
     async function init() {
         if (window.__topbarReadyPromise) {
@@ -1003,6 +1152,7 @@
             setupDateRangeListeners();
             refreshDashboard('30d');
             loadRecentConversations();
+            loadWorkspaceReadiness();
         }
     }
 

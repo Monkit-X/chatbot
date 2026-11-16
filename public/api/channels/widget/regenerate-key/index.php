@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Database\Database;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);

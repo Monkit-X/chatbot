@@ -1,12 +1,13 @@
 <?php
 
-session_set_cookie_params([
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => false
-]);
+require_once __DIR__ . '/../../vendor/autoload.php';
+require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
+require_once __DIR__ . '/../../app/Database/Database.php';
 
-session_start();
+use App\Auth\AdminAuth;
+use App\Database\Database;
+
+AdminAuth::startSession();
 
 header('Content-Type: application/json');
 
@@ -62,24 +63,14 @@ try {
         exit;
     }
 
-    $pdo = new PDO(
-        'mysql:host=mysql;port=3306;dbname=chatbot',
-        'chatbot_user',
-        'chatbot_password',
-        [
-            PDO::ATTR_ERRMODE =>
-                PDO::ERRMODE_EXCEPTION,
-
-            PDO::ATTR_DEFAULT_FETCH_MODE =>
-                PDO::FETCH_ASSOC
-        ]
-    );
+    $pdo = Database::getConnection();
 
     $stmt = $pdo->prepare(
         'SELECT
             id,
             name,
             email,
+            role,
             password_hash,
             status
          FROM admins
@@ -111,30 +102,18 @@ try {
         exit;
     }
 
-    session_regenerate_id(true);
-
-    $_SESSION['admin_id'] =
-        (int) $admin['id'];
-
-    $_SESSION['admin_name'] =
-        $admin['name'];
-
-    $_SESSION['admin_email'] =
-        $admin['email'];
-
-    $_SESSION['admin_authenticated'] =
-        true;
+    $role = (string) ($admin['role'] ?? 'sub_admin');
+    AdminAuth::login((int) $admin['id'], (string) $admin['name'], (string) $admin['email'], $role);
 
     echo json_encode([
         'success' => true,
         'message' => 'Login successful',
+        'csrf_token' => AdminAuth::csrfToken(),
         'admin' => [
-            'id' =>
-                (int) $admin['id'],
-            'name' =>
-                $admin['name'],
-            'email' =>
-                $admin['email']
+            'id' => (int) $admin['id'],
+            'name' => $admin['name'],
+            'email' => $admin['email'],
+            'role' => $role
         ]
     ]);
 

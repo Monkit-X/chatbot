@@ -24,6 +24,7 @@ try {
             o.name AS organization_name,
             o.slug AS organization_slug,
             o.status AS organization_status,
+            o.onboarding_completed,
             r.name AS role_name
          FROM users u
          INNER JOIN organization_members om
@@ -100,7 +101,8 @@ try {
         'organization' => [
             'id' => (int) $user['organization_id'],
             'name' => $user['organization_name'],
-            'slug' => $user['organization_slug']
+            'slug' => $user['organization_slug'],
+            'onboarding_completed' => (bool) ($user['onboarding_completed'] ?? false)
         ],
 
         'role' => [

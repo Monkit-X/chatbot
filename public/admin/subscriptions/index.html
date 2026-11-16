@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subscriptions &amp; Entitlements — Monk IT X Super Admin</title>
+    <link rel="stylesheet" href="/admin/components/admin-common.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        .sub-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .sub-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            padding: 14px 20px;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--admin-card-border, #e2e8f0);
+        }
+        .sub-toolbar .admin-form-input,
+        .sub-toolbar .admin-select {
+            min-width: 135px;
+            flex: 1 1 145px;
+            max-width: 220px;
+            height: 36px;
+            padding: 6px 10px;
+            font-size: 0.85rem;
+        }
+        .sub-metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+        .sub-metric-card {
+            background: #ffffff;
+            border: 1px solid var(--admin-card-border, #e2e8f0);
+            border-radius: var(--admin-radius, 10px);
+            padding: 14px 16px;
+        }
+        .sub-metric-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--admin-text-muted, #64748b);
+        }
+        .sub-metric-val {
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: var(--admin-text-primary, #0f172a);
+            margin-top: 4px;
+        }
+        .sub-metric-sub {
+            font-size: 0.76rem;
+            color: var(--admin-text-muted, #64748b);
+            margin-top: 4px;
+        }
+        .sub-pagination-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 12px 20px;
+            border-top: 1px solid var(--admin-card-border, #e2e8f0);
+            font-size: 0.825rem;
+            color: var(--admin-text-muted, #64748b);
+        }
+        .sub-detail-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .sub-detail-box {
+            background: #f8fafc;
+            border: 1px solid var(--admin-card-border, #e2e8f0);
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .sub-detail-box span {
+            display: block;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--admin-text-muted, #64748b);
+            margin-bottom: 4px;
+        }
+        .sub-detail-box strong {
+            font-size: 0.85rem;
+            color: var(--admin-text-primary, #0f172a);
+            word-break: break-word;
+        }
+        .sub-flag-pill {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            margin: 2px;
+        }
+        .sub-flag-on { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .sub-flag-off { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
+    </style>
+</head>
+<body class="admin-body">
+
+    <aside class="admin-sidebar" id="adminSidebar"></aside>
+
+    <div class="admin-main-wrap">
+        <header class="admin-topbar" id="adminTopbar"></header>
+
+        <main class="admin-content">
+            <div class="sub-header">
+                <div>
+                    <h1 style="margin:0; font-size:1.45rem; font-weight:800; color:var(--admin-text-primary,#0f172a);">Subscription &amp; Entitlement Console</h1>
+                    <p style="margin:4px 0 0; font-size:0.84rem; color:var(--admin-text-muted,#64748b);">
+                        Centralized subscription overview, 72-hour trial rules, Starter/Pro/Enterprise plan configuration, and lifecycle audit trail.
+                    </p>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <a href="/admin/billing/" class="btn-admin btn-admin-secondary">Billing Ledger</a>
+                    <button type="button" id="btnRefreshSubs" class="btn-admin btn-admin-primary" onclick="refreshAllSubscriptions()">Refresh Status</button>
+                </div>
+            </div>
+
+            <div id="subErrorBanner" class="admin-card" style="display:none; border-color:#fecaca; background:#fef2f2; margin-bottom:20px;">
+                <div class="admin-card-body" style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 18px;">
+                    <span id="subErrorBannerText" style="color:#b91c1c; font-weight:600; font-size:0.9rem;">Unable to load subscription data.</span>
+                    <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="refreshAllSubscriptions()">Retry</button>
+                </div>
+            </div>
+
+            <!-- Overview Metrics Grid -->
+            <div class="sub-metrics-grid" id="subOverviewGrid">
+                <div class="sub-metric-card">
+                    <div class="sub-metric-label">Total Organizations</div>
+                    <div class="sub-metric-val" id="subMetricTotalOrgs">-</div>
+                    <div class="sub-metric-sub" id="subMetricCycleSplit">Monthly: - | Yearly: -</div>
+                </div>
+                <div class="sub-metric-card">
+                    <div class="sub-metric-label">Active Paid</div>
+                    <div class="sub-metric-val" style="color:#059669;" id="subMetricActivePaid">-</div>
+                    <div class="sub-metric-sub" id="subMetricTierBreakdown">Starter: - | Pro: - | Ent: -</div>
+                </div>
+                <div class="sub-metric-card">
+                    <div class="sub-metric-label">Active 72h Trials</div>
+                    <div class="sub-metric-val" style="color:#2563eb;" id="subMetricActiveTrials">-</div>
+                    <div class="sub-metric-sub">Explicitly activated trials</div>
+                </div>
+                <div class="sub-metric-card">
+                    <div class="sub-metric-label">Expired</div>
+                    <div class="sub-metric-val" style="color:#d97706;" id="subMetricExpired">-</div>
+                    <div class="sub-metric-sub" id="subMetricExpiredDetail">Trials: - | Paid: -</div>
+                </div>
+                <div class="sub-metric-card">
+                    <div class="sub-metric-label">Suspended / Canceled</div>
+                    <div class="sub-metric-val" style="color:#dc2626;" id="subMetricSuspended">-</div>
+                    <div class="sub-metric-sub" id="subMetricCanceledDetail">3-day deletion rule applies</div>
+                </div>
+                <div class="sub-metric-card">
+                    <div class="sub-metric-label">No Plan / Pending</div>
+                    <div class="sub-metric-val" id="subMetricNoPlan">-</div>
+                    <div class="sub-metric-sub" id="subMetricPendingDetail">Pending checkout: -</div>
+                </div>
+            </div>
+
+            <!-- Organization Subscription Management Table -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Organization Subscriptions</h2>
+                        <p style="font-size:0.84rem; color:var(--admin-text-muted); margin-top:4px;">
+                            Authoritative classification powered by SubscriptionEntitlementService. Trials never appear as paid subscriptions.
+                        </p>
+                    </div>
+                </div>
+                <div class="sub-toolbar">
+                    <input type="text" id="subSearchInput" class="admin-form-input" placeholder="Search org name, slug, or #ID...">
+                    <select id="subPlanFilter" class="admin-select">
+                        <option value="">All Plans</option>
+                    </select>
+                    <select id="subStatusFilter" class="admin-select">
+                        <option value="">All Statuses</option>
+                        <option value="active_paid">Active Paid</option>
+                        <option value="trialing">Active Free Trial</option>
+                        <option value="expired">Expired (All)</option>
+                        <option value="expired_trial">Expired Trial</option>
+                        <option value="expired_paid">Expired Paid</option>
+                        <option value="suspended">Suspended</option>
+                        <option value="canceled">Canceled</option>
+                        <option value="pending_payment">Pending Payment</option>
+                        <option value="no_plan">No Active Plan</option>
+                    </select>
+                    <select id="subCycleFilter" class="admin-select">
+                        <option value="">All Cycles</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="yearly">Yearly</option>
+                    </select>
+                    <select id="subTierFilter" class="admin-select">
+                        <option value="">Trial &amp; Paid</option>
+                        <option value="paid">Paid Only</option>
+                        <option value="trial">Trial Only</option>
+                        <option value="none">No Active Tier</option>
+                    </select>
+                    <input type="date" id="subDateStart" class="admin-form-input" aria-label="Start date">
+                    <input type="date" id="subDateEnd" class="admin-form-input" aria-label="End date">
+                    <select id="subSortSelect" class="admin-select" aria-label="Sort subscriptions">
+                        <option value="organization_id:DESC">Newest Org</option>
+                        <option value="organization_id:ASC">Oldest Org</option>
+                        <option value="organization_name:ASC">Org Name (A-Z)</option>
+                        <option value="expiry_at:DESC">Latest Expiry</option>
+                        <option value="updated_at:DESC">Recently Updated</option>
+                    </select>
+                    <button type="button" id="btnSubApplyFilters" class="btn-admin btn-admin-primary btn-admin-sm" onclick="applySubFilters()">Apply</button>
+                    <button type="button" id="btnSubResetFilters" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="resetSubFilters()">Reset</button>
+                </div>
+                <div class="admin-card-body" style="padding:0;">
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Organization</th>
+                                    <th>Plan &amp; Cycle</th>
+                                    <th>State (Paid vs Trial)</th>
+                                    <th>Period Start -&gt; Expiry</th>
+                                    <th>Latest Payment Ref</th>
+                                    <th>Onboarding / Updated</th>
+                                    <th style="text-align:right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="subListTableBody">
+                                <tr><td colspan="7" style="text-align:center;">Loading subscriptions...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="sub-pagination-bar">
+                        <span id="subPaginationInfo">Showing 0 organizations</span>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" id="btnSubPrev" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="changeSubPage(-1)">Previous</button>
+                            <button type="button" id="btnSubNext" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="changeSubPage(1)">Next</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Plan Configuration Panel (DB-Driven Starter, Pro, Enterprise) -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Paid Plan Configuration &amp; Feature Permissions</h2>
+                        <p style="font-size:0.84rem; color:var(--admin-text-muted); margin-top:4px;">
+                            Starter, Pro, and Enterprise pricing, quotas, and entitlements are loaded from MySQL. Plan edits never alter historical payments, invoices, or existing period dates.
+                        </p>
+                    </div>
+                </div>
+                <div class="admin-card-body" style="padding:0;">
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Plan</th>
+                                    <th>Monthly / Yearly</th>
+                                    <th>Quotas (Agents / Msgs / Team / KB)</th>
+                                    <th>Entitlement Flags</th>
+                                    <th>Active Orgs</th>
+                                    <th style="text-align:right;">Manage</th>
+                                </tr>
+                            </thead>
+                            <tbody id="subPlansBody">
+                                <tr><td colspan="6" style="text-align:center;">Loading plans...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Free Trial Policy Panel -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Free Trial Policy (Explicit 72-Hour Activation)</h2>
+                        <p style="font-size:0.84rem; color:var(--admin-text-muted); margin-top:4px;">
+                            One trial per organization, explicit customer confirmation required, and never resets existing <code>trial_used</code> records or extends expired trials.
+                        </p>
+                    </div>
+                    <button type="button" id="btnOpenTrialConfig" class="btn-admin btn-admin-secondary" onclick="openTrialConfigModal()">Configure Trial Policy</button>
+                </div>
+                <div class="admin-card-body" id="trialPolicySummary">
+                    <div style="color:var(--admin-text-muted); font-size:0.875rem;">Loading trial policy...</div>
+                </div>
+            </div>
+
+            <!-- Immutable Subscription Audit History -->
+            <div class="admin-card">
+                <div class="admin-card-header">
+                    <div>
+                        <h2 class="admin-card-title">Subscription Audit &amp; Lifecycle History</h2>
+                        <p style="font-size:0.84rem; color:var(--admin-text-muted); margin-top:4px;">
+                            Immutable record of plan updates, trial activations, suspensions, cancellations, reactivations, and verified payments.
+                        </p>
+                    </div>
+                </div>
+                <div class="admin-card-body" style="padding:0;">
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Event ID</th>
+                                    <th>Action</th>
+                                    <th>Organization</th>
+                                    <th>Details / Reason</th>
+                                    <th>Actor / IP</th>
+                                    <th>Timestamp</th>
+                                </tr>
+                            </thead>
+                            <tbody id="subHistoryTableBody">
+                                <tr><td colspan="6" style="text-align:center;">Loading audit trail...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal 1: Organization Subscription Detail & Safe Lifecycle Control -->
+    <div id="subDetailModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box" style="max-width:780px;">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Organization Subscription Details</h3>
+                <button type="button" class="admin-modal-close" onclick="closeSubDetailModal()" aria-label="Close modal">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="admin-modal-body" id="subDetailModalBody">
+                <div style="text-align:center; padding:24px; color:var(--admin-text-muted);">Loading details...</div>
+            </div>
+            <div class="admin-modal-footer" id="subDetailModalFooter">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeSubDetailModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Edit Paid Plan Configuration -->
+    <div id="planConfigModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box" style="max-width:640px;">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title" id="planConfigTitle">Configure Plan</h3>
+                <button type="button" class="admin-modal-close" onclick="closePlanConfigModal()" aria-label="Close modal">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="admin-modal-body">
+                <div id="planConfigAlert" style="display:none; padding:10px 12px; border-radius:6px; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; margin-bottom:12px; font-size:0.85rem;"></div>
+                <form id="planConfigForm" onsubmit="return false;">
+                    <input type="hidden" id="cfgPlanId">
+                    <div class="admin-form-group">
+                        <label class="admin-form-label">Plan Name *</label>
+                        <input type="text" id="cfgPlanName" class="admin-form-input" required>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Monthly Price (₹ INR) *</label>
+                            <input type="number" id="cfgPlanMonthly" class="admin-form-input" min="0" step="1" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Yearly Price (₹ INR) *</label>
+                            <input type="number" id="cfgPlanYearly" class="admin-form-input" min="0" step="1" required>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Max AI Agents (-1 Unlimited) *</label>
+                            <input type="number" id="cfgPlanAgents" class="admin-form-input" min="-1" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Monthly Messages (-1 Unlimited) *</label>
+                            <input type="number" id="cfgPlanMsgs" class="admin-form-input" min="-1" required>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Team Members (-1 Unlimited) *</label>
+                            <input type="number" id="cfgPlanTeam" class="admin-form-input" min="-1" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">KB Storage MB (-1 Unlimited) *</label>
+                            <input type="number" id="cfgPlanStorage" class="admin-form-input" min="-1" required>
+                        </div>
+                    </div>
+                    <div class="admin-form-group" style="background:#f8fafc; border:1px solid var(--admin-card-border,#e2e8f0); border-radius:6px; padding:12px;">
+                        <label class="admin-form-label" style="font-weight:700; margin-bottom:8px;">Feature Permissions</label>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.85rem;">
+                            <label><input type="checkbox" id="cfgPermWidget"> Web Widget Customization</label>
+                            <label><input type="checkbox" id="cfgPermLead"> Lead Capture &amp; CRM</label>
+                            <label><input type="checkbox" id="cfgPermHandover"> Live Human Handover</label>
+                            <label><input type="checkbox" id="cfgPermTickets"> Support Ticket Desk</label>
+                            <label><input type="checkbox" id="cfgPermTranslation"> Chat Translation</label>
+                            <label><input type="checkbox" id="cfgPermAnalytics"> Advanced Analytics</label>
+                        </div>
+                    </div>
+                    <p style="font-size:0.78rem; color:var(--admin-text-muted); margin:8px 0 0;">
+                        Paid plans always maintain 0 trial days. Historical payments, invoices, and subscription dates remain immutable.
+                    </p>
+                </form>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closePlanConfigModal()">Cancel</button>
+                <button type="button" id="btnSavePlanConfig" class="btn-admin btn-admin-primary" onclick="savePlanConfiguration()">Save Plan Configuration</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Free Trial Policy Modal -->
+    <div id="trialConfigModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box" style="max-width:560px;">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title">Configure Free Trial Policy</h3>
+                <button type="button" class="admin-modal-close" onclick="closeTrialConfigModal()" aria-label="Close modal">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="admin-modal-body">
+                <div id="trialConfigAlert" style="display:none; padding:10px 12px; border-radius:6px; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; margin-bottom:12px; font-size:0.85rem;"></div>
+                <form id="trialConfigForm" onsubmit="return false;">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Trial Eligibility *</label>
+                            <select id="trCfgEligible" class="admin-select" style="width:100%;">
+                                <option value="1">Enabled (Explicit Activation)</option>
+                                <option value="0">Disabled for New Activations</option>
+                            </select>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Trial Duration (Days) *</label>
+                            <input type="number" id="trCfgDays" class="admin-form-input" min="1" max="30" required>
+                            <span style="font-size:0.75rem; color:var(--admin-text-muted);">Approved default: 3 days (72 hours). Applies only to future activations.</span>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Trial Max Agents *</label>
+                            <input type="number" id="trCfgAgents" class="admin-form-input" min="1" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Trial Messages Quota *</label>
+                            <input type="number" id="trCfgMsgs" class="admin-form-input" min="0" required>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Trial Team Members *</label>
+                            <input type="number" id="trCfgTeam" class="admin-form-input" min="1" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">Trial KB Storage (MB) *</label>
+                            <input type="number" id="trCfgStorage" class="admin-form-input" min="0" required>
+                        </div>
+                    </div>
+                    <p style="font-size:0.78rem; color:var(--admin-text-muted); margin:4px 0 0;">
+                        Safety rule: Updating trial settings never resets existing organizations' <code>trial_used</code> flag and never reactivates or extends existing trials.
+                    </p>
+                </form>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeTrialConfigModal()">Cancel</button>
+                <button type="button" id="btnSaveTrialConfig" class="btn-admin btn-admin-primary" onclick="saveTrialConfiguration()">Save Trial Policy</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: Lifecycle Confirmation Dialog (with required reason) -->
+    <div id="lifecycleConfirmModal" class="admin-modal-overlay" style="display:none;">
+        <div class="admin-modal-box" style="max-width:480px;">
+            <div class="admin-modal-header">
+                <h3 class="admin-modal-title" id="lcConfirmTitle">Confirm Lifecycle Action</h3>
+                <button type="button" class="admin-modal-close" onclick="closeLifecycleModal()" aria-label="Close modal">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="admin-modal-body">
+                <div id="lcConfirmAlert" style="display:none; padding:10px 12px; border-radius:6px; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; margin-bottom:12px; font-size:0.85rem;"></div>
+                <p id="lcConfirmDesc" style="margin:0 0 12px; font-size:0.9rem; color:var(--admin-text-primary);"></p>
+                <input type="hidden" id="lcOrgId">
+                <input type="hidden" id="lcActionType">
+                <div class="admin-form-group">
+                    <label class="admin-form-label" for="lcReasonInput">Administrative Reason (recorded in audit log) *</label>
+                    <input type="text" id="lcReasonInput" class="admin-form-input" placeholder="e.g. Policy compliance review or verified billing restoration">
+                </div>
+            </div>
+            <div class="admin-modal-footer">
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeLifecycleModal()">Cancel</button>
+                <button type="button" id="btnConfirmLifecycle" class="btn-admin btn-admin-primary" onclick="submitLifecycleAction()">Confirm Action</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/admin/components/admin-shell.js"></script>
+    <script src="/admin/subscriptions/js/subscriptions.js"></script>
+</body>
+</html>

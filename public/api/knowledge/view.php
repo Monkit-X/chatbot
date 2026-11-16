@@ -10,6 +10,7 @@ use App\Services\SubscriptionEntitlementService;
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('knowledge.view');
 
     $documentId = (int) ($_GET['document_id'] ?? $_GET['id'] ?? 0);

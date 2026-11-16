@@ -35,6 +35,7 @@ try {
     $stmt = $db->prepare(
         'SELECT
             b.id,
+            b.organization_id,
             b.name,
             b.status AS bot_status,
             b.welcome_message,
@@ -67,8 +68,15 @@ try {
         }
     }
 
+    $isSubOperational = true;
+    $orgId = (int) ($row['organization_id'] ?? 0);
+    if ($orgId > 0) {
+        $sub = \App\Services\SubscriptionEntitlementService::getSubscription($db, $orgId);
+        $isSubOperational = \App\Services\SubscriptionEntitlementService::isSubscriptionOperational($sub);
+    }
+
     $isBotActive = ($row['bot_status'] ?? 'active') === 'active';
-    $isEnabled = isset($settings['enabled']) ? (bool)$settings['enabled'] && $isBotActive : $isBotActive;
+    $isEnabled = (isset($settings['enabled']) ? (bool)$settings['enabled'] && $isBotActive : $isBotActive) && $isSubOperational;
 
     // Sanitize greeting message to avoid stray punctuation such as "Hello!,."
     $rawGreeting = $settings['greeting_message'] ?? ($row['welcome_message'] ?: 'Hello! How can I assist you today?');
@@ -79,6 +87,20 @@ try {
         $greeting = 'Hello! How can I assist you today?';
     }
 
+    $rawWidth = isset($settings['widget_width']) ? (int)$settings['widget_width'] : 360;
+    if ($rawWidth < 280) {
+        $rawWidth = 280;
+    } elseif ($rawWidth > 600) {
+        $rawWidth = 600;
+    }
+
+    $rawHeight = isset($settings['widget_height']) ? (int)$settings['widget_height'] : 520;
+    if ($rawHeight < 400) {
+        $rawHeight = 400;
+    } elseif ($rawHeight > 800) {
+        $rawHeight = 800;
+    }
+
     $config = [
         'success' => true,
         'enabled' => $isEnabled,
@@ -87,7 +109,9 @@ try {
         'launcher_text' => $settings['launcher_text'] ?? '',
         'greeting_message' => $greeting,
         'agent_name' => $settings['agent_name'] ?? ($row['name'] ?: 'AI Assistant'),
-        'avatar_url' => $settings['avatar_url'] ?? ''
+        'avatar_url' => $settings['avatar_url'] ?? '',
+        'widget_width' => $rawWidth,
+        'widget_height' => $rawHeight
     ];
 
     echo json_encode($config);

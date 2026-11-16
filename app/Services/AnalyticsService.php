@@ -19,15 +19,20 @@ class AnalyticsService
         int $organizationId,
         string $range = '30d',
         ?string $customStart = null,
-        ?string $customEnd = null
+        ?string $customEnd = null,
+        ?string $overrideTz = null
     ): array {
-        // Fetch organization timezone from business_hours
+        // Fetch organization timezone from business_hours or override parameter
         $tzName = 'UTC';
-        $stmt = $pdo->prepare('SELECT timezone FROM business_hours WHERE organization_id = ? LIMIT 1');
-        $stmt->execute([$organizationId]);
-        $fetchedTz = $stmt->fetchColumn();
-        if ($fetchedTz && in_array($fetchedTz, timezone_identifiers_list(), true)) {
-            $tzName = $fetchedTz;
+        if ($overrideTz && in_array($overrideTz, timezone_identifiers_list(), true)) {
+            $tzName = $overrideTz;
+        } else {
+            $stmt = $pdo->prepare('SELECT timezone FROM business_hours WHERE organization_id = ? LIMIT 1');
+            $stmt->execute([$organizationId]);
+            $fetchedTz = $stmt->fetchColumn();
+            if ($fetchedTz && in_array($fetchedTz, timezone_identifiers_list(), true)) {
+                $tzName = $fetchedTz;
+            }
         }
 
         $tz = new DateTimeZone($tzName);

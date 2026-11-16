@@ -3,6 +3,7 @@
 namespace App\Auth;
 
 use App\Database\Database;
+use App\Services\SubscriptionEntitlementService;
 use PDO;
 
 class SaaSAuth
@@ -12,6 +13,11 @@ class SaaSAuth
     private const SESSION_ROLE_ID = 'saas_role_id';
     private const SESSION_AUTHENTICATED = 'saas_authenticated';
     private const SESSION_CSRF_TOKEN = 'saas_csrf_token';
+
+    /**
+     * Request-scoped cache of the current organization's subscription
+     */
+    private static ?array $cachedSubscription = null;
 
     public static function startSession(): void
     {
@@ -145,6 +151,67 @@ class SaaSAuth
                 'error' => 'Authentication required'
             ]);
 
+            exit;
+        }
+    }
+
+    /**
+     * Clear request-scoped cached subscription (used after updates or during tests)
+     */
+    public static function clearSubscriptionCache(): void
+    {
+        self::$cachedSubscription = null;
+    }
+
+    /**
+     * Resolve the current organization's subscription using request-scoped cache
+     */
+    public static function getSubscription(?PDO $pdo = null): array
+    {
+        self::requireLogin();
+        $orgId = self::organizationId();
+
+        if (self::$cachedSubscription === null || (int)(self::$cachedSubscription['organization_id'] ?? 0) !== $orgId) {
+            $pdo = $pdo ?? Database::getConnection();
+            self::$cachedSubscription = SubscriptionEntitlementService::getSubscription($pdo, $orgId);
+        }
+
+        return self::$cachedSubscription;
+    }
+
+    /**
+     * Check if the authenticated customer's organization subscription is currently operational
+     */
+    public static function isSubscriptionOperational(?PDO $pdo = null): bool
+    {
+        if (!self::isLoggedIn()) {
+            return false;
+        }
+
+        $sub = self::getSubscription($pdo);
+        return SubscriptionEntitlementService::isSubscriptionOperational($sub);
+    }
+
+    /**
+     * Centralized guard: Ensure authenticated customer has an active/operational subscription.
+     * Rejects expired, no_plan, suspended, or inactive subscriptions with HTTP 403 JSON.
+     */
+    public static function requireOperationalSubscription(?PDO $pdo = null): void
+    {
+        self::requireLogin();
+
+        $sub = self::getSubscription($pdo);
+
+        if (!SubscriptionEntitlementService::isSubscriptionOperational($sub)) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'error' => 'Your subscription is expired or inactive. Please select a plan to restore dashboard access.',
+                'code' => 'SUBSCRIPTION_EXPIRED',
+                'upgrade_required' => true,
+                'upgrade_url' => '/dashboard/billing/'
+            ]);
             exit;
         }
     }

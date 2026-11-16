@@ -11,10 +11,13 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('automation.view');
 
     $organizationId = SaaSAuth::organizationId();
     $db = Database::getConnection();
+
+    \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($db, $organizationId, 'automations');
 
     $ruleId = (int)($_GET['rule_id'] ?? 0);
     $status = trim((string)($_GET['status'] ?? ''));
@@ -60,11 +63,16 @@ try {
             e.rule_id,
             r.name AS rule_name,
             e.trigger_event,
+            e.event_id,
             e.entity_type,
             e.entity_id,
             e.status,
+            e.execution_status,
+            e.attempts,
+            e.next_retry_at,
             e.matched_conditions,
             e.actions_taken,
+            e.workflow_trace,
             e.error_message,
             e.latency_ms,
             e.created_at
@@ -93,9 +101,14 @@ try {
             'trigger_event' => $row['trigger_event'],
             'entity_type' => $row['entity_type'],
             'entity_id' => $row['entity_id'] ? (int)$row['entity_id'] : null,
+            'event_id' => $row['event_id'] ?? null,
             'status' => $row['status'],
+            'execution_status' => $row['execution_status'] ?? $row['status'],
+            'attempts' => (int)($row['attempts'] ?? 1),
+            'next_retry_at' => $row['next_retry_at'] ?? null,
             'matched_conditions' => json_decode((string)$row['matched_conditions'], true) ?? [],
             'actions_taken' => json_decode((string)$row['actions_taken'], true) ?? [],
+            'workflow_trace' => json_decode((string)($row['workflow_trace'] ?? '[]'), true) ?? [],
             'error_message' => $row['error_message'],
             'latency_ms' => (int)$row['latency_ms'],
             'created_at' => $row['created_at']

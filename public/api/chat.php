@@ -2,6 +2,8 @@
 
 header('Content-Type: application/json');
 
+require_once __DIR__ . '/../../vendor/autoload.php';
+require_once __DIR__ . '/../../app/Database/Database.php';
 require_once __DIR__ . '/../../app/Services/OllamaService.php';
 
 try {
@@ -46,15 +48,7 @@ try {
     |--------------------------------------------------------------------------
     */
 
-    $pdo = new PDO(
-        'mysql:host=mysql;port=3306;dbname=chatbot',
-        'chatbot_user',
-        'chatbot_password',
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
-        ]
-    );
+    $pdo = \App\Database\Database::getConnection();
 
     /*
     |--------------------------------------------------------------------------
@@ -62,10 +56,10 @@ try {
     |--------------------------------------------------------------------------
     */
 
-    $botId = 1;
+    $botId = (int) ($input['bot_id'] ?? 1);
 
     $stmt = $pdo->prepare(
-        'SELECT system_prompt
+        'SELECT id, organization_id, system_prompt
          FROM bots
          WHERE id = ?
          AND status = "active"
@@ -81,6 +75,15 @@ try {
     }
 
     $botOrgId = (int) ($bot['organization_id'] ?? 1);
+    $sub = \App\Services\SubscriptionEntitlementService::getSubscription($pdo, $botOrgId);
+    if (!\App\Services\SubscriptionEntitlementService::isSubscriptionOperational($sub)) {
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'error' => 'Subscription inactive or trial expired. Please contact the administrator.'
+        ]);
+        exit;
+    }
     \App\Services\SubscriptionEntitlementService::enforceMessageLimit($pdo, $botOrgId, false);
 
     /*

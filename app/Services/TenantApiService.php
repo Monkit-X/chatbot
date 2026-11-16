@@ -135,6 +135,12 @@ class TenantApiService
                 return null;
             }
 
+            // Check subscription operational status
+            $sub = SubscriptionEntitlementService::getSubscription($db, (int)$row['organization_id']);
+            if (!SubscriptionEntitlementService::isSubscriptionOperational($sub)) {
+                return null;
+            }
+
             // Check expiration
             if (!empty($row['expires_at']) && strtotime($row['expires_at']) < time()) {
                 return null;

@@ -874,6 +874,9 @@
             </div>
 
             <div class="lead-detail-actions">
+                <button type="button" class="detail-btn detail-btn-secondary" id="convertLeadToContactBtn">
+                    Convert to Contact
+                </button>
                 <button type="button" class="detail-btn detail-btn-primary" id="editLeadDetailBtn">
                     Edit Lead
                 </button>
@@ -931,6 +934,37 @@
         if (convBtn && lead.conversation_id) {
             convBtn.addEventListener('click', () => {
                 window.location.href = `/dashboard/conversations/?conversation_id=${encodeURIComponent(lead.conversation_id)}`;
+            });
+        }
+
+        // Convert to Contact button
+        const convertBtn = content.querySelector('#convertLeadToContactBtn');
+        if (convertBtn) {
+            convertBtn.addEventListener('click', async () => {
+                try {
+                    convertBtn.disabled = true;
+                    convertBtn.textContent = 'Converting...';
+                    const res = await fetch('/api/leads/convert.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ lead_id: lead.id })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        showSuccessToast('Lead successfully converted to Contact!');
+                        closeLeadDetail();
+                        loadLeads(currentLeadPage);
+                        loadContacts(currentContactPage);
+                    } else {
+                        showErrorToast(data.error || 'Failed to convert lead.');
+                        convertBtn.disabled = false;
+                        convertBtn.textContent = 'Convert to Contact';
+                    }
+                } catch (err) {
+                    showErrorToast('Network error while converting lead.');
+                    convertBtn.disabled = false;
+                    convertBtn.textContent = 'Convert to Contact';
+                }
             });
         }
 
@@ -1315,6 +1349,13 @@
         const fileLabel = document.getElementById('importSelectedFile');
         const submitBtn = document.getElementById('submitImportBtn');
         const errorDiv = document.getElementById('importStatusMsg');
+
+        const btnExport = document.getElementById('btnExportContacts');
+        if (btnExport) {
+            btnExport.addEventListener('click', () => {
+                window.location.href = '/api/contacts/export.php';
+            });
+        }
 
         if (btnOpenImport && modal) {
             btnOpenImport.addEventListener('click', () => {

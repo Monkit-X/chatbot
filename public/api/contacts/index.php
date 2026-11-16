@@ -11,6 +11,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('leads.view');
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
@@ -39,6 +40,9 @@ try {
 
     $search = trim((string)($_GET['search'] ?? ''));
     $source = trim((string)($_GET['source'] ?? ''));
+    $startDate = trim((string)($_GET['start_date'] ?? ''));
+    $endDate = trim((string)($_GET['end_date'] ?? ''));
+    $statusFilter = trim((string)($_GET['status'] ?? ''));
 
     $where = ['c.organization_id = :organization_id'];
     $params = [':organization_id' => $organizationId];
@@ -53,18 +57,35 @@ try {
         }
     }
 
+    if ($startDate !== '') {
+        $where[] = 'c.created_at >= :start_date';
+        $params[':start_date'] = $startDate . (strlen($startDate) === 10 ? ' 00:00:00' : '');
+    }
+
+    if ($endDate !== '') {
+        $where[] = 'c.created_at <= :end_date';
+        $params[':end_date'] = $endDate . (strlen($endDate) === 10 ? ' 23:59:59' : '');
+    }
+
     if ($search !== '') {
         $where[] = '(
             c.name LIKE :search_name
             OR c.email LIKE :search_email
             OR c.phone LIKE :search_phone
+            OR c.company LIKE :search_company
             OR c.source LIKE :search_source
         )';
         $searchValue = '%' . $search . '%';
         $params[':search_name'] = $searchValue;
         $params[':search_email'] = $searchValue;
         $params[':search_phone'] = $searchValue;
+        $params[':search_company'] = $searchValue;
         $params[':search_source'] = $searchValue;
+    }
+
+    if ($statusFilter !== '' && strtolower($statusFilter) !== 'all') {
+        $where[] = 'EXISTS (SELECT 1 FROM leads l_flt WHERE l_flt.contact_id = c.id AND UPPER(l_flt.status) = :status_filter)';
+        $params[':status_filter'] = strtoupper($statusFilter);
     }
 
     $whereSql = implode(' AND ', $where);
@@ -82,12 +103,15 @@ try {
             c.name,
             c.email,
             c.phone,
+            c.company,
             c.source,
+            c.tags,
             c.first_seen_at,
             c.last_seen_at,
             c.created_at,
             c.updated_at,
             c.metadata,
+            c.custom_fields,
             COUNT(DISTINCT l.id) AS lead_count,
             COUNT(DISTINCT l.conversation_id) AS conversation_count,
             MAX(l.status) AS latest_lead_status,
@@ -101,12 +125,15 @@ try {
             c.name,
             c.email,
             c.phone,
+            c.company,
             c.source,
+            c.tags,
             c.first_seen_at,
             c.last_seen_at,
             c.created_at,
             c.updated_at,
-            c.metadata
+            c.metadata,
+            c.custom_fields
         ORDER BY c.last_seen_at DESC, c.id DESC
         LIMIT :limit OFFSET :offset
     ";
@@ -132,6 +159,14 @@ try {
         if (isset($contact['metadata']) && is_string($contact['metadata']) && $contact['metadata'] !== '') {
             $decoded = json_decode($contact['metadata'], true);
             $contact['metadata'] = is_array($decoded) ? $decoded : null;
+        }
+        if (isset($contact['tags']) && is_string($contact['tags']) && $contact['tags'] !== '') {
+            $decoded = json_decode($contact['tags'], true);
+            $contact['tags'] = is_array($decoded) ? $decoded : null;
+        }
+        if (isset($contact['custom_fields']) && is_string($contact['custom_fields']) && $contact['custom_fields'] !== '') {
+            $decoded = json_decode($contact['custom_fields'], true);
+            $contact['custom_fields'] = is_array($decoded) ? $decoded : null;
         }
     }
     unset($contact);

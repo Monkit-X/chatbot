@@ -101,6 +101,46 @@
         });
     }
 
+    function getSafeRedirectUrl(fallback = '/') {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const redirect = params.get('redirect');
+            if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')) {
+                return redirect;
+            }
+            const action = params.get('action');
+            if (action === 'trial') {
+                return '/pricing/?action=trial';
+            }
+            const plan = (params.get('plan') || '').trim().toLowerCase();
+            if (plan && plan !== 'free' && /^[a-z0-9_-]{2,40}$/.test(plan)) {
+                const cycle = params.get('cycle') === 'yearly' ? 'yearly' : 'monthly';
+                return `/dashboard/billing/?plan=${encodeURIComponent(plan)}&cycle=${encodeURIComponent(cycle)}&checkout=1`;
+            }
+        } catch (_) {}
+        return fallback;
+    }
+
+    // Preserve trial/plan/cycle/redirect query parameters on login switch link
+    try {
+        const queryParams = new URLSearchParams(window.location.search);
+        const actionParam = queryParams.get('action');
+        const planParam = queryParams.get('plan');
+        const cycleParam = queryParams.get('cycle');
+        const redirectParam = queryParams.get('redirect');
+        const loginLink = document.querySelector('a[href^="/login"]');
+        if (loginLink) {
+            const parts = [];
+            if (actionParam) parts.push(`action=${encodeURIComponent(actionParam)}`);
+            if (planParam) parts.push(`plan=${encodeURIComponent(planParam)}`);
+            if (cycleParam) parts.push(`cycle=${encodeURIComponent(cycleParam)}`);
+            if (redirectParam) parts.push(`redirect=${encodeURIComponent(redirectParam)}`);
+            if (parts.length > 0) {
+                loginLink.href = `/login/?${parts.join('&')}`;
+            }
+        }
+    } catch (_) {}
+
     // Check if user is already logged in
     async function checkExistingSession() {
         try {
@@ -112,7 +152,7 @@
             if (response.ok) {
                 const data = await response.json();
                 if (data.authenticated) {
-                    window.location.replace('/dashboard/');
+                    window.location.replace(getSafeRedirectUrl('/'));
                 }
             }
         } catch (_) {}
@@ -220,7 +260,7 @@
                     } else {
                         setStatus('Workspace created successfully! Redirecting...', 'success');
                         setTimeout(() => {
-                            window.location.href = data.redirect || '/dashboard/';
+                            window.location.href = getSafeRedirectUrl(data.redirect || '/');
                         }, 600);
                     }
                 } else {
@@ -264,9 +304,9 @@
                 const data = await resp.json();
 
                 if (resp.ok && data.success) {
-                    setStatus('Account verified! Redirecting to your dashboard...', 'success');
+                    setStatus('Account verified! Redirecting...', 'success');
                     setTimeout(() => {
-                        window.location.href = data.redirect || '/dashboard/';
+                        window.location.href = getSafeRedirectUrl(data.redirect || '/');
                     }, 500);
                 } else {
                     throw new Error(data.error || 'Verification failed. Please check your code.');

@@ -67,6 +67,37 @@
                         </div>
                     </div>
 
+                    <!-- Workspace Access Lock Banner (Persistent when subscription is non-operational or reason=expired) -->
+                    <div id="workspaceLockBanner" class="workspace-lock-banner" style="display: none;">
+                        <div class="lock-banner-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                        </div>
+                        <div class="lock-banner-content">
+                            <div class="lock-banner-title">Workspace Access Locked</div>
+                            <div class="lock-banner-desc">
+                                Your subscription is inactive. Choose a plan below to restore access to your workspace, agents, knowledge base and conversations.
+                            </div>
+                        </div>
+                        <div class="lock-banner-actions">
+                            <button id="btnLockBannerChoosePlan" class="btn btn-warning" type="button">
+                                <span>Choose a Plan</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    <polyline points="12 5 19 12 12 19"></polyline>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Trial Notification Banner -->
+                    <div id="trialNoticeBanner" class="trial-banner" style="display: none; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; line-height: 1.5; font-weight: 500;"></div>
+
+                    <!-- Payment Status & Webhook Recovery Banner -->
+                    <div id="paymentStatusBanner" style="display: none; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; line-height: 1.5; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;"></div>
+
                     <!-- Current Subscription Banner Card -->
                     <div class="current-plan-card" id="currentPlanCard">
                         <div class="current-plan-main">
@@ -320,6 +351,7 @@
                         <span>256-bit encrypted checkout powered by Razorpay Gateway</span>
                     </div>
                 </div>
+                <div id="checkoutModalError" style="display: none; margin-top: 12px; padding: 10px 14px; border-radius: 6px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px;"></div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="btnCancelCheckout">Cancel</button>
@@ -348,6 +380,86 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="btnKeepSubscription">Keep Subscription</button>
                 <button type="button" class="btn btn-danger" id="btnConfirmCancelSub">Confirm Cancellation</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Mandatory Billing Expiry Lock (Non-Dismissible) -->
+    <div id="mandatoryBillingModal" class="modal-backdrop mandatory-billing-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="mandatoryModalHeading">
+        <div class="modal-dialog mandatory-modal-dialog">
+            <div class="mandatory-modal-header">
+                <div class="mandatory-lock-badge">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <span>Subscription Required</span>
+                </div>
+                <h2 class="mandatory-modal-heading" id="mandatoryModalHeading">Your Workspace Subscription Has Expired</h2>
+                <p class="mandatory-modal-desc" id="mandatoryModalDesc">
+                    Your dashboard access is currently locked. Select a plan and complete payment to restore access to your workspace.
+                </p>
+
+                <!-- Billing Cycle Switch inside Mandatory Modal -->
+                <div class="mandatory-cycle-switch">
+                    <span class="cycle-label active" id="mandatoryLabelMonthly">Monthly</span>
+                    <label class="switch-toggle" aria-label="Toggle Monthly / Yearly Billing">
+                        <input type="checkbox" id="mandatoryCycleToggle">
+                        <span class="slider round"></span>
+                    </label>
+                    <span class="cycle-label" id="mandatoryLabelYearly">
+                        Yearly
+                        <span class="discount-pill">Save ~17%</span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="mandatory-modal-body">
+                <!-- Modal Alert (payment failure, cancellation notice, etc.) -->
+                <div id="mandatoryModalAlert" style="display: none; margin-bottom: 16px; padding: 12px 16px; border-radius: 8px; font-size: 13px; line-height: 1.5;"></div>
+
+                <!-- Plans Grid -->
+                <div class="mandatory-plans-grid" id="mandatoryPlansGrid">
+                    <div class="plans-loading">Loading subscription plans...</div>
+                </div>
+
+                <!-- History Section Inside Modal (Allows viewing invoices without dismissing lock) -->
+                <div id="mandatoryInvoicesSection" style="display: none; margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h4 style="margin: 0; font-size: 15px; font-weight: 700; color: #1e293b;">Billing & Invoices History</h4>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnBackToMandatoryPlans">Back to Plans</button>
+                    </div>
+                    <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+                        <table class="billing-table" style="font-size: 13px;">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Description</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th style="text-align: right;">Invoice</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mandatoryInvoicesBody">
+                                <tr>
+                                    <td colspan="5" class="table-empty">Loading history...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mandatory-modal-footer">
+                <div class="mandatory-security-note">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span>256-bit encrypted checkout powered by Razorpay. Access unlocks immediately upon verified payment.</span>
+                </div>
+                <div class="mandatory-footer-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnMandatoryViewInvoices">View Invoices</button>
+                </div>
             </div>
         </div>
     </div>

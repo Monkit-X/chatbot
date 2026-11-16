@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Services\WebhookService;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 if (!SaaSAuth::hasPermission('integrations.manage') && !SaaSAuth::hasPermission('integrations.view')) {
     http_response_code(403);
@@ -40,6 +41,7 @@ try {
 
     echo json_encode([
         'success' => $result['success'] ?? false,
+        'event_id' => $result['event_id'] ?? null,
         'result' => $result
     ]);
 } catch (Throwable $e) {

@@ -2,7 +2,12 @@
 
 header('Content-Type: application/json');
 
+require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
+require_once __DIR__ . '/../../app/Database/Database.php';
+
+use App\Auth\AdminAuth;
+use App\Database\Database;
 
 AdminAuth::requireLogin();
 
@@ -32,18 +37,7 @@ try {
         exit;
     }
 
-    $pdo = new PDO(
-        'mysql:host=mysql;port=3306;dbname=chatbot',
-        'chatbot_user',
-        'chatbot_password',
-        [
-            PDO::ATTR_ERRMODE =>
-                PDO::ERRMODE_EXCEPTION,
-
-            PDO::ATTR_DEFAULT_FETCH_MODE =>
-                PDO::FETCH_ASSOC
-        ]
-    );
+    $pdo = Database::getConnection();
 
     $stmt = $pdo->prepare(
         'SELECT

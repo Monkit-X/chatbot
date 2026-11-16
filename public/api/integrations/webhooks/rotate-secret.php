@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Database\Database;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 if (!SaaSAuth::hasPermission('integrations.manage')) {
     http_response_code(403);
@@ -26,6 +27,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 header('Content-Type: application/json; charset=utf-8');
 
 try {
+    $pdo = Database::getConnection();
+    $orgId = SaaSAuth::organizationId();
+    \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($pdo, $orgId, 'webhooks');
+
     $input = json_decode(file_get_contents('php://input'), true);
     $id = isset($input['id']) ? (int)$input['id'] : 0;
 

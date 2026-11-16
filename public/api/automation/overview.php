@@ -12,6 +12,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('automation.view');
 
     $organizationId = SaaSAuth::organizationId();

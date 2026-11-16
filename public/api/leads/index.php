@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Database\Database;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 SaaSAuth::requirePermission('leads.view');
 
 header('Content-Type: application/json; charset=utf-8');

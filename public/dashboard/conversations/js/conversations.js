@@ -338,36 +338,41 @@ function renderThreadHeader(convo, hasLead) {
     const avatarColor = isUnknown ? 'background: #f1f5f9; color: #64748b;' : getAvatarColor(name);
     const channelBadgeHtml = getChannelBadgeHtml(convo.channel);
 
+    const isHuman = convo.status === 'human';
     const isResolved = convo.status === 'resolved';
-    const statusLabel = isResolved ? 'Resolved' : 'Open';
-    const statusClass = isResolved ? 'resolved' : 'open';
+    let statusLabel = 'AI Mode';
+    let statusClass = 'open';
 
-    // If sidebar is hidden (anonymous visitor), show status action and assignee right in header
-    let actionsHtml = '';
-    if (!hasLead) {
-        const statusBtnLabel = isResolved ? 'Re-open' : 'Resolve';
-        const nextAction = isResolved ? 'reopen' : 'resolve';
+    if (isHuman) {
+        statusLabel = 'Human Mode';
+        statusClass = 'human';
+    } else if (isResolved) {
+        statusLabel = 'Resolved';
+        statusClass = 'resolved';
+    }
 
-        actionsHtml = `
-            <div class="thread-header-actions">
-                <select class="details-assignee-select" onchange="assignConversation(${convo.id}, this.value)">
-                    <option value="">Unassigned</option>
-                    ${teamMembers.map(m => `
-                        <option value="${m.id}" ${String(convo.assigned_user_id) === String(m.id) ? 'selected' : ''}>
-                            ${escapeHtml(m.name)}
-                        </option>
-                    `).join('')}
-                </select>
-                <button type="button" class="btn-resolve-main" style="width:auto; height:32px; padding: 0 12px; font-size:12px; margin:0;" onclick="updateConversationStatus(${convo.id}, '${nextAction}')">
-                    ${statusBtnLabel}
-                </button>
-            </div>
+    const statusBtnLabel = isResolved ? 'Re-open' : 'Resolve';
+    const nextAction = isResolved ? 'reopen' : 'resolve';
+
+    // Handover toggle button
+    let handoverBtnHtml = '';
+    if (isHuman) {
+        handoverBtnHtml = `
+            <button type="button" class="btn-return-ai" style="height:32px; padding:0 12px; font-size:12px;" onclick="returnToAi(${convo.id})" title="Return conversation to AI Assistant">
+                🤖 Return to AI
+            </button>
+        `;
+    } else if (!isResolved) {
+        handoverBtnHtml = `
+            <button type="button" class="btn-transfer-main" style="height:32px; padding:0 12px; font-size:12px;" onclick="transferToHuman(${convo.id})" title="Transfer to human agent">
+                👤 Take Over
+            </button>
         `;
     }
 
     header.innerHTML = `
         <div class="thread-header-left">
-            <button type="button" class="btn-conversations-back" onclick="handleMobileBack()">
+            <button type="button" id="btnConversationsBack" class="btn-conversations-back" onclick="handleMobileBack()">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                     <line x1="19" y1="12" x2="5" y2="12"></line>
                     <polyline points="12 19 5 12 12 5"></polyline>
@@ -390,7 +395,20 @@ function renderThreadHeader(convo, hasLead) {
             </div>
         </div>
 
-        ${actionsHtml}
+        <div class="thread-header-actions">
+            ${handoverBtnHtml}
+            <select class="details-assignee-select" onchange="assignConversation(${convo.id}, this.value)">
+                <option value="">Unassigned</option>
+                ${teamMembers.map(m => `
+                    <option value="${m.id}" ${String(convo.assigned_user_id) === String(m.id) ? 'selected' : ''}>
+                        ${escapeHtml(m.name)}
+                    </option>
+                `).join('')}
+            </select>
+            <button type="button" class="btn-resolve-main" style="width:auto; height:32px; padding: 0 12px; font-size:12px; margin:0;" onclick="updateConversationStatus(${convo.id}, '${nextAction}')">
+                ${statusBtnLabel}
+            </button>
+        </div>
     `;
 }
 
@@ -419,14 +437,38 @@ function renderMessages(messages) {
 
     container.innerHTML = messages.map(m => {
         const isVisitor = String(m.role || '').toLowerCase() === 'user';
-        const roleClass = isVisitor ? 'visitor' : 'assistant';
+        const isAgent = Boolean(m.is_human) || String(m.role || '').toLowerCase() === 'agent';
+        let roleClass = 'assistant';
+        if (isVisitor) roleClass = 'visitor';
+        if (isAgent) roleClass = 'assistant agent';
+
         const formattedTime = formatClockTime(m.created_at);
+        const authorBadge = isAgent ? `
+            <div class="agent-author-tag">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+                <span>${escapeHtml(m.author_name || 'Staff Agent')}</span>
+            </div>
+        ` : '';
+
+        // Translation toggle for visitor messages
+        const translateBtn = isVisitor ? `
+            <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn-translate-toggle" id="transBtn_${m.id}" onclick="toggleTranslation(${m.id})">
+                    🌐 Translate
+                </button>
+            </div>
+        ` : '';
 
         return `
-            <div class="message-row ${roleClass}">
-                <div class="message-bubble">
+            <div class="message-row ${roleClass}" id="msgRow_${m.id}">
+                ${authorBadge}
+                <div class="message-bubble" id="msgBubble_${m.id}" data-original="${escapeHtml(m.content || '')}">
                     ${escapeHtml(m.content || '')}
                 </div>
+                ${translateBtn}
                 <div class="message-time">
                     ${formattedTime}
                 </div>
@@ -613,49 +655,116 @@ async function loadInternalNotes(conversationId) {
     }
 }
 
-async function handleStickyNoteSubmit(event) {
+/* ==========================================================================
+   Dual Composer: Live Human Reply & Internal Notes
+   ========================================================================== */
+let composerMode = 'reply';
+
+function switchComposerMode(mode) {
+    composerMode = mode;
+    const tabReply = document.getElementById('tabReplyVisitor');
+    const tabNote = document.getElementById('tabInternalNote');
+    const input = document.getElementById('composerInput');
+    const hint = document.getElementById('composerModeHint');
+
+    if (mode === 'reply') {
+        if (tabReply) {
+            tabReply.style.color = '#4f46e5';
+            tabReply.style.borderBottom = '2px solid #4f46e5';
+        }
+        if (tabNote) {
+            tabNote.style.color = '#64748b';
+            tabNote.style.borderBottom = 'none';
+        }
+        if (input) input.placeholder = 'Type a message to reply to visitor in real time...';
+        if (hint) hint.textContent = 'Message sends directly to visitor widget';
+    } else {
+        if (tabNote) {
+            tabNote.style.color = '#4f46e5';
+            tabNote.style.borderBottom = '2px solid #4f46e5';
+        }
+        if (tabReply) {
+            tabReply.style.color = '#64748b';
+            tabReply.style.borderBottom = 'none';
+        }
+        if (input) input.placeholder = 'Add an internal note for team members...';
+        if (hint) hint.textContent = 'Visible only to team members';
+    }
+}
+
+async function handleComposerSubmit(event) {
     event.preventDefault();
     if (!selectedConversationId) return;
 
-    const input = document.getElementById('stickyNoteInput');
-    const sendBtn = document.getElementById('stickySendBtn');
+    const input = document.getElementById('composerInput');
+    const sendBtn = document.getElementById('composerSendBtn');
     if (!input) return;
 
-    const noteContent = input.value.trim();
-    if (!noteContent) return;
+    const content = input.value.trim();
+    if (!content) return;
 
     try {
         if (sendBtn) sendBtn.disabled = true;
 
-        const res = await fetch('/api/conversations/notes/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                conversation_id: selectedConversationId,
-                content: noteContent
-            })
-        });
+        if (composerMode === 'reply') {
+            const res = await fetch('/api/conversations/reply.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    conversation_id: selectedConversationId,
+                    message: content
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                if (data.code === 'FEATURE_RESTRICTED') {
+                    alert((data.error || 'Human handover is not included in your current plan.') + '\n\nPlease upgrade your plan in Billing.');
+                    return;
+                }
+                throw new Error(data.error || 'Failed to send reply to visitor.');
+            }
 
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-            throw new Error(data.error || 'Failed to save note.');
+            input.value = '';
+            // Refresh conversation messages and list
+            await selectConversation(selectedConversationId);
+            await loadConversations(true);
+
+        } else {
+            // Internal note
+            const res = await fetch('/api/conversations/notes/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    conversation_id: selectedConversationId,
+                    content: content
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to save note.');
+            }
+
+            input.value = '';
+            await loadInternalNotes(selectedConversationId);
         }
-
-        input.value = '';
-        await loadInternalNotes(selectedConversationId);
-
     } catch (err) {
-        alert(err.message || 'Error adding note');
+        alert(err.message || 'Error processing message');
     } finally {
         if (sendBtn) sendBtn.disabled = false;
     }
 }
 
+// Backward compatibility alias
+function handleStickyNoteSubmit(event) {
+    handleComposerSubmit(event);
+}
+
 /* ==========================================================================
-   Conversation Status & Assignment Actions
+   Conversation Status & Handover Actions
    ========================================================================== */
 async function updateConversationStatus(conversationId, action) {
-    if (!conversationId || !['resolve', 'reopen'].includes(action)) return;
+    const validActions = ['resolve', 'reopen', 'handover', 'transfer_to_human', 'return_to_ai'];
+    if (!conversationId || !validActions.includes(action)) return;
 
     try {
         const res = await fetch('/api/conversations/status/', {
@@ -669,14 +778,29 @@ async function updateConversationStatus(conversationId, action) {
 
         const data = await res.json();
         if (!res.ok || !data.success) {
+            if (data.code === 'FEATURE_RESTRICTED') {
+                alert((data.error || 'This feature is not included in your plan.') + '\n\nPlease upgrade your plan in Billing.');
+                return;
+            }
             throw new Error(data.error || 'Failed to update status.');
         }
 
         await loadConversations(true);
+        if (selectedConversationId === Number(conversationId)) {
+            await selectConversation(conversationId);
+        }
 
     } catch (err) {
         alert(err.message || 'Error updating status');
     }
+}
+
+async function transferToHuman(conversationId) {
+    await updateConversationStatus(conversationId, 'handover');
+}
+
+async function returnToAi(conversationId) {
+    await updateConversationStatus(conversationId, 'return_to_ai');
 }
 
 async function assignConversation(conversationId, userId) {
@@ -702,23 +826,63 @@ async function assignConversation(conversationId, userId) {
     }
 }
 
-async function transferToHuman(conversationId) {
+/* ==========================================================================
+   Module D: Automatic Chat Translation Toggle
+   ========================================================================== */
+let translationsCache = {};
+
+async function toggleTranslation(messageId) {
+    const bubble = document.getElementById(`msgBubble_${messageId}`);
+    const btn = document.getElementById(`transBtn_${messageId}`);
+    if (!bubble || !btn) return;
+
+    const originalText = bubble.getAttribute('data-original') || bubble.textContent.trim();
+
+    if (btn.getAttribute('data-translated') === 'true') {
+        bubble.textContent = originalText;
+        btn.textContent = '🌐 Translate';
+        btn.removeAttribute('data-translated');
+        return;
+    }
+
+    if (translationsCache[messageId]) {
+        bubble.textContent = translationsCache[messageId];
+        btn.textContent = '↩ View Original';
+        btn.setAttribute('data-translated', 'true');
+        return;
+    }
+
     try {
-        // Automatically add a transfer note and let assignee be picked or assign
-        const noteRes = await fetch('/api/conversations/notes/', {
+        btn.textContent = 'Translating...';
+        btn.disabled = true;
+
+        const res = await fetch('/api/conversations/translate.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                conversation_id: Number(conversationId),
-                content: 'Handed over conversation for Human Support.'
-            })
+            body: JSON.stringify({ message_id: messageId })
         });
+        const data = await res.json();
 
-        await loadInternalNotes(conversationId);
-        alert('Conversation transferred to human support queue.');
-        await loadConversations(true);
+        if (!res.ok || !data.success) {
+            if (data.code === 'FEATURE_RESTRICTED') {
+                alert((data.error || 'Chat Translation is not included in your current plan.') + '\n\nPlease upgrade to Enterprise to enable Automatic Chat Translation.');
+                btn.textContent = '🌐 Translate';
+                return;
+            }
+            throw new Error(data.error || 'Translation failed');
+        }
+
+        const translatedText = data.translated_text || data.translation || originalText;
+        translationsCache[messageId] = translatedText;
+        bubble.textContent = translatedText;
+        btn.textContent = `↩ Original (${data.detected_language ? data.detected_language.toUpperCase() + ' → EN' : 'Translated'})`;
+        btn.setAttribute('data-translated', 'true');
+
     } catch (err) {
-        alert(err.message || 'Error transferring conversation');
+        alert(err.message || 'Translation failed');
+        btn.textContent = '🌐 Translate';
+    } finally {
+        btn.disabled = false;
     }
 }
 

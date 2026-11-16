@@ -134,18 +134,31 @@
                         <!-- Messages Scroll Container -->
                         <div class="conversation-messages" id="conversationMessages"></div>
 
-                        <!-- Sticky Bottom "Add a note..." Bar -->
+                        <!-- Sticky Bottom Dual-Mode Composer (Reply to Visitor & Internal Note) -->
                         <div class="conversation-sticky-bottom" id="conversationStickyBottom">
-                            <form id="stickyNoteForm" class="sticky-note-form" onsubmit="handleStickyNoteSubmit(event)">
+                            <div class="composer-mode-bar" id="composerModeBar" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                                <div style="display:flex; gap:12px; font-size:12px; font-weight:600;">
+                                    <button type="button" class="composer-tab active" id="tabReplyVisitor" onclick="switchComposerMode('reply')" style="border:none; background:none; cursor:pointer; color:#4f46e5; border-bottom:2px solid #4f46e5; padding-bottom:4px;">
+                                        💬 Reply to Visitor
+                                    </button>
+                                    <button type="button" class="composer-tab" id="tabInternalNote" onclick="switchComposerMode('note')" style="border:none; background:none; cursor:pointer; color:#64748b; padding-bottom:4px;">
+                                        📝 Internal Note
+                                    </button>
+                                </div>
+                                <div id="composerModeHint" style="font-size:11px; color:#64748b;">
+                                    Message sends directly to visitor widget
+                                </div>
+                            </div>
+                            <form id="conversationComposerForm" class="sticky-note-form" onsubmit="handleComposerSubmit(event)">
                                 <div class="sticky-input-wrap">
                                     <input
                                         type="text"
-                                        id="stickyNoteInput"
+                                        id="composerInput"
                                         class="sticky-note-input"
-                                        placeholder="Add a note..."
+                                        placeholder="Type a message to reply to visitor in real time..."
                                         autocomplete="off"
                                     >
-                                    <button type="submit" class="sticky-send-btn" id="stickySendBtn" title="Add Note">
+                                    <button type="submit" class="sticky-send-btn" id="composerSendBtn" title="Send">
                                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                             <line x1="22" y1="2" x2="11" y2="13"></line>
                                             <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>

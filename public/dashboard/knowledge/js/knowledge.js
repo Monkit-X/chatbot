@@ -10,6 +10,7 @@
     let selectedBotId = null;
     let loadedDocuments = [];
     let currentStorageQuota = null;
+    let documentsPollTimer = null;
 
     function renderStorageQuota(quota) {
         currentStorageQuota = quota || null;
@@ -642,7 +643,9 @@
 
                     if (action === 'view') {
                         openViewDocumentModal(docId);
-                    } else {
+                    } else if (action === 'retry') {
+                        retryDocument(docId, button);
+                    } else if (action === 'delete') {
                         deleteDocument(docId);
                     }
 
@@ -798,6 +801,23 @@
                             : '';
 
 
+            const retryButtonHtml = status === 'failed'
+                ? `<button
+                        type="button"
+                        class="document-btn document-view-btn"
+                        data-action="retry"
+                        data-document-id="${Number(doc.id)}"
+                        title="Retry Document Ingestion"
+                    >
+                        <span>↻ Retry</span>
+                    </button>`
+                : '';
+
+            const errorMessageHtml = (status === 'failed' && doc.error_message)
+                ? `<div style="font-size:11px;color:#b91c1c;margin-top:4px;max-width:260px;line-height:1.35;">${escapeHtml(doc.error_message)}</div>`
+                : '';
+
+
             row.innerHTML = `
 
                 <td>
@@ -820,6 +840,7 @@
                     <span class="document-status ${statusClass}">
                         ${escapeHtml(doc.status)}
                     </span>
+                    ${errorMessageHtml}
                 </td>
 
                 <td>
@@ -828,6 +849,7 @@
 
                 <td>
                     <div class="document-actions-cell">
+                        ${retryButtonHtml}
                         <button
                             type="button"
                             class="document-btn document-view-btn"
@@ -937,6 +959,19 @@
         loadedDocuments = Array.isArray(data.documents) ? data.documents : [];
         renderStorageQuota(data.storage_quota);
         renderDocuments(loadedDocuments);
+
+        if (documentsPollTimer) {
+            clearTimeout(documentsPollTimer);
+            documentsPollTimer = null;
+        }
+        const hasPending = loadedDocuments.some(doc =>
+            ['processing', 'pending', 'indexing'].includes(String(doc.status || '').toLowerCase())
+        );
+        if (hasPending) {
+            documentsPollTimer = setTimeout(() => {
+                loadDocuments().catch(() => {});
+            }, 2500);
+        }
 
     }
 
@@ -1377,6 +1412,51 @@
         modal.hidden = true;
         document.body.style.overflow = '';
 
+    }
+
+
+    async function retryDocument(documentId, triggerButton) {
+        if (!documentId) {
+            return;
+        }
+
+        if (triggerButton) {
+            triggerButton.disabled = true;
+            triggerButton.textContent = 'Retrying...';
+        }
+
+        try {
+            const response = await fetch('/api/knowledge/retry.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    document_id: Number(documentId)
+                })
+            });
+
+            const data = await response.json().catch(() => ({}));
+            await loadDocuments();
+
+            if (!response.ok || !data.success) {
+                setUploadStatus(data.error || 'Document retry failed.', 'error');
+            } else {
+                setUploadStatus(
+                    `Document "${data.name || ''}" re-indexed successfully (${data.chunks || 1} vectors).`,
+                    'success'
+                );
+            }
+        } catch (err) {
+            setUploadStatus(err.message || 'Retry failed.', 'error');
+        } finally {
+            if (triggerButton && triggerButton.isConnected) {
+                triggerButton.disabled = false;
+                triggerButton.innerHTML = '<span>↻ Retry</span>';
+            }
+        }
     }
 
 

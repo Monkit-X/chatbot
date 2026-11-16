@@ -119,6 +119,15 @@ try {
             exit;
         }
 
+        if (empty($existingUser['organization_id'])) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'error' => 'No active workspace membership found for this account.'
+            ]);
+            exit;
+        }
+
         // Link Google ID and update avatar/verification timestamp if missing
         $stmtUpdate = $pdo->prepare(
             'UPDATE users 
@@ -133,14 +142,14 @@ try {
 
         // Never grant Super Admin role through customer Google Login
         $roleId = (int) ($existingUser['role_id'] ?? 3); // default to Member if unassigned
-        $orgId = (int) ($existingUser['organization_id'] ?? 1);
+        $orgId = (int) $existingUser['organization_id'];
 
         SaaSAuth::login((int) $existingUser['user_id'], $orgId, $roleId);
 
         echo json_encode([
             'success' => true,
             'message' => 'Signed in successfully with Google',
-            'redirect' => '/dashboard/',
+            'redirect' => '/',
             'user' => [
                 'id' => (int) $existingUser['user_id'],
                 'name' => $existingUser['name'],
@@ -212,16 +221,8 @@ try {
     ]);
     $stmtSettings->execute([$orgId, $email, $defaultNotifs]);
 
-    // 5. Assign Free Plan Subscription
-    $stmtPlan = $pdo->query("SELECT id FROM plans WHERE slug = 'free' OR name = 'Free' LIMIT 1");
-    $planRow = $stmtPlan->fetch();
-    $freePlanId = $planRow ? (int) $planRow['id'] : 1;
-
-    $stmtSub = $pdo->prepare(
-        'INSERT INTO organization_subscriptions (organization_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end, created_at, updated_at)
-         VALUES (?, ?, "active", NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR), 0, NOW(), NOW())'
-    );
-    $stmtSub->execute([$orgId, $freePlanId]);
+    // 5. Subscriptions and trials are not auto-assigned on registration.
+    // Customers activate trials or paid plans explicitly.
 
     // 6. Provision Default AI Bot
     $botName = $orgName . ' AI Assistant';
@@ -267,7 +268,7 @@ try {
         'email' => $email,
         'google_id' => $googleId,
         'bot_id' => $botId,
-        'plan' => 'free'
+        'plan' => 'none'
     ]);
     $stmtAudit->execute([
         $orgId,
@@ -294,7 +295,7 @@ try {
     echo json_encode([
         'success' => true,
         'message' => 'Workspace provisioned successfully via Google!',
-        'redirect' => '/dashboard/',
+        'redirect' => '/',
         'user' => [
             'id' => $userId,
             'name' => $name,
@@ -358,11 +359,25 @@ function verifyGoogleIdToken(string $token): ?array
         return null;
     }
 
-    // Check Firebase project ID if configured
-    $firebaseProjectId = Config::get('FIREBASE_PROJECT_ID');
-    if (!empty($firebaseProjectId) && !empty($data['aud'])) {
-        // If aud is set, it can match project_id or client_id
-        // When using Firebase, aud in Google tokeninfo is the Firebase Web Client ID or Project
+    // Require verified email on Google token
+    $emailVerifiedRaw = $data['email_verified'] ?? false;
+    $isVerified = ($emailVerifiedRaw === true || $emailVerifiedRaw === 'true' || $emailVerifiedRaw === 1 || $emailVerifiedRaw === '1');
+    if (!$isVerified) {
+        return null;
+    }
+
+    // Enforce audience check against configured Firebase / Google OAuth client when present
+    $firebaseProjectId = (string) Config::get('FIREBASE_PROJECT_ID');
+    $firebaseSenderId = (string) Config::get('FIREBASE_MESSAGING_SENDER_ID');
+    $googleClientId = (string) Config::get('GOOGLE_CLIENT_ID');
+    $aud = (string) ($data['aud'] ?? '');
+    if ($aud !== '' && ($googleClientId !== '' || $firebaseProjectId !== '' || $firebaseSenderId !== '')) {
+        $audMatched = ($googleClientId !== '' && hash_equals($googleClientId, $aud))
+            || ($firebaseProjectId !== '' && hash_equals($firebaseProjectId, $aud))
+            || ($firebaseSenderId !== '' && str_starts_with($aud, $firebaseSenderId . '-'));
+        if (!$audMatched) {
+            return null;
+        }
     }
 
     return [
@@ -370,7 +385,7 @@ function verifyGoogleIdToken(string $token): ?array
         'name' => (string) ($data['name'] ?? explode('@', $data['email'])[0]),
         'sub' => (string) ($data['sub'] ?? ''),
         'picture' => (string) ($data['picture'] ?? ''),
-        'email_verified' => !empty($data['email_verified'])
+        'email_verified' => true
     ];
 }
 

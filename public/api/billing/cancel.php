@@ -19,6 +19,7 @@ try {
 
     SaaSAuth::requireLogin();
     SaaSAuth::requirePermission('billing.manage');
+    SaaSAuth::requireCsrfToken();
 
     $rawInput = file_get_contents('php://input');
     $data = json_decode($rawInput, true) ?: [];

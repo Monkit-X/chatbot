@@ -121,18 +121,28 @@ async function runVerification() {
     assert('Auto-Provisioned AI Agent & Key', !!(signupData.bot && signupData.bot.public_key));
 
     // If email verification is enabled, complete OTP verification to establish customer session
-    if (signupData.verification_required && signupData.mock_otp) {
-        const verifyRes = await request('/api/auth/verify-otp.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: {
-                email: testEmail,
-                otp_code: signupData.mock_otp,
-                type: 'signup_otp'
+    if (signupData.verification_required) {
+        let otpCode = signupData.mock_otp;
+        if (!otpCode) {
+            try {
+                const { execSync } = require('child_process');
+                const out = execSync(`docker exec ai-chatbot-mysql-1 mysql -u chatbot_user -pchatbot_password chatbot -s -N -e "SELECT otp_code FROM email_verifications WHERE email='${testEmail}' AND used_at IS NULL ORDER BY id DESC LIMIT 1"`, { encoding: 'utf8' }).trim();
+                if (out) otpCode = out;
+            } catch (_) {}
+        }
+        if (otpCode) {
+            const verifyRes = await request('/api/auth/verify-otp.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: {
+                    email: testEmail,
+                    otp_code: otpCode,
+                    type: 'signup_otp'
+                }
+            });
+            if (verifyRes.cookies && verifyRes.cookies.length > 0) {
+                customerCookie = verifyRes.cookies[0].split(';')[0];
             }
-        });
-        if (verifyRes.cookies && verifyRes.cookies.length > 0) {
-            customerCookie = verifyRes.cookies[0].split(';')[0];
         }
     }
 

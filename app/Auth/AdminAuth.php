@@ -39,13 +39,25 @@ class AdminAuth
     public static function logout(): void
     {
         self::startSession();
-        unset(
-            $_SESSION['admin_authenticated'],
-            $_SESSION['admin_id'],
-            $_SESSION['admin_name'],
-            $_SESSION['admin_email'],
-            $_SESSION['admin_role']
-        );
+
+        $_SESSION = [];
+
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(
+                session_name(),
+                '',
+                time() - 42000,
+                $params['path'] ?? '/',
+                $params['domain'] ?? '',
+                $params['secure'] ?? false,
+                $params['httponly'] ?? true
+            );
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
     }
 
     public static function check(): bool
@@ -135,7 +147,7 @@ class AdminAuth
         return hash_equals($sessionToken, $token);
     }
 
-    public static function requireCsrfToken(): void
+    public static function requireCsrfToken(?string $token = null): void
     {
         self::startSession();
 
@@ -143,7 +155,7 @@ class AdminAuth
             return;
         }
 
-        $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf_token'] ?? null);
+        $token = $token ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));
         if (!self::validateCsrfToken($token)) {
             http_response_code(403);
             header('Content-Type: application/json');

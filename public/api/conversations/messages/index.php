@@ -11,7 +11,13 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('conversations.view');
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        require __DIR__ . '/../reply.php';
+        exit;
+    }
 
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
         http_response_code(405);
@@ -47,7 +53,10 @@ try {
             c.id,
             c.bot_id,
             b.name AS bot_name,
+            c.channel,
             c.session_id,
+            c.external_chat_id,
+            c.contact_id,
             c.title,
             c.status,
             c.assigned_user_id,
@@ -122,14 +131,14 @@ try {
             }
         }
         $rawSrc = strtolower((string)$sourceVal);
-        if (str_contains($rawSrc, 'whatsapp')) {
+        if ($conversation['channel'] === 'whatsapp' || str_contains($rawSrc, 'whatsapp')) {
             $conversation['channel'] = 'WhatsApp';
+        } elseif ($conversation['channel'] === 'telegram' || str_contains($rawSrc, 'telegram')) {
+            $conversation['channel'] = 'Telegram';
         } elseif (str_contains($rawSrc, 'instagram')) {
             $conversation['channel'] = 'Instagram';
         } elseif (str_contains($rawSrc, 'facebook')) {
             $conversation['channel'] = 'Facebook';
-        } elseif (str_contains($rawSrc, 'telegram')) {
-            $conversation['channel'] = 'Telegram';
         } else {
             $conversation['channel'] = 'Website Chat';
         }
@@ -137,7 +146,26 @@ try {
         $conversation['lead'] = null;
         $conversation['has_lead'] = false;
         $conversation['customer_name'] = 'Unknown Visitor';
-        $conversation['channel'] = 'Website Chat';
+        if ($conversation['channel'] === 'whatsapp') {
+            $conversation['channel'] = 'WhatsApp';
+        } elseif ($conversation['channel'] === 'telegram') {
+            $conversation['channel'] = 'Telegram';
+        } else {
+            $conversation['channel'] = 'Website Chat';
+        }
+    }
+
+    // Fetch associated contact
+    $contactId = $conversation['contact_id'] ?: ($lead['contact_id'] ?? null);
+    $contact = null;
+    if ($contactId) {
+        $ctStmt = $pdo->prepare('SELECT id, name, email, phone, company, source, tags FROM contacts WHERE id = ? AND organization_id = ? LIMIT 1');
+        $ctStmt->execute([$contactId, $organizationId]);
+        $contact = $ctStmt->fetch(PDO::FETCH_ASSOC);
+    }
+    $conversation['contact'] = $contact;
+    if ($contact && !empty($contact['name']) && $conversation['customer_name'] === 'Unknown Visitor') {
+        $conversation['customer_name'] = $contact['name'];
     }
 
     /*
@@ -145,14 +173,18 @@ try {
      */
     $messageStmt = $pdo->prepare(
         'SELECT
-            id,
-            role,
-            content,
-            token_count,
-            created_at
-         FROM messages
-         WHERE conversation_id = ?
-         ORDER BY id ASC'
+            m.id,
+            m.role,
+            m.content,
+            m.token_count,
+            m.author_user_id,
+            m.is_human,
+            u.name AS author_name,
+            m.created_at
+         FROM messages m
+         LEFT JOIN users u ON u.id = m.author_user_id
+         WHERE m.conversation_id = ?
+         ORDER BY m.id ASC'
     );
 
     $messageStmt->execute([

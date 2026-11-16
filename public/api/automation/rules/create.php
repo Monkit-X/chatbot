@@ -12,6 +12,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('automation.manage');
 
     $pdo = Database::getConnection();
@@ -58,10 +59,17 @@ try {
         exit;
     }
 
-    // Validate conditions
+    // Validate conditions (supports list or {match_type: 'AND'|'OR', rules: [...]})
+    $matchType = 'AND';
+    $ruleItems = $rawConditions;
+    if (isset($rawConditions['match_type']) && isset($rawConditions['rules']) && is_array($rawConditions['rules'])) {
+        $matchType = strtoupper(trim((string)$rawConditions['match_type'])) === 'OR' ? 'OR' : 'AND';
+        $ruleItems = $rawConditions['rules'];
+    }
+
     $cleanConditions = [];
-    if (is_array($rawConditions)) {
-        foreach ($rawConditions as $c) {
+    if (is_array($ruleItems)) {
+        foreach ($ruleItems as $c) {
             if (!is_array($c)) continue;
             $field = trim((string)($c['field'] ?? ''));
             $operator = trim((string)($c['operator'] ?? 'equals'));
@@ -88,6 +96,10 @@ try {
             ];
         }
     }
+
+    $finalConditions = isset($rawConditions['match_type'])
+        ? ['match_type' => $matchType, 'rules' => $cleanConditions]
+        : $cleanConditions;
 
     // Validate actions
     $cleanActions = [];
@@ -134,7 +146,7 @@ try {
         ':name' => $name,
         ':description' => $description !== '' ? $description : null,
         ':trigger_type' => $triggerType,
-        ':conditions' => json_encode($cleanConditions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        ':conditions' => json_encode($finalConditions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         ':actions' => json_encode($cleanActions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         ':is_active' => $isActive,
         ':priority' => $priority,
@@ -146,6 +158,7 @@ try {
     echo json_encode([
         'success' => true,
         'id' => $newId,
+        'rule_id' => $newId,
         'message' => 'Automation rule created successfully'
     ]);
 } catch (Throwable $e) {

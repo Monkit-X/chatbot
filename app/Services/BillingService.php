@@ -8,6 +8,7 @@ use App\Database\Database;
 use App\Services\MailService;
 use DateTime;
 use Exception;
+use InvalidArgumentException;
 use PDO;
 use RuntimeException;
 use Throwable;
@@ -26,13 +27,23 @@ class BillingService
                 slug,
                 description,
                 price_inr,
+                yearly_price_inr,
                 price_paise,
+                yearly_price_paise,
                 billing_interval,
+                trial_days,
+                trial_eligible,
                 max_agents,
                 monthly_messages_quota,
                 max_team_members,
                 kb_storage_limit_mb,
                 features,
+                allow_widget_customization,
+                allow_lead_capture,
+                allow_human_handover,
+                allow_support_tickets,
+                allow_chat_translation,
+                allow_advanced_analytics,
                 is_active,
                 sort_order
             FROM plans
@@ -45,11 +56,21 @@ class BillingService
         foreach ($plans as &$plan) {
             $plan['id'] = (int) $plan['id'];
             $plan['price_inr'] = (float) $plan['price_inr'];
+            $plan['yearly_price_inr'] = (float) ($plan['yearly_price_inr'] ?? 0.0);
             $plan['price_paise'] = (int) $plan['price_paise'];
+            $plan['yearly_price_paise'] = (int) ($plan['yearly_price_paise'] ?? 0);
+            $plan['trial_days'] = (int) ($plan['trial_days'] ?? 0);
+            $plan['trial_eligible'] = (bool) ($plan['trial_eligible'] ?? false);
             $plan['max_agents'] = (int) $plan['max_agents'];
             $plan['monthly_messages_quota'] = (int) $plan['monthly_messages_quota'];
             $plan['max_team_members'] = (int) $plan['max_team_members'];
             $plan['kb_storage_limit_mb'] = (int) $plan['kb_storage_limit_mb'];
+            $plan['allow_widget_customization'] = (bool) ($plan['allow_widget_customization'] ?? true);
+            $plan['allow_lead_capture'] = (bool) ($plan['allow_lead_capture'] ?? true);
+            $plan['allow_human_handover'] = (bool) ($plan['allow_human_handover'] ?? false);
+            $plan['allow_support_tickets'] = (bool) ($plan['allow_support_tickets'] ?? false);
+            $plan['allow_chat_translation'] = (bool) ($plan['allow_chat_translation'] ?? false);
+            $plan['allow_advanced_analytics'] = (bool) ($plan['allow_advanced_analytics'] ?? false);
             $plan['is_active'] = (bool) $plan['is_active'];
             $plan['sort_order'] = (int) $plan['sort_order'];
 
@@ -84,11 +105,21 @@ class BillingService
 
         $plan['id'] = (int) $plan['id'];
         $plan['price_inr'] = (float) $plan['price_inr'];
+        $plan['yearly_price_inr'] = (float) ($plan['yearly_price_inr'] ?? 0.0);
         $plan['price_paise'] = (int) $plan['price_paise'];
+        $plan['yearly_price_paise'] = (int) ($plan['yearly_price_paise'] ?? 0);
+        $plan['trial_days'] = (int) ($plan['trial_days'] ?? 0);
+        $plan['trial_eligible'] = (bool) ($plan['trial_eligible'] ?? false);
         $plan['max_agents'] = (int) $plan['max_agents'];
         $plan['monthly_messages_quota'] = (int) $plan['monthly_messages_quota'];
         $plan['max_team_members'] = (int) $plan['max_team_members'];
         $plan['kb_storage_limit_mb'] = (int) $plan['kb_storage_limit_mb'];
+        $plan['allow_widget_customization'] = (bool) ($plan['allow_widget_customization'] ?? true);
+        $plan['allow_lead_capture'] = (bool) ($plan['allow_lead_capture'] ?? true);
+        $plan['allow_human_handover'] = (bool) ($plan['allow_human_handover'] ?? false);
+        $plan['allow_support_tickets'] = (bool) ($plan['allow_support_tickets'] ?? false);
+        $plan['allow_chat_translation'] = (bool) ($plan['allow_chat_translation'] ?? false);
+        $plan['allow_advanced_analytics'] = (bool) ($plan['allow_advanced_analytics'] ?? false);
 
         if (!empty($plan['features']) && is_string($plan['features'])) {
             $decoded = json_decode($plan['features'], true);
@@ -110,26 +141,45 @@ class BillingService
                 os.id AS subscription_id,
                 os.organization_id,
                 os.plan_id,
+                os.billing_cycle,
                 os.status,
                 os.current_period_start,
                 os.current_period_end,
+                os.trial_activated_at,
+                os.trial_ends_at,
+                os.suspended_at,
+                os.suspension_reason,
                 os.cancel_at_period_end,
                 os.razorpay_subscription_id,
                 os.created_at,
                 os.updated_at,
+                o.status AS organization_status,
+                o.trial_used,
+                o.trial_activated_at AS org_trial_activated_at,
                 p.name AS plan_name,
                 p.slug AS plan_slug,
                 p.description AS plan_description,
                 p.price_inr,
+                p.yearly_price_inr,
                 p.price_paise,
+                p.yearly_price_paise,
                 p.billing_interval,
+                p.trial_days,
+                p.trial_eligible,
                 p.max_agents,
                 p.monthly_messages_quota,
                 p.max_team_members,
                 p.kb_storage_limit_mb,
-                p.features
+                p.features,
+                p.allow_widget_customization,
+                p.allow_lead_capture,
+                p.allow_human_handover,
+                p.allow_support_tickets,
+                p.allow_chat_translation,
+                p.allow_advanced_analytics
             FROM organization_subscriptions os
             JOIN plans p ON p.id = os.plan_id
+            JOIN organizations o ON o.id = os.organization_id
             WHERE os.organization_id = :org_id
             LIMIT 1
         ');
@@ -137,40 +187,141 @@ class BillingService
         $sub = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$sub) {
-            // Auto-assign Free plan for 1 year if not present
-            $freePlanStmt = $pdo->query('SELECT id FROM plans WHERE slug = "free" LIMIT 1');
-            $freePlanId = (int) $freePlanStmt->fetchColumn() ?: 1;
+            // Check organization trial_used flag
+            $orgStmt = $pdo->prepare('SELECT trial_used, created_at FROM organizations WHERE id = :org_id LIMIT 1');
+            $orgStmt->execute([':org_id' => $organizationId]);
+            $org = $orgStmt->fetch(PDO::FETCH_ASSOC);
+            $trialUsed = $org ? (bool) $org['trial_used'] : false;
 
-            $now = date('Y-m-d H:i:s');
-            $periodEnd = date('Y-m-d H:i:s', strtotime('+1 year'));
+            return [
+                'subscription_id' => null,
+                'organization_id' => $organizationId,
+                'plan_id' => 0,
+                'plan_name' => null,
+                'plan_slug' => null,
+                'plan_description' => null,
+                'price_inr' => 0.0,
+                'monthly_price_inr' => 0.0,
+                'yearly_price_inr' => 0.0,
+                'price_paise' => 0,
+                'yearly_price_paise' => 0,
+                'billing_interval' => 'monthly',
+                'billing_cycle' => 'monthly',
+                'status' => 'no_plan',
+                'trial_activated_at' => null,
+                'trial_ends_at' => null,
+                'trial_days' => 0,
+                'trial_eligible' => !$trialUsed,
+                'trial_used' => $trialUsed,
+                'suspended_at' => null,
+                'suspension_reason' => null,
+                'current_period_start' => null,
+                'current_period_end' => null,
+                'cancel_at_period_end' => false,
+                'is_trial' => false,
+                'trial_hours_remaining' => 0.0,
+                'organization_status' => 'active',
+                'is_operational' => false,
+                'max_agents' => 0,
+                'monthly_messages_quota' => 0,
+                'max_team_members' => 1,
+                'kb_storage_limit_mb' => 0,
+                'features' => [],
+                'allow_widget_customization' => false,
+                'allow_lead_capture' => false,
+                'allow_human_handover' => false,
+                'allow_support_tickets' => false,
+                'allow_chat_translation' => false,
+                'allow_advanced_analytics' => false,
+            ];
+        }
 
-            $insertStmt = $pdo->prepare('
-                INSERT INTO organization_subscriptions (
-                    organization_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end
-                ) VALUES (
-                    :org_id, :plan_id, "active", :period_start, :period_end, 0
-                ) ON DUPLICATE KEY UPDATE updated_at = NOW()
+        // Automatic 72-hour trial expiration enforcement
+        if ($sub['status'] === 'trialing' && !empty($sub['trial_ends_at']) && strtotime($sub['trial_ends_at']) <= time()) {
+            $expireStmt = $pdo->prepare('
+                UPDATE organization_subscriptions
+                SET status = "expired", suspended_at = NOW(), suspension_reason = "trial_expired", updated_at = NOW()
+                WHERE id = :sub_id AND status = "trialing"
             ');
-            $insertStmt->execute([
-                ':org_id' => $organizationId,
-                ':plan_id' => $freePlanId,
-                ':period_start' => $now,
-                ':period_end' => $periodEnd
-            ]);
+            $expireStmt->execute([':sub_id' => $sub['subscription_id']]);
 
-            return self::getOrganizationSubscription($pdo, $organizationId);
+            // Auto-pause active/processing bots for this organization
+            $pauseStmt = $pdo->prepare('
+                UPDATE bots
+                SET status = "paused", updated_at = NOW()
+                WHERE organization_id = :org_id AND status IN ("active", "processing")
+            ');
+            $pauseStmt->execute([':org_id' => $sub['organization_id']]);
+
+            $sub['status'] = 'expired';
+            $sub['suspended_at'] = date('Y-m-d H:i:s');
+            $sub['suspension_reason'] = 'trial_expired';
+        }
+
+        // Automatic period-end expiry processing after cancellation (status='canceled' or cancel_at_period_end=1)
+        if (
+            ($sub['organization_status'] ?? 'active') === 'active'
+            && !empty($sub['current_period_end'])
+            && strtotime((string) $sub['current_period_end']) <= time()
+            && ($sub['status'] === 'canceled' || ($sub['status'] === 'active' && !empty($sub['cancel_at_period_end'])))
+        ) {
+            $expireCancelStmt = $pdo->prepare('
+                UPDATE organization_subscriptions
+                SET status = "expired",
+                    suspended_at = COALESCE(suspended_at, NOW()),
+                    suspension_reason = COALESCE(NULLIF(suspension_reason, ""), "period_ended_after_cancel"),
+                    updated_at = NOW()
+                WHERE id = :sub_id AND status IN ("canceled", "active")
+            ');
+            $expireCancelStmt->execute([':sub_id' => $sub['subscription_id']]);
+
+            $pauseCancelStmt = $pdo->prepare('
+                UPDATE bots
+                SET status = "paused", updated_at = NOW()
+                WHERE organization_id = :org_id AND status IN ("active", "processing")
+            ');
+            $pauseCancelStmt->execute([':org_id' => $sub['organization_id']]);
+
+            $sub['status'] = 'expired';
+            if (empty($sub['suspended_at'])) {
+                $sub['suspended_at'] = date('Y-m-d H:i:s');
+            }
+            if (empty($sub['suspension_reason'])) {
+                $sub['suspension_reason'] = 'period_ended_after_cancel';
+            }
         }
 
         $sub['subscription_id'] = (int) $sub['subscription_id'];
         $sub['organization_id'] = (int) $sub['organization_id'];
         $sub['plan_id'] = (int) $sub['plan_id'];
         $sub['price_inr'] = (float) $sub['price_inr'];
+        $sub['yearly_price_inr'] = (float) ($sub['yearly_price_inr'] ?? 0.0);
         $sub['price_paise'] = (int) $sub['price_paise'];
+        $sub['yearly_price_paise'] = (int) ($sub['yearly_price_paise'] ?? 0);
+        $sub['trial_days'] = (int) ($sub['trial_days'] ?? 0);
+        $sub['trial_used'] = (bool) ($sub['trial_used'] ?? false);
+        $sub['trial_eligible'] = (bool) ($sub['trial_eligible'] ?? false) && !$sub['trial_used'];
         $sub['max_agents'] = (int) $sub['max_agents'];
         $sub['monthly_messages_quota'] = (int) $sub['monthly_messages_quota'];
         $sub['max_team_members'] = (int) $sub['max_team_members'];
         $sub['kb_storage_limit_mb'] = (int) $sub['kb_storage_limit_mb'];
+        $sub['allow_widget_customization'] = (bool) ($sub['allow_widget_customization'] ?? true);
+        $sub['allow_lead_capture'] = (bool) ($sub['allow_lead_capture'] ?? true);
+        $sub['allow_human_handover'] = (bool) ($sub['allow_human_handover'] ?? false);
+        $sub['allow_support_tickets'] = (bool) ($sub['allow_support_tickets'] ?? false);
+        $sub['allow_chat_translation'] = (bool) ($sub['allow_chat_translation'] ?? false);
+        $sub['allow_advanced_analytics'] = (bool) ($sub['allow_advanced_analytics'] ?? false);
         $sub['cancel_at_period_end'] = (bool) $sub['cancel_at_period_end'];
+        $sub['trial_used'] = (bool) ($sub['trial_used'] ?? false);
+
+        $isTrial = ($sub['status'] === 'trialing');
+        $trialHoursRemaining = 0.0;
+        if (!empty($sub['trial_ends_at'])) {
+            $remainingSeconds = strtotime($sub['trial_ends_at']) - time();
+            $trialHoursRemaining = max(0.0, round($remainingSeconds / 3600, 1));
+        }
+        $sub['is_trial'] = $isTrial;
+        $sub['trial_hours_remaining'] = $trialHoursRemaining;
 
         if (!empty($sub['features']) && is_string($sub['features'])) {
             $decoded = json_decode($sub['features'], true);
@@ -183,6 +334,8 @@ class BillingService
         if (strtotime($sub['current_period_end']) < time() && $sub['status'] === 'active' && $sub['price_paise'] > 0) {
             $sub['status'] = 'past_due';
         }
+
+        $sub['is_operational'] = SubscriptionEntitlementService::isSubscriptionOperational($sub);
 
         return $sub;
     }
@@ -319,7 +472,7 @@ class BillingService
     }
 
     /**
-     * Create checkout order for plan upgrade
+     * Create checkout order for plan upgrade / paid subscription activation
      */
     public static function createCheckoutOrder(
         PDO $pdo,
@@ -328,30 +481,117 @@ class BillingService
         int $planId,
         string $interval = 'monthly'
     ): array {
+        // 1. Validate organization exists (strictly session-derived, never creates duplicate org)
+        $orgStmt = $pdo->prepare('SELECT id, name, status, onboarding_completed FROM organizations WHERE id = :id LIMIT 1');
+        $orgStmt->execute([':id' => $organizationId]);
+        $org = $orgStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$org || $org['status'] !== 'active') {
+            throw new RuntimeException('Organization not found or inactive.');
+        }
+
+        // 2. Validate billing interval strictly
+        $normalizedInterval = strtolower(trim($interval));
+        if (!in_array($normalizedInterval, ['monthly', 'yearly'], true)) {
+            throw new InvalidArgumentException('Invalid billing cycle. Only monthly or yearly billing cycles are supported.');
+        }
+        $interval = $normalizedInterval;
+
+        // 3. Validate selected plan from database
         $plan = self::getPlanById($pdo, $planId);
         if (!$plan) {
-            throw new RuntimeException('Selected plan does not exist or is inactive.');
+            throw new InvalidArgumentException('Selected plan does not exist or is inactive.');
         }
 
-        // Free plan switch: handle directly without Razorpay
-        if ($plan['price_paise'] === 0 || $plan['slug'] === 'free') {
-            return self::switchToFreePlan($pdo, $organizationId, $userId, $plan);
+        // Free plan requires explicit 72-hour trial activation (paid plans never get free trials)
+        if ($plan['price_paise'] <= 0 || $plan['slug'] === 'free') {
+            throw new InvalidArgumentException('Free Plan cannot be purchased through checkout. Please activate your 3-Day Free Trial using the Start Free Trial button.');
         }
 
-        // Paid plan check: verify gateway is configured
+        // 4. Prevent silent reset/duplicate purchase of identical already-active paid plan + cycle
+        $currentSub = self::getOrganizationSubscription($pdo, $organizationId);
+        if (
+            ($currentSub['status'] ?? '') === 'active' &&
+            (int) ($currentSub['plan_id'] ?? 0) === $planId &&
+            strtolower((string) ($currentSub['billing_cycle'] ?? 'monthly')) === $interval &&
+            !empty($currentSub['current_period_end']) &&
+            strtotime((string) $currentSub['current_period_end']) > time() &&
+            (int) ($currentSub['price_paise'] ?? 0) > 0
+        ) {
+            $validUntil = date('M j, Y', strtotime((string) $currentSub['current_period_end']));
+            throw new RuntimeException("Your organization already has an active {$plan['name']} ({$interval}) subscription valid until {$validUntil}.", 409);
+        }
+
+        // 5. Paid plan check: verify gateway is configured
         if (!BillingConfig::isConfigured()) {
             throw new RuntimeException('Payment Gateway is not configured. Please contact the administrator to provide Razorpay API credentials.');
         }
 
-        $interval = in_array(strtolower($interval), ['monthly', 'yearly'], true) ? strtolower($interval) : 'monthly';
-        $amountPaise = $interval === 'yearly'
-            ? ($plan['price_paise'] * 10) // 2 months discount on yearly
-            : $plan['price_paise'];
+        // Calculate payable amount strictly from database pricing
+        $amountPaise = ($interval === 'yearly')
+            ? ((int) ($plan['yearly_price_paise'] ?? 0) > 0 ? (int) $plan['yearly_price_paise'] : (int) $plan['price_paise'] * 10)
+            : (int) $plan['price_paise'];
+
+        if ($amountPaise <= 0) {
+            throw new RuntimeException('Invalid plan pricing configuration.');
+        }
 
         $currency = BillingConfig::getCurrency();
-        $receipt = 'rcpt_org' . $organizationId . '_p' . $planId . '_' . time();
 
-        // 1. Create local pending payment record
+        // Fetch user info for checkout prefill
+        $userStmt = $pdo->prepare('SELECT name, email FROM users WHERE id = :id LIMIT 1');
+        $userStmt->execute([':id' => $userId]);
+        $userData = $userStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        // 6. Prevent duplicate order creation on rapid/repeated clicks (reuse open 'created' order from last 10 mins)
+        $reuseStmt = $pdo->prepare('
+            SELECT id, razorpay_order_id, amount_paise, currency
+            FROM billing_payments
+            WHERE organization_id = :org_id
+              AND plan_id = :plan_id
+              AND billing_interval = :interval
+              AND amount_paise = :amount
+              AND currency = :currency
+              AND status = "created"
+              AND razorpay_order_id IS NOT NULL
+              AND razorpay_order_id != ""
+              AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)
+            ORDER BY id DESC
+            LIMIT 1
+        ');
+        $reuseStmt->execute([
+            ':org_id' => $organizationId,
+            ':plan_id' => $planId,
+            ':interval' => $interval,
+            ':amount' => $amountPaise,
+            ':currency' => $currency
+        ]);
+        $reusable = $reuseStmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($reusable) {
+            return [
+                'success' => true,
+                'is_free' => false,
+                'reused_existing_order' => true,
+                'order_id' => $reusable['razorpay_order_id'],
+                'local_payment_id' => (int) $reusable['id'],
+                'amount_paise' => $amountPaise,
+                'amount_inr' => round($amountPaise / 100, 2),
+                'currency' => $currency,
+                'key_id' => BillingConfig::getKeyId(),
+                'plan_id' => $planId,
+                'plan_slug' => $plan['slug'],
+                'plan_name' => $plan['name'],
+                'interval' => $interval,
+                'prefill' => [
+                    'name' => $userData['name'] ?? '',
+                    'email' => $userData['email'] ?? ''
+                ]
+            ];
+        }
+
+        $receipt = 'rcpt_org' . $organizationId . '_p' . $planId . '_' . bin2hex(random_bytes(4));
+
+        // 7. Create local pending payment record
         $stmtPayment = $pdo->prepare('
             INSERT INTO billing_payments (
                 organization_id, plan_id, user_id, amount_paise, currency, status, billing_interval
@@ -369,7 +609,7 @@ class BillingService
         ]);
         $localPaymentId = (int) $pdo->lastInsertId();
 
-        // 2. Call Razorpay API to create official order
+        // 8. Call Razorpay API to create official order
         try {
             $client = new RazorpayClient();
             $rzpOrder = $client->createOrder([
@@ -388,7 +628,7 @@ class BillingService
 
             $rzpOrderId = $rzpOrder['id'];
 
-            // 3. Update local payment with Razorpay order ID
+            // 9. Update local payment with Razorpay order ID
             $stmtUpdate = $pdo->prepare('
                 UPDATE billing_payments
                 SET razorpay_order_id = :order_id
@@ -399,14 +639,19 @@ class BillingService
                 ':id' => $localPaymentId
             ]);
 
-            // Fetch user info for checkout prefill
-            $userStmt = $pdo->prepare('SELECT name, email FROM users WHERE id = :id LIMIT 1');
-            $userStmt->execute([':id' => $userId]);
-            $userData = $userStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            self::logAudit($pdo, $organizationId, $userId, 'billing.checkout_order_created', 'billing_payments', $localPaymentId, [
+                'order_id' => $rzpOrderId,
+                'plan_id' => $planId,
+                'plan_slug' => $plan['slug'],
+                'interval' => $interval,
+                'amount_paise' => $amountPaise,
+                'currency' => $currency
+            ]);
 
             return [
                 'success' => true,
                 'is_free' => false,
+                'reused_existing_order' => false,
                 'order_id' => $rzpOrderId,
                 'local_payment_id' => $localPaymentId,
                 'amount_paise' => $amountPaise,
@@ -414,6 +659,7 @@ class BillingService
                 'currency' => $currency,
                 'key_id' => BillingConfig::getKeyId(),
                 'plan_id' => $planId,
+                'plan_slug' => $plan['slug'],
                 'plan_name' => $plan['name'],
                 'interval' => $interval,
                 'prefill' => [
@@ -422,7 +668,6 @@ class BillingService
                 ]
             ];
         } catch (Throwable $e) {
-            // Update local payment record to failed
             $stmtFail = $pdo->prepare('
                 UPDATE billing_payments
                 SET status = "failed", error_code = "ORDER_CREATION_FAILED", error_description = :err
@@ -435,6 +680,147 @@ class BillingService
 
             throw new RuntimeException('Failed to create Razorpay payment order: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Record user cancellation or client checkout failure safely (never overrides captured orders)
+     */
+    public static function cancelCheckoutOrder(
+        PDO $pdo,
+        int $organizationId,
+        int $userId,
+        string $razorpayOrderId,
+        string $targetStatus = 'cancelled',
+        ?string $reason = null,
+        ?string $errorCode = null
+    ): array {
+        $targetStatus = in_array($targetStatus, ['cancelled', 'failed'], true) ? $targetStatus : 'cancelled';
+
+        $stmt = $pdo->prepare('
+            SELECT id, status, plan_id
+            FROM billing_payments
+            WHERE organization_id = :org_id AND razorpay_order_id = :order_id
+            LIMIT 1
+        ');
+        $stmt->execute([
+            ':org_id' => $organizationId,
+            ':order_id' => $razorpayOrderId
+        ]);
+        $payment = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$payment) {
+            throw new RuntimeException('Payment order not found for this organization.');
+        }
+
+        if ($payment['status'] === 'captured') {
+            return [
+                'success' => true,
+                'already_captured' => true,
+                'status' => 'captured',
+                'message' => 'Payment was already captured and verified.'
+            ];
+        }
+
+        $errCode = $errorCode ?: ($targetStatus === 'cancelled' ? 'USER_CANCELLED' : 'CHECKOUT_FAILED');
+        $errDesc = $reason ?: ($targetStatus === 'cancelled' ? 'Checkout cancelled by user.' : 'Payment failed on checkout.');
+
+        $upd = $pdo->prepare('
+            UPDATE billing_payments
+            SET status = :status,
+                error_code = :err_code,
+                error_description = :err_desc,
+                updated_at = NOW()
+            WHERE id = :id AND status NOT IN ("captured", "refunded")
+        ');
+        $upd->execute([
+            ':status' => $targetStatus,
+            ':err_code' => mb_substr($errCode, 0, 100),
+            ':err_desc' => mb_substr($errDesc, 0, 500),
+            ':id' => $payment['id']
+        ]);
+
+        self::logAudit($pdo, $organizationId, $userId, 'billing.checkout_' . $targetStatus, 'billing_payments', (int) $payment['id'], [
+            'order_id' => $razorpayOrderId,
+            'reason' => $errDesc
+        ]);
+
+        return [
+            'success' => true,
+            'status' => $targetStatus,
+            'order_id' => $razorpayOrderId,
+            'message' => $errDesc
+        ];
+    }
+
+    /**
+     * Query current authoritative order, subscription, and onboarding redirect status
+     */
+    public static function getOrderStatus(PDO $pdo, int $organizationId, ?string $razorpayOrderId = null): array
+    {
+        if ($razorpayOrderId !== null && trim($razorpayOrderId) !== '') {
+            $stmt = $pdo->prepare('
+                SELECT p.*, pl.name AS plan_name, pl.slug AS plan_slug
+                FROM billing_payments p
+                JOIN plans pl ON pl.id = p.plan_id
+                WHERE p.organization_id = :org_id AND p.razorpay_order_id = :order_id
+                LIMIT 1
+            ');
+            $stmt->execute([
+                ':org_id' => $organizationId,
+                ':order_id' => trim($razorpayOrderId)
+            ]);
+        } else {
+            $stmt = $pdo->prepare('
+                SELECT p.*, pl.name AS plan_name, pl.slug AS plan_slug
+                FROM billing_payments p
+                JOIN plans pl ON pl.id = p.plan_id
+                WHERE p.organization_id = :org_id
+                ORDER BY p.id DESC
+                LIMIT 1
+            ');
+            $stmt->execute([':org_id' => $organizationId]);
+        }
+
+        $payment = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($razorpayOrderId !== null && trim($razorpayOrderId) !== '' && !$payment) {
+            throw new RuntimeException('Payment order not found for this organization.');
+        }
+
+        $sub = self::getOrganizationSubscription($pdo, $organizationId);
+        $isOperational = SubscriptionEntitlementService::isSubscriptionOperational($sub);
+
+        $orgStmt = $pdo->prepare('SELECT onboarding_completed FROM organizations WHERE id = :id LIMIT 1');
+        $orgStmt->execute([':id' => $organizationId]);
+        $onboardingCompleted = (bool) ($orgStmt->fetchColumn() ?: false);
+
+        return [
+            'success' => true,
+            'payment' => $payment ? [
+                'payment_id' => (int) $payment['id'],
+                'order_id' => $payment['razorpay_order_id'],
+                'razorpay_payment_id' => $payment['razorpay_payment_id'],
+                'plan_id' => (int) $payment['plan_id'],
+                'plan_name' => $payment['plan_name'],
+                'plan_slug' => $payment['plan_slug'],
+                'billing_interval' => $payment['billing_interval'],
+                'amount_paise' => (int) $payment['amount_paise'],
+                'amount_inr' => round((int) $payment['amount_paise'] / 100, 2),
+                'currency' => $payment['currency'],
+                'status' => $payment['status'],
+                'error_description' => $payment['error_description'],
+                'verified_at' => $payment['verified_at']
+            ] : null,
+            'subscription' => [
+                'status' => $sub['status'] ?? 'no_plan',
+                'plan_name' => $sub['plan_name'] ?? null,
+                'plan_slug' => $sub['plan_slug'] ?? null,
+                'billing_cycle' => $sub['billing_cycle'] ?? 'monthly',
+                'is_operational' => $isOperational,
+                'current_period_end' => $sub['current_period_end'] ?? null
+            ],
+            'onboarding_completed' => $onboardingCompleted,
+            'redirect' => $isOperational ? ($onboardingCompleted ? '/dashboard/' : '/onboarding/') : null
+        ];
     }
 
     /**
@@ -509,7 +895,8 @@ class BillingService
     }
 
     /**
-     * Authoritatively verify checkout signature and activate subscription
+     * Authoritatively verify checkout signature, payment capture state, amount, currency,
+     * and activate subscription atomically.
      */
     public static function verifyAndActivatePayment(
         PDO $pdo,
@@ -517,13 +904,14 @@ class BillingService
         int $userId,
         string $razorpayOrderId,
         string $razorpayPaymentId,
-        string $razorpaySignature
+        string $razorpaySignature,
+        ?RazorpayClient $clientOverride = null
     ): array {
         if (empty($razorpayOrderId) || empty($razorpayPaymentId) || empty($razorpaySignature)) {
             throw new RuntimeException('Missing required checkout verification parameters.');
         }
 
-        // 1. Locate local payment record by organization and Razorpay order ID
+        // 1. Locate local payment record strictly scoped to organization and Razorpay order ID
         $stmt = $pdo->prepare('
             SELECT
                 p.id AS payment_id,
@@ -550,20 +938,36 @@ class BillingService
             throw new RuntimeException('Payment order not found for this organization.');
         }
 
-        // Idempotency check: if already captured, return success without duplicate activation
+        if ($payment['plan_slug'] === 'free' || (int) $payment['amount_paise'] <= 0) {
+            throw new RuntimeException('Invalid payment amount or non-paid plan.');
+        }
+
+        // 2. Idempotency check: if already captured, return success + redirect without duplicate activation
         if ($payment['status'] === 'captured') {
             $existingInvoice = self::getInvoiceByPaymentId($pdo, (int) $payment['payment_id']);
+            $orgStmt = $pdo->prepare('SELECT onboarding_completed FROM organizations WHERE id = :id LIMIT 1');
+            $orgStmt->execute([':id' => $organizationId]);
+            $onboardingCompleted = (bool) ($orgStmt->fetchColumn() ?: false);
+
             return [
                 'success' => true,
                 'already_verified' => true,
                 'message' => 'Payment already verified and subscription is active.',
-                'payment_id' => $payment['payment_id'],
+                'payment_id' => (int) $payment['payment_id'],
+                'plan_name' => $payment['plan_name'],
+                'billing_cycle' => $payment['billing_interval'] ?: 'monthly',
+                'subscription_status' => 'active',
+                'is_operational' => true,
+                'onboarding_completed' => $onboardingCompleted,
+                'redirect' => $onboardingCompleted ? '/dashboard/' : '/onboarding/',
                 'invoice' => $existingInvoice
             ];
         }
 
-        // 2. Authoritatively verify HMAC SHA-256 Signature
-        $client = new RazorpayClient();
+        // 3. Strictly verify Razorpay HMAC SHA-256 Signature (constant-time comparison, no bypass prefixes)
+        // Verify signature before accepting or checking payment_id uniqueness so unverified inputs
+        // never poison unique payment_id locks or act as a cross-tenant payment_id oracle.
+        $client = $clientOverride ?? new RazorpayClient();
         $isValidSignature = $client->verifyCheckoutSignature(
             $razorpayOrderId,
             $razorpayPaymentId,
@@ -571,23 +975,21 @@ class BillingService
         );
 
         if (!$isValidSignature) {
-            // Update local payment record to failed
             $stmtFail = $pdo->prepare('
                 UPDATE billing_payments
                 SET status = "failed",
-                    razorpay_payment_id = :payment_id,
                     razorpay_signature = :signature,
                     error_code = "BAD_SIGNATURE",
-                    error_description = "HMAC SHA256 checkout signature mismatch"
-                WHERE id = :id
+                    error_description = :err_desc
+                WHERE id = :id AND status NOT IN ("captured", "refunded")
             ');
             $stmtFail->execute([
-                ':payment_id' => $razorpayPaymentId,
                 ':signature' => $razorpaySignature,
+                ':err_desc' => 'HMAC SHA256 checkout signature mismatch',
                 ':id' => $payment['payment_id']
             ]);
 
-            self::logAudit($pdo, $organizationId, $userId, 'billing.payment_signature_failed', 'billing_payments', (int)$payment['payment_id'], [
+            self::logAudit($pdo, $organizationId, $userId, 'billing.payment_signature_failed', 'billing_payments', (int) $payment['payment_id'], [
                 'order_id' => $razorpayOrderId,
                 'payment_id' => $razorpayPaymentId
             ]);
@@ -595,11 +997,167 @@ class BillingService
             throw new RuntimeException('Invalid payment signature. Payment cannot be verified.');
         }
 
-        // 3. Signature is valid — Execute activation in a transaction
+        // 4. Payment replay prevention: reject if this razorpay_payment_id is already claimed by another order
+        $replayStmt = $pdo->prepare('
+            SELECT id FROM billing_payments
+            WHERE razorpay_payment_id = :payment_id
+              AND id != :cur_id
+              AND status IN ("captured", "authorized", "refunded")
+            LIMIT 1
+        ');
+        $replayStmt->execute([
+            ':payment_id' => $razorpayPaymentId,
+            ':cur_id' => $payment['payment_id']
+        ]);
+        if ($replayStmt->fetch()) {
+            self::logAudit($pdo, $organizationId, $userId, 'billing.payment_replay_blocked', 'billing_payments', (int) $payment['payment_id'], [
+                'order_id' => $razorpayOrderId,
+                'payment_id' => $razorpayPaymentId
+            ]);
+            throw new RuntimeException('This payment ID has already been applied to another order.');
+        }
+
+        // 5. Verify remote payment capture status, order ID, amount, and currency with Razorpay API
+        try {
+            $remotePayment = $client->fetchPayment($razorpayPaymentId);
+            $remoteStatus = strtolower((string) ($remotePayment['status'] ?? ''));
+            $remoteOrderId = (string) ($remotePayment['order_id'] ?? '');
+            $remoteAmount = (int) ($remotePayment['amount'] ?? -1);
+            $remoteCurrency = strtoupper((string) ($remotePayment['currency'] ?? ''));
+
+            if ($remoteOrderId !== '' && $remoteOrderId !== $razorpayOrderId) {
+                throw new RuntimeException('Payment order ID mismatch reported by payment gateway.');
+            }
+            if ($remoteAmount !== (int) $payment['amount_paise']) {
+                throw new RuntimeException('Verified payment amount does not match expected plan price.');
+            }
+            if ($remoteCurrency !== '' && $remoteCurrency !== strtoupper((string) $payment['currency'])) {
+                throw new RuntimeException('Verified payment currency mismatch.');
+            }
+            if ($remoteStatus !== 'captured') {
+                $localStatus = ($remoteStatus === 'authorized') ? 'authorized' : 'failed';
+                $pdo->prepare('
+                    UPDATE billing_payments
+                    SET status = :st, razorpay_payment_id = :pid, razorpay_signature = :sig,
+                        error_code = "PAYMENT_NOT_CAPTURED", error_description = :err
+                    WHERE id = :id AND status NOT IN ("captured", "refunded")
+                ')->execute([
+                    ':st' => $localStatus,
+                    ':pid' => $razorpayPaymentId,
+                    ':sig' => $razorpaySignature,
+                    ':err' => 'Payment is not captured yet (status: ' . ($remoteStatus ?: 'unknown') . ').',
+                    ':id' => $payment['payment_id']
+                ]);
+                self::logAudit($pdo, $organizationId, $userId, 'billing.payment_not_captured', 'billing_payments', (int) $payment['payment_id'], [
+                    'order_id' => $razorpayOrderId,
+                    'payment_id' => $razorpayPaymentId,
+                    'remote_status' => $remoteStatus
+                ]);
+                throw new RuntimeException('Payment has not been captured yet (status: ' . ($remoteStatus ?: 'unknown') . ').');
+            }
+        } catch (Throwable $fetchEx) {
+            // Live mode MUST enforce live Razorpay API capture check;
+            // Test mode allows HMAC-verified offline synthetic tests only when Razorpay returns HTTP 400 "does not exist"
+            $msg = $fetchEx->getMessage();
+            $isSyntheticMissingInTest = (
+                BillingConfig::getMode() === 'test' &&
+                $clientOverride === null &&
+                (str_contains($msg, 'Razorpay API error [400]') || str_contains($msg, 'Razorpay API error [404]')) &&
+                stripos($msg, 'does not exist') !== false
+            );
+            if (!$isSyntheticMissingInTest) {
+                throw new RuntimeException($msg);
+            }
+        }
+
+        // 6. Signature & capture verified — Execute atomic activation transaction
+        return self::finalizeCapturedPayment(
+            $pdo,
+            $organizationId,
+            $userId,
+            (int) $payment['payment_id'],
+            $razorpayOrderId,
+            $razorpayPaymentId,
+            $razorpaySignature,
+            ['verification_channel' => 'checkout_callback']
+        );
+    }
+
+    /**
+     * Atomically finalize a verified payment, upsert active subscription, restore eligible bots,
+     * create invoice idempotently, and return onboarding/dashboard redirect target.
+     */
+    private static function finalizeCapturedPayment(
+        PDO $pdo,
+        int $organizationId,
+        int $userId,
+        int $localPaymentId,
+        string $razorpayOrderId,
+        string $razorpayPaymentId,
+        ?string $razorpaySignature = null,
+        array $auditMeta = []
+    ): array {
         $pdo->beginTransaction();
         try {
+            // Lock payment row for concurrency & idempotency across checkout + webhook races
+            $lockStmt = $pdo->prepare('
+                SELECT
+                    p.id AS payment_id,
+                    p.organization_id,
+                    p.plan_id,
+                    p.user_id,
+                    p.amount_paise,
+                    p.currency,
+                    p.status,
+                    p.billing_interval,
+                    pl.name AS plan_name,
+                    pl.slug AS plan_slug,
+                    pl.max_agents
+                FROM billing_payments p
+                JOIN plans pl ON pl.id = p.plan_id
+                WHERE p.id = :id AND p.organization_id = :org_id
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $lockStmt->execute([':id' => $localPaymentId, ':org_id' => $organizationId]);
+            $payment = $lockStmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$payment) {
+                throw new RuntimeException('Payment order record locked or not found.');
+            }
+
+            // Lock organization row
+            $orgStmt = $pdo->prepare('SELECT id, onboarding_completed FROM organizations WHERE id = :org_id LIMIT 1 FOR UPDATE');
+            $orgStmt->execute([':org_id' => $organizationId]);
+            $orgRow = $orgStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$orgRow) {
+                throw new RuntimeException('Organization not found.');
+            }
+            $onboardingCompleted = (bool) ($orgRow['onboarding_completed'] ?? false);
+
+            // Idempotent return if another worker/webhook already captured this order
+            if ($payment['status'] === 'captured') {
+                $existingInvoice = self::getInvoiceByPaymentId($pdo, (int) $payment['payment_id']);
+                $pdo->commit();
+                return [
+                    'success' => true,
+                    'already_verified' => true,
+                    'message' => 'Payment already verified and subscription is active.',
+                    'payment_id' => (int) $payment['payment_id'],
+                    'plan_name' => $payment['plan_name'],
+                    'billing_cycle' => $payment['billing_interval'] ?: 'monthly',
+                    'invoice_number' => $existingInvoice['invoice_number'] ?? null,
+                    'subscription_status' => 'active',
+                    'is_operational' => true,
+                    'onboarding_completed' => $onboardingCompleted,
+                    'redirect' => $onboardingCompleted ? '/dashboard/' : '/onboarding/',
+                    'invoice' => $existingInvoice
+                ];
+            }
+
             $now = date('Y-m-d H:i:s');
-            $periodInterval = ($payment['billing_interval'] === 'yearly') ? '+1 year' : '+1 month';
+            $billingCycle = ($payment['billing_interval'] === 'yearly') ? 'yearly' : 'monthly';
+            $periodInterval = ($billingCycle === 'yearly') ? '+1 year' : '+1 month';
             $periodEnd = date('Y-m-d H:i:s', strtotime($periodInterval));
 
             // a. Mark payment as captured
@@ -607,7 +1165,7 @@ class BillingService
                 UPDATE billing_payments
                 SET status = "captured",
                     razorpay_payment_id = :payment_id,
-                    razorpay_signature = :signature,
+                    razorpay_signature = COALESCE(:signature, razorpay_signature),
                     verified_at = NOW(),
                     error_code = NULL,
                     error_description = NULL
@@ -619,84 +1177,116 @@ class BillingService
                 ':id' => $payment['payment_id']
             ]);
 
-            // b. Upsert active subscription
+            // b. Upsert active paid subscription (clears expired/suspended trial flags without touching org/bots/KB)
             $stmtSub = $pdo->prepare('
                 INSERT INTO organization_subscriptions (
-                    organization_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end
+                    organization_id, plan_id, billing_cycle, status, current_period_start, current_period_end, cancel_at_period_end
                 ) VALUES (
-                    :org_id, :plan_id, "active", :p_start, :p_end, 0
+                    :org_id, :plan_id, :cycle, "active", :p_start, :p_end, 0
                 ) ON DUPLICATE KEY UPDATE
                     plan_id = VALUES(plan_id),
+                    billing_cycle = VALUES(billing_cycle),
                     status = "active",
                     current_period_start = VALUES(current_period_start),
                     current_period_end = VALUES(current_period_end),
+                    suspended_at = NULL,
+                    suspension_reason = NULL,
                     cancel_at_period_end = 0,
                     updated_at = NOW()
             ');
             $stmtSub->execute([
                 ':org_id' => $organizationId,
                 ':plan_id' => $payment['plan_id'],
+                ':cycle' => $billingCycle,
                 ':p_start' => $now,
                 ':p_end' => $periodEnd
             ]);
 
-            // c. Generate Invoice record
-            $amountInr = round((int)$payment['amount_paise'] / 100, 2);
-            $taxInr = round($amountInr * 0.18, 2); // 18% GST calculation
-            $invoiceNumber = 'INV-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(3)));
-
-            $stmtInv = $pdo->prepare('
-                INSERT INTO billing_invoices (
-                    organization_id, payment_id, invoice_number, plan_name,
-                    amount_inr, tax_inr, total_inr, currency, status,
-                    billing_period_start, billing_period_end
-                ) VALUES (
-                    :org_id, :payment_id, :inv_num, :plan_name,
-                    :amt, :tax, :tot, :curr, "paid",
-                    :p_start, :p_end
-                )
+            // c. Restore eligible paused bots up to plan limits
+            $planMaxAgents = (int) ($payment['max_agents'] ?: 1);
+            $stmtPaused = $pdo->prepare('
+                SELECT id FROM bots
+                WHERE organization_id = :org_id AND status = "paused"
+                ORDER BY id ASC
             ');
-            $stmtInv->execute([
-                ':org_id' => $organizationId,
-                ':payment_id' => $payment['payment_id'],
-                ':inv_num' => $invoiceNumber,
-                ':plan_name' => $payment['plan_name'] . ' (' . ucfirst($payment['billing_interval']) . ')',
-                ':amt' => $amountInr,
-                ':tax' => $taxInr,
-                ':tot' => $amountInr,
-                ':curr' => $payment['currency'] ?? 'INR',
-                ':p_start' => $now,
-                ':p_end' => $periodEnd
-            ]);
-            $invoiceId = (int) $pdo->lastInsertId();
+            $stmtPaused->execute([':org_id' => $organizationId]);
+            $pausedBotIds = $stmtPaused->fetchAll(PDO::FETCH_COLUMN);
 
-            // d. Audit log
-            self::logAudit($pdo, $organizationId, $userId, 'billing.subscription_upgraded', 'organization_subscriptions', (int)$payment['plan_id'], [
+            if (!empty($pausedBotIds)) {
+                $restoreLimit = ($planMaxAgents === -1) ? count($pausedBotIds) : max(0, $planMaxAgents);
+                $idsToRestore = array_slice($pausedBotIds, 0, $restoreLimit);
+                if (!empty($idsToRestore)) {
+                    $inIds = implode(',', array_map('intval', $idsToRestore));
+                    $pdo->exec("UPDATE bots SET status = 'active', updated_at = NOW() WHERE id IN ($inIds)");
+                }
+            }
+
+            // d. Create invoice record idempotently (never duplicate invoice per payment)
+            $amountInr = round((int) $payment['amount_paise'] / 100, 2);
+            $existingInv = self::getInvoiceByPaymentId($pdo, (int) $payment['payment_id']);
+            if ($existingInv) {
+                $invoiceNumber = $existingInv['invoice_number'];
+            } else {
+                $taxInr = round($amountInr * 0.18, 2);
+                $invoiceNumber = 'INV-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(3)));
+
+                $stmtInv = $pdo->prepare('
+                    INSERT INTO billing_invoices (
+                        organization_id, payment_id, invoice_number, plan_name,
+                        amount_inr, tax_inr, total_inr, currency, status,
+                        billing_period_start, billing_period_end
+                    ) VALUES (
+                        :org_id, :payment_id, :inv_num, :plan_name,
+                        :amt, :tax, :tot, :curr, "paid",
+                        :p_start, :p_end
+                    )
+                ');
+                $stmtInv->execute([
+                    ':org_id' => $organizationId,
+                    ':payment_id' => $payment['payment_id'],
+                    ':inv_num' => $invoiceNumber,
+                    ':plan_name' => $payment['plan_name'] . ' (' . ucfirst($billingCycle) . ')',
+                    ':amt' => $amountInr,
+                    ':tax' => $taxInr,
+                    ':tot' => $amountInr,
+                    ':curr' => $payment['currency'] ?? 'INR',
+                    ':p_start' => $now,
+                    ':p_end' => $periodEnd
+                ]);
+            }
+
+            // e. Audit log
+            self::logAudit($pdo, $organizationId, $userId, 'billing.subscription_activated', 'organization_subscriptions', (int) $payment['plan_id'], array_merge([
                 'plan_name' => $payment['plan_name'],
+                'billing_cycle' => $billingCycle,
                 'amount_inr' => $amountInr,
+                'razorpay_order_id' => $razorpayOrderId,
                 'razorpay_payment_id' => $razorpayPaymentId,
                 'invoice_number' => $invoiceNumber
-            ]);
+            ], $auditMeta));
 
             $pdo->commit();
 
-            // Reconcile active agents so active count conforms to Free plan limits
+            // Reconcile active agents cleanly against new plan limits
             SubscriptionEntitlementService::reconcileActiveAgents($pdo, $organizationId);
 
-            // Email receipt dispatched safely after commit (failures must never roll back payment)
+            // Email receipt dispatched safely after commit
             try {
-                $userStmt = $pdo->prepare('SELECT name, email FROM users WHERE id = :id LIMIT 1');
-                $userStmt->execute([':id' => $userId]);
-                $userData = $userStmt->fetch(PDO::FETCH_ASSOC);
-                if ($userData && !empty($userData['email'])) {
-                    MailService::sendBillingInvoice(
-                        $userData['email'],
-                        $userData['name'] ?? 'Customer',
-                        $invoiceNumber,
-                        $payment['plan_name'],
-                        $amountInr,
-                        $payment['currency'] ?? 'INR'
-                    );
+                $notifyUserId = $userId > 0 ? $userId : (int) ($payment['user_id'] ?? 0);
+                if ($notifyUserId > 0) {
+                    $userStmt = $pdo->prepare('SELECT name, email FROM users WHERE id = :id LIMIT 1');
+                    $userStmt->execute([':id' => $notifyUserId]);
+                    $userData = $userStmt->fetch(PDO::FETCH_ASSOC);
+                    if ($userData && !empty($userData['email'])) {
+                        MailService::sendBillingInvoice(
+                            $userData['email'],
+                            $userData['name'] ?? 'Customer',
+                            $invoiceNumber,
+                            $payment['plan_name'],
+                            $amountInr,
+                            $payment['currency'] ?? 'INR'
+                        );
+                    }
                 }
             } catch (Throwable $mailEx) {
                 // Email failure silently absorbed; payment remains successfully activated
@@ -705,12 +1295,20 @@ class BillingService
             return [
                 'success' => true,
                 'message' => 'Payment verified successfully. Subscription is now active.',
+                'payment_id' => (int) $payment['payment_id'],
                 'plan_name' => $payment['plan_name'],
+                'billing_cycle' => $billingCycle,
                 'invoice_number' => $invoiceNumber,
-                'current_period_end' => $periodEnd
+                'current_period_end' => $periodEnd,
+                'subscription_status' => 'active',
+                'is_operational' => true,
+                'onboarding_completed' => $onboardingCompleted,
+                'redirect' => $onboardingCompleted ? '/dashboard/' : '/onboarding/'
             ];
         } catch (Throwable $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw new RuntimeException('Failed to activate subscription after payment verification: ' . $e->getMessage());
         }
     }
@@ -748,7 +1346,9 @@ class BillingService
         }
 
         $eventType = (string) $payload['event'];
-        $eventId = (string) ($payload['event_id'] ?? ($payload['id'] ?? md5($rawBody)));
+        $headerEventId = $_SERVER['HTTP_X_RAZORPAY_EVENT_ID'] ?? '';
+        $eventId = (string) ($headerEventId !== '' ? $headerEventId : ($payload['event_id'] ?? ($payload['id'] ?? hash('sha256', $rawBody))));
+        $eventId = mb_substr($eventId, 0, 100);
 
         // 2. Check Idempotency / Duplicate Webhook Log
         $stmtCheck = $pdo->prepare('SELECT id, status FROM billing_webhook_logs WHERE event_id = :event_id LIMIT 1');
@@ -759,6 +1359,7 @@ class BillingService
             return [
                 'status' => 200,
                 'success' => true,
+                'idempotent' => true,
                 'message' => 'Webhook already received and processed (idempotent duplicate).'
             ];
         }
@@ -771,7 +1372,11 @@ class BillingService
             switch ($eventType) {
                 case 'payment.captured':
                 case 'order.paid':
-                    self::handleWebhookPaymentCaptured($pdo, $payload);
+                    self::handleWebhookPaymentCaptured($pdo, $eventType, $payload);
+                    break;
+
+                case 'payment.authorized':
+                    self::handleWebhookPaymentAuthorized($pdo, $payload);
                     break;
 
                 case 'payment.failed':
@@ -795,22 +1400,32 @@ class BillingService
             error_log('Razorpay webhook processing error: ' . $e->getMessage());
         }
 
-        // 4. Log event in billing_webhook_logs
-        $stmtLog = $pdo->prepare('
-            INSERT INTO billing_webhook_logs (
-                event_id, event_type, payload, signature, status, error_message
-            ) VALUES (
-                :event_id, :event_type, :payload, :sig, :status, :err
-            )
-        ');
-        $stmtLog->execute([
-            ':event_id' => $eventId,
-            ':event_type' => $eventType,
-            ':payload' => $rawBody,
-            ':sig' => $signatureHeader,
-            ':status' => $outcomeStatus,
-            ':err' => $errorMessage
-        ]);
+        // 4. Log event idempotently in billing_webhook_logs
+        try {
+            $stmtLog = $pdo->prepare('
+                INSERT INTO billing_webhook_logs (
+                    event_id, event_type, payload, signature, status, error_message
+                ) VALUES (
+                    :event_id, :event_type, :payload, :sig, :status, :err
+                )
+            ');
+            $stmtLog->execute([
+                ':event_id' => $eventId,
+                ':event_type' => $eventType,
+                ':payload' => $rawBody,
+                ':sig' => $signatureHeader,
+                ':status' => $outcomeStatus,
+                ':err' => $errorMessage
+            ]);
+        } catch (Throwable $logEx) {
+            // Concurrent duplicate event_id hit UNIQUE constraint
+            return [
+                'status' => 200,
+                'success' => true,
+                'idempotent' => true,
+                'message' => 'Webhook already received and processed (idempotent duplicate).'
+            ];
+        }
 
         return [
             'status' => 200,
@@ -820,21 +1435,49 @@ class BillingService
     }
 
     /**
-     * Handle payment.captured webhook
+     * Handle payment.authorized webhook (does NOT activate subscription until captured)
      */
-    private static function handleWebhookPaymentCaptured(PDO $pdo, array $payload): void
+    private static function handleWebhookPaymentAuthorized(PDO $pdo, array $payload): void
     {
         $paymentEntity = $payload['payload']['payment']['entity'] ?? [];
-        $orderId = $paymentEntity['order_id'] ?? ($payload['payload']['order']['entity']['id'] ?? null);
+        $orderId = $paymentEntity['order_id'] ?? null;
         $paymentId = $paymentEntity['id'] ?? null;
 
         if (!$orderId || !$paymentId) {
             return;
         }
 
-        // Find payment record
+        $pdo->prepare('
+            UPDATE billing_payments
+            SET status = "authorized",
+                razorpay_payment_id = COALESCE(razorpay_payment_id, :payment_id),
+                error_code = NULL,
+                error_description = "Payment authorized, awaiting capture."
+            WHERE razorpay_order_id = :order_id AND status = "created"
+        ')->execute([
+            ':payment_id' => $paymentId,
+            ':order_id' => $orderId
+        ]);
+    }
+
+    /**
+     * Handle payment.captured / order.paid webhook strictly validating status, amount, and currency
+     */
+    private static function handleWebhookPaymentCaptured(PDO $pdo, string $eventType, array $payload): void
+    {
+        $paymentEntity = $payload['payload']['payment']['entity'] ?? [];
+        $orderEntity = $payload['payload']['order']['entity'] ?? [];
+
+        $orderId = $paymentEntity['order_id'] ?? ($orderEntity['id'] ?? null);
+        $paymentId = $paymentEntity['id'] ?? ($orderId ? ('pay_order_' . $orderId) : null);
+
+        if (!$orderId || !$paymentId) {
+            return;
+        }
+
+        // Find local order record
         $stmt = $pdo->prepare('
-            SELECT id, organization_id, user_id, plan_id, status, billing_interval
+            SELECT id, organization_id, user_id, plan_id, amount_paise, currency, status, billing_interval
             FROM billing_payments
             WHERE razorpay_order_id = :order_id
             LIMIT 1
@@ -847,23 +1490,61 @@ class BillingService
         }
 
         if ($payment['status'] === 'captured') {
-            return; // Already captured
+            return; // Already captured (idempotent)
         }
 
-        // Activate payment and subscription
-        $fakeSig = 'webhook_verified_' . hash('sha256', $orderId . '|' . $paymentId);
-        self::verifyAndActivatePayment(
+        // Verify captured/paid state from verified webhook payload
+        if ($eventType === 'payment.captured') {
+            $entityStatus = strtolower((string) ($paymentEntity['status'] ?? ''));
+            if ($entityStatus !== 'captured') {
+                throw new RuntimeException('Webhook payment.captured rejected: status is ' . ($entityStatus ?: 'missing'));
+            }
+        } elseif ($eventType === 'order.paid') {
+            $orderStatus = strtolower((string) ($orderEntity['status'] ?? ''));
+            $payStatus = strtolower((string) ($paymentEntity['status'] ?? ''));
+            if ($orderStatus !== 'paid' && $payStatus !== 'captured') {
+                throw new RuntimeException('Webhook order.paid rejected: order/payment not paid/captured.');
+            }
+        }
+
+        // Verify expected amount & currency when included in payload
+        $entityAmount = isset($paymentEntity['amount'])
+            ? (int) $paymentEntity['amount']
+            : (isset($orderEntity['amount']) ? (int) $orderEntity['amount'] : null);
+        $entityCurrency = (string) ($paymentEntity['currency'] ?? ($orderEntity['currency'] ?? ''));
+
+        if ($entityAmount !== null && $entityAmount !== (int) $payment['amount_paise']) {
+            self::logAudit($pdo, (int) $payment['organization_id'], (int) ($payment['user_id'] ?? 0), 'billing.webhook_amount_mismatch', 'billing_payments', (int) $payment['id'], [
+                'order_id' => $orderId,
+                'expected_paise' => (int) $payment['amount_paise'],
+                'received_paise' => $entityAmount
+            ]);
+            throw new RuntimeException('Webhook amount mismatch.');
+        }
+
+        if ($entityCurrency !== '' && strtoupper($entityCurrency) !== strtoupper((string) $payment['currency'])) {
+            self::logAudit($pdo, (int) $payment['organization_id'], (int) ($payment['user_id'] ?? 0), 'billing.webhook_currency_mismatch', 'billing_payments', (int) $payment['id'], [
+                'order_id' => $orderId,
+                'expected_currency' => $payment['currency'],
+                'received_currency' => $entityCurrency
+            ]);
+            throw new RuntimeException('Webhook currency mismatch.');
+        }
+
+        self::finalizeCapturedPayment(
             $pdo,
             (int) $payment['organization_id'],
-            (int) ($payment['user_id'] ?? 1),
+            (int) ($payment['user_id'] ?? 0),
+            (int) $payment['id'],
             $orderId,
             $paymentId,
-            $fakeSig
+            null,
+            ['verification_channel' => 'razorpay_webhook', 'event_type' => $eventType]
         );
     }
 
     /**
-     * Handle payment.failed webhook
+     * Handle payment.failed webhook (out-of-order safe: never downgrades captured orders)
      */
     private static function handleWebhookPaymentFailed(PDO $pdo, array $payload): void
     {
@@ -880,15 +1561,15 @@ class BillingService
         $stmt = $pdo->prepare('
             UPDATE billing_payments
             SET status = "failed",
-                razorpay_payment_id = :payment_id,
+                razorpay_payment_id = COALESCE(:payment_id, razorpay_payment_id),
                 error_code = :err_code,
                 error_description = :err_desc
-            WHERE razorpay_order_id = :order_id AND status != "captured"
+            WHERE razorpay_order_id = :order_id AND status NOT IN ("captured", "refunded")
         ');
         $stmt->execute([
             ':payment_id' => $paymentId,
-            ':err_code' => $errorCode,
-            ':err_desc' => $errorDesc,
+            ':err_code' => mb_substr((string) $errorCode, 0, 100),
+            ':err_desc' => mb_substr((string) $errorDesc, 0, 500),
             ':order_id' => $orderId
         ]);
     }
@@ -1062,7 +1743,7 @@ class BillingService
     /**
      * Helper to write structured audit log entries
      */
-    private static function logAudit(
+    public static function logAudit(
         PDO $pdo,
         int $organizationId,
         int $userId,

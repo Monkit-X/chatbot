@@ -12,6 +12,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     $organizationId = SaaSAuth::organizationId();
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $pdo = Database::getConnection();

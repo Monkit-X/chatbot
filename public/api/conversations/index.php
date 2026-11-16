@@ -11,6 +11,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('conversations.view');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
@@ -32,7 +33,7 @@ try {
             COUNT(CASE WHEN c.status = 'open' THEN 1 END) AS count_open,
             COUNT(CASE WHEN c.status = 'resolved' THEN 1 END) AS count_resolved,
             COUNT(CASE WHEN c.assigned_user_id IS NULL THEN 1 END) AS count_unassigned,
-            COUNT(CASE WHEN c.status = 'open' AND c.assigned_user_id IS NOT NULL THEN 1 END) AS count_human,
+            COUNT(CASE WHEN c.status = 'human' OR (c.status = 'open' AND c.assigned_user_id IS NOT NULL) THEN 1 END) AS count_human,
             COUNT(CASE WHEN l.id IS NOT NULL THEN 1 END) AS count_leads
          FROM conversations c
          INNER JOIN bots b ON b.id = c.bot_id
@@ -69,7 +70,7 @@ try {
     } elseif ($tab === 'unassigned') {
         $whereConditions[] = "c.assigned_user_id IS NULL";
     } elseif ($tab === 'human') {
-        $whereConditions[] = "(c.status = 'open' AND c.assigned_user_id IS NOT NULL)";
+        $whereConditions[] = "(c.status = 'human' OR (c.status = 'open' AND c.assigned_user_id IS NOT NULL))";
     } elseif ($tab === 'leads') {
         $whereConditions[] = "lead_sub.id IS NOT NULL";
     }
@@ -78,10 +79,15 @@ try {
     $channel = isset($_GET['channel']) ? strtolower(trim((string)$_GET['channel'])) : 'all';
     if ($channel !== '' && $channel !== 'all') {
         if ($channel === 'website' || $channel === 'widget') {
-            $whereConditions[] = "(lead_sub.source_str IS NULL OR lead_sub.source_str IN ('widget', 'website', 'website chat'))";
+            $whereConditions[] = "(c.channel = 'website' OR (c.channel IS NULL AND (lead_sub.source_str IS NULL OR lead_sub.source_str IN ('widget', 'website', 'website chat'))))";
+        } elseif ($channel === 'whatsapp') {
+            $whereConditions[] = "(c.channel = 'whatsapp' OR lead_sub.source_str LIKE '%whatsapp%')";
+        } elseif ($channel === 'telegram') {
+            $whereConditions[] = "(c.channel = 'telegram' OR lead_sub.source_str LIKE '%telegram%')";
         } else {
-            $whereConditions[] = "lead_sub.source_str LIKE :channel_param";
-            $params[':channel_param'] = '%' . $channel . '%';
+            $whereConditions[] = "(c.channel = :channel_param OR lead_sub.source_str LIKE :channel_param_like)";
+            $params[':channel_param'] = $channel;
+            $params[':channel_param_like'] = '%' . $channel . '%';
         }
     }
 
@@ -90,6 +96,10 @@ try {
     if ($search !== '') {
         $whereConditions[] = "(
             c.title LIKE :search_param
+            OR c.external_chat_id LIKE :search_param
+            OR ct.name LIKE :search_param
+            OR ct.email LIKE :search_param
+            OR ct.phone LIKE :search_param
             OR lead_sub.name LIKE :search_param
             OR lead_sub.email LIKE :search_param
             OR lead_sub.phone LIKE :search_param
@@ -112,11 +122,14 @@ try {
             c.bot_id,
             b.name AS bot_name,
             c.session_id,
+            c.external_chat_id,
+            c.contact_id,
             c.title,
             c.status,
             c.assigned_user_id,
             u.name AS assigned_user_name,
             CASE 
+                WHEN ct.name IS NOT NULL AND TRIM(ct.name) != '' THEN TRIM(ct.name)
                 WHEN lead_sub.id IS NOT NULL AND lead_sub.name IS NOT NULL AND TRIM(lead_sub.name) != '' 
                     THEN TRIM(lead_sub.name)
                 ELSE 'Unknown Visitor'
@@ -126,11 +139,17 @@ try {
                 ELSE 0 
             END AS has_lead,
             lead_sub.id AS lead_id,
-            lead_sub.email AS lead_email,
-            lead_sub.phone AS lead_phone,
+            COALESCE(ct.email, lead_sub.email) AS lead_email,
+            COALESCE(ct.phone, lead_sub.phone) AS lead_phone,
             lead_sub.lead_score,
             lead_sub.status AS lead_status,
-            COALESCE(lead_sub.channel_formatted, 'Website Chat') AS channel,
+            CASE
+                WHEN c.channel = 'whatsapp' THEN 'WhatsApp'
+                WHEN c.channel = 'telegram' THEN 'Telegram'
+                WHEN c.channel = 'website' THEN 'Website Chat'
+                ELSE COALESCE(lead_sub.channel_formatted, 'Website Chat')
+            END AS channel,
+            c.channel AS channel_type,
             c.created_at,
             c.updated_at,
             COUNT(m.id) AS message_count,
@@ -151,6 +170,8 @@ try {
         FROM conversations c
         INNER JOIN bots b
             ON b.id = c.bot_id
+        LEFT JOIN contacts ct
+            ON ct.id = c.contact_id
         LEFT JOIN (
             SELECT 
                 l1.conversation_id,
@@ -185,7 +206,13 @@ try {
             c.id,
             c.bot_id,
             b.name,
+            c.channel,
             c.session_id,
+            c.external_chat_id,
+            c.contact_id,
+            ct.name,
+            ct.email,
+            ct.phone,
             c.title,
             c.status,
             c.assigned_user_id,

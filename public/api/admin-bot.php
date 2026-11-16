@@ -40,9 +40,10 @@ try {
     }
 
     /*
-     * POST — Create or update bot
+     * POST — Create or update bot (Super Admin only)
      */
     if ($method === 'POST') {
+        AdminAuth::requireSuperAdmin();
 
         $input = json_decode(
             file_get_contents('php://input'),
@@ -59,6 +60,8 @@ try {
 
             exit;
         }
+
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $id = isset($input['id']) ? (int) $input['id'] : 0;
         $name = trim((string) ($input['name'] ?? ''));

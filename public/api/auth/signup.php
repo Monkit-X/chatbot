@@ -130,16 +130,8 @@ try {
     ]);
     $stmtSettings->execute([$orgId, $email, $defaultNotifs]);
 
-    // 6. Assign Free Plan Subscription
-    $stmtPlan = $pdo->query("SELECT id FROM plans WHERE slug = 'free' OR name = 'Free' LIMIT 1");
-    $planRow = $stmtPlan->fetch();
-    $freePlanId = $planRow ? (int) $planRow['id'] : 1;
-
-    $stmtSub = $pdo->prepare(
-        'INSERT INTO organization_subscriptions (organization_id, plan_id, status, current_period_start, current_period_end, cancel_at_period_end, created_at, updated_at)
-         VALUES (?, ?, "active", NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR), 0, NOW(), NOW())'
-    );
-    $stmtSub->execute([$orgId, $freePlanId]);
+    // 6. Subscriptions and trials are not auto-assigned on registration.
+    // Customers activate trials or paid plans explicitly.
 
     // 7. Provision Default AI Bot
     $botName = $orgName . ' AI Assistant';
@@ -184,7 +176,7 @@ try {
         'organization_name' => $orgName,
         'email' => $email,
         'bot_id' => $botId,
-        'plan' => 'free'
+        'plan' => 'none'
     ]);
     $stmtAudit->execute([
         $orgId,
@@ -267,7 +259,7 @@ try {
         'success' => true,
         'verification_required' => false,
         'message' => 'Account provisioned successfully!',
-        'redirect' => '/dashboard/',
+        'redirect' => '/',
         'user' => [
             'id' => $userId,
             'name' => $name,

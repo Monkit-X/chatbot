@@ -451,11 +451,12 @@ HTML;
         $timeout = 15;
         $remoteTarget = ($encryption === 'ssl' || $port === 465) ? "ssl://{$host}:{$port}" : "tcp://{$host}:{$port}";
 
+        $isProduction = (getenv('APP_ENV') === 'production');
         $context = stream_context_create([
             'ssl' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false,
-                'allow_self_signed' => true,
+                'verify_peer' => $isProduction,
+                'verify_peer_name' => $isProduction,
+                'allow_self_signed' => !$isProduction,
             ]
         ]);
 

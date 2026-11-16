@@ -15,6 +15,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         initTabs();
         initWidgetFormEvents();
+        initFormEvents();
         initModals();
         loadChannelsOverview();
     });
@@ -26,17 +27,16 @@
     function initTabs() {
         const tabOverviewBtn = document.getElementById('tabOverviewBtn');
         const tabWidgetBtn = document.getElementById('tabWidgetBtn');
-        const overviewSection = document.getElementById('channelsOverviewSection');
-        const widgetSection = document.getElementById('widgetConfigSection');
+        const tabFormsBtn = document.getElementById('tabFormsBtn');
 
-        if (tabOverviewBtn && tabWidgetBtn) {
-            tabOverviewBtn.addEventListener('click', () => {
-                switchToTab('overview');
-            });
-
-            tabWidgetBtn.addEventListener('click', () => {
-                switchToTab('widget');
-            });
+        if (tabOverviewBtn) {
+            tabOverviewBtn.addEventListener('click', () => switchToTab('overview'));
+        }
+        if (tabWidgetBtn) {
+            tabWidgetBtn.addEventListener('click', () => switchToTab('widget'));
+        }
+        if (tabFormsBtn) {
+            tabFormsBtn.addEventListener('click', () => switchToTab('forms'));
         }
     }
 
@@ -44,21 +44,35 @@
         activeTab = tab;
         const tabOverviewBtn = document.getElementById('tabOverviewBtn');
         const tabWidgetBtn = document.getElementById('tabWidgetBtn');
+        const tabFormsBtn = document.getElementById('tabFormsBtn');
         const overviewSection = document.getElementById('channelsOverviewSection');
         const widgetSection = document.getElementById('widgetConfigSection');
+        const formsSection = document.getElementById('formsConfigSection');
 
         if (tab === 'overview') {
             tabOverviewBtn?.classList.add('active');
             tabWidgetBtn?.classList.remove('active');
+            tabFormsBtn?.classList.remove('active');
             if (overviewSection) overviewSection.hidden = false;
             if (widgetSection) widgetSection.hidden = true;
+            if (formsSection) formsSection.hidden = true;
             loadChannelsOverview();
-        } else {
+        } else if (tab === 'widget') {
             tabWidgetBtn?.classList.add('active');
             tabOverviewBtn?.classList.remove('active');
+            tabFormsBtn?.classList.remove('active');
             if (overviewSection) overviewSection.hidden = true;
             if (widgetSection) widgetSection.hidden = false;
+            if (formsSection) formsSection.hidden = true;
             loadWidgetConfig();
+        } else if (tab === 'forms') {
+            tabFormsBtn?.classList.add('active');
+            tabOverviewBtn?.classList.remove('active');
+            tabWidgetBtn?.classList.remove('active');
+            if (overviewSection) overviewSection.hidden = true;
+            if (widgetSection) widgetSection.hidden = true;
+            if (formsSection) formsSection.hidden = false;
+            loadFormsConfig();
         }
     }
 
@@ -314,6 +328,11 @@
             keyDisplay.textContent = data.api_key.public_key;
         }
 
+        const testLink = document.getElementById('testWidgetLink');
+        if (testLink && data.api_key && data.api_key.public_key) {
+            testLink.href = `/widget-sandbox.html?key=${encodeURIComponent(data.api_key.public_key)}`;
+        }
+
         // Form Fields
         const enabledToggle = document.getElementById('widgetEnabledToggle');
         const agentNameInput = document.getElementById('widgetAgentName');
@@ -339,6 +358,24 @@
 
         if (launcherTextInput) launcherTextInput.value = settings.launcher_text || '';
         if (greetingInput) greetingInput.value = settings.greeting_message || data.selected_bot?.welcome_message || 'Hello! How can I help you today?';
+
+        // Dimensions
+        const width = Number(settings.widget_width) || 360;
+        const height = Number(settings.widget_height) || 520;
+        const widthSlider = document.getElementById('widgetWidthSlider');
+        const widthNumber = document.getElementById('widgetWidthNumber');
+        const widthDisplay = document.getElementById('widgetWidthDisplay');
+        const heightSlider = document.getElementById('widgetHeightSlider');
+        const heightNumber = document.getElementById('widgetHeightNumber');
+        const heightDisplay = document.getElementById('widgetHeightDisplay');
+
+        if (widthSlider) widthSlider.value = String(width);
+        if (widthNumber) widthNumber.value = String(width);
+        if (widthDisplay) widthDisplay.textContent = `${width} px`;
+
+        if (heightSlider) heightSlider.value = String(height);
+        if (heightNumber) heightNumber.value = String(height);
+        if (heightDisplay) heightDisplay.textContent = `${height} px`;
 
         renderDomainsList(data.allowed_domains, data.selected_bot?.id);
     }
@@ -443,6 +480,82 @@
         if (posRight && posLeft) {
             posRight.addEventListener('change', updateLivePreview);
             posLeft.addEventListener('change', updateLivePreview);
+        }
+
+        // Dimensions Controls
+        const widthSlider = document.getElementById('widgetWidthSlider');
+        const widthNumber = document.getElementById('widgetWidthNumber');
+        const widthDisplay = document.getElementById('widgetWidthDisplay');
+        const heightSlider = document.getElementById('widgetHeightSlider');
+        const heightNumber = document.getElementById('widgetHeightNumber');
+        const heightDisplay = document.getElementById('widgetHeightDisplay');
+        const resetDimensionsBtn = document.getElementById('btnResetDimensions');
+
+        if (widthSlider && widthNumber) {
+            widthSlider.addEventListener('input', () => {
+                widthNumber.value = widthSlider.value;
+                if (widthDisplay) widthDisplay.textContent = `${widthSlider.value} px`;
+                updateLivePreview();
+            });
+
+            widthNumber.addEventListener('input', () => {
+                let val = Number(widthNumber.value);
+                if (val >= 280 && val <= 600) {
+                    widthSlider.value = String(val);
+                }
+                if (widthDisplay) widthDisplay.textContent = `${widthNumber.value || 360} px`;
+                updateLivePreview();
+            });
+
+            widthNumber.addEventListener('change', () => {
+                let val = Number(widthNumber.value) || 360;
+                val = Math.max(280, Math.min(600, val));
+                widthNumber.value = String(val);
+                widthSlider.value = String(val);
+                if (widthDisplay) widthDisplay.textContent = `${val} px`;
+                updateLivePreview();
+            });
+        }
+
+        if (heightSlider && heightNumber) {
+            heightSlider.addEventListener('input', () => {
+                heightNumber.value = heightSlider.value;
+                if (heightDisplay) heightDisplay.textContent = `${heightSlider.value} px`;
+                updateLivePreview();
+            });
+
+            heightNumber.addEventListener('input', () => {
+                let val = Number(heightNumber.value);
+                if (val >= 400 && val <= 800) {
+                    heightSlider.value = String(val);
+                }
+                if (heightDisplay) heightDisplay.textContent = `${heightNumber.value || 520} px`;
+                updateLivePreview();
+            });
+
+            heightNumber.addEventListener('change', () => {
+                let val = Number(heightNumber.value) || 520;
+                val = Math.max(400, Math.min(800, val));
+                heightNumber.value = String(val);
+                heightSlider.value = String(val);
+                if (heightDisplay) heightDisplay.textContent = `${val} px`;
+                updateLivePreview();
+            });
+        }
+
+        if (resetDimensionsBtn) {
+            resetDimensionsBtn.addEventListener('click', () => {
+                if (widthSlider) widthSlider.value = '360';
+                if (widthNumber) widthNumber.value = '360';
+                if (widthDisplay) widthDisplay.textContent = '360 px';
+
+                if (heightSlider) heightSlider.value = '520';
+                if (heightNumber) heightNumber.value = '520';
+                if (heightDisplay) heightDisplay.textContent = '520 px';
+
+                updateLivePreview();
+                showToast('Dimensions reset to default (360 × 520 px)', 'info');
+            });
         }
 
         // Form Submit
@@ -592,6 +705,34 @@
                 previewLauncherText.style.display = 'none';
             }
         }
+
+        // Dimensions
+        const widthVal = Number(document.getElementById('widgetWidthNumber')?.value || document.getElementById('widgetWidthSlider')?.value) || 360;
+        const heightVal = Number(document.getElementById('widgetHeightNumber')?.value || document.getElementById('widgetHeightSlider')?.value) || 520;
+        const safeWidth = Math.max(280, Math.min(600, widthVal));
+        const safeHeight = Math.max(400, Math.min(800, heightVal));
+
+        const sizeBadge = document.getElementById('previewSizeBadge');
+        if (sizeBadge) {
+            sizeBadge.textContent = `${safeWidth} × ${safeHeight} px`;
+        }
+
+        const viewport = document.getElementById('previewViewport');
+        if (viewport && previewWindow) {
+            const availWidth = (viewport.clientWidth || 380) - 28;
+            const availHeight = (viewport.clientHeight || 540) - 78;
+
+            previewWindow.style.width = safeWidth + 'px';
+            previewWindow.style.height = safeHeight + 'px';
+
+            const scale = Math.min(1, availWidth / safeWidth, availHeight / safeHeight);
+            if (scale < 1) {
+                previewWindow.style.transformOrigin = position === 'left' ? 'bottom left' : 'bottom right';
+                previewWindow.style.transform = `scale(${scale.toFixed(3)})`;
+            } else {
+                previewWindow.style.transform = 'none';
+            }
+        }
     }
 
     async function handleWidgetSettingsSubmit(e) {
@@ -611,6 +752,10 @@
         const position = document.getElementById('widgetPositionLeft')?.checked ? 'left' : 'right';
         const launcherText = document.getElementById('widgetLauncherText')?.value.trim() || '';
         const greetingMessage = document.getElementById('widgetGreetingMessage')?.value.trim() || '';
+        const widgetWidth = Number(document.getElementById('widgetWidthNumber')?.value || document.getElementById('widgetWidthSlider')?.value) || 360;
+        const widgetHeight = Number(document.getElementById('widgetHeightNumber')?.value || document.getElementById('widgetHeightSlider')?.value) || 520;
+        const safeWidth = Math.max(280, Math.min(600, widgetWidth));
+        const safeHeight = Math.max(400, Math.min(800, widgetHeight));
 
         const payload = {
             bot_id: botId,
@@ -619,7 +764,9 @@
             primary_color: primaryColor,
             position,
             launcher_text: launcherText,
-            greeting_message: greetingMessage
+            greeting_message: greetingMessage,
+            widget_width: safeWidth,
+            widget_height: safeHeight
         };
 
         if (submitBtn) {
@@ -641,6 +788,18 @@
             }
 
             showToast('Widget settings saved successfully!', 'success');
+
+            if (currentWidgetData && currentWidgetData.widget_settings) {
+                currentWidgetData.widget_settings.enabled = enabled;
+                currentWidgetData.widget_settings.agent_name = agentName;
+                currentWidgetData.widget_settings.primary_color = primaryColor;
+                currentWidgetData.widget_settings.position = position;
+                currentWidgetData.widget_settings.launcher_text = launcherText;
+                currentWidgetData.widget_settings.greeting_message = greetingMessage;
+                currentWidgetData.widget_settings.widget_width = safeWidth;
+                currentWidgetData.widget_settings.widget_height = safeHeight;
+            }
+            updateLivePreview();
 
             // Update live status badge
             const statusBadge = document.getElementById('widgetLiveStatusBadge');
@@ -1035,6 +1194,295 @@
                 return '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>';
             default:
                 return '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle></svg>';
+        }
+    }
+
+    /* ==========================================================================
+       DYNAMIC LEAD CAPTURE FORMS MODULE
+       ========================================================================== */
+
+    let formFields = [];
+    let formBotId = 0;
+    let formVersion = 1;
+
+    function initFormEvents() {
+        const btnAdd = document.getElementById('btnAddFormField');
+        if (btnAdd) {
+            btnAdd.addEventListener('click', () => {
+                const newId = 'field_' + Date.now();
+                formFields.push({
+                    id: newId,
+                    name: 'custom_' + (formFields.length + 1),
+                    label: 'New Question ' + (formFields.length + 1),
+                    type: 'text',
+                    required: false,
+                    placeholder: '',
+                    options: [],
+                    sort_order: formFields.length + 1
+                });
+                renderFormFields();
+                renderLiveFormPreview();
+            });
+        }
+
+        const btnPublish = document.getElementById('btnPublishForm');
+        if (btnPublish) {
+            btnPublish.addEventListener('click', handlePublishForm);
+        }
+
+        ['formTitleInput', 'formDescInput', 'formSubmitBtnTextInput', 'formSuccessMsgInput'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('input', renderLiveFormPreview);
+            }
+        });
+    }
+
+    async function loadFormsConfig() {
+        try {
+            const res = await fetch('/api/forms/index.php');
+            const data = await res.json();
+            if (res.ok && data.success && data.form) {
+                const f = data.form;
+                formBotId = f.bot_id || 0;
+                formVersion = f.version || 1;
+                formFields = Array.isArray(f.fields) ? f.fields : [];
+
+                const titleInput = document.getElementById('formTitleInput');
+                const descInput = document.getElementById('formDescInput');
+                const btnTextInput = document.getElementById('formSubmitBtnTextInput');
+                const successInput = document.getElementById('formSuccessMsgInput');
+                const badge = document.getElementById('formVersionBadge');
+
+                if (titleInput) titleInput.value = f.title || 'Contact Us';
+                if (descInput) descInput.value = f.description || '';
+                if (btnTextInput) btnTextInput.value = f.submit_button_text || 'Submit';
+                if (successInput) successInput.value = f.success_message || '';
+                if (badge) badge.textContent = `v${formVersion} (${f.status === 'published' ? 'Published' : 'Draft'})`;
+
+                renderFormFields();
+                renderLiveFormPreview();
+            }
+        } catch (err) {
+            console.error('Failed to load forms config:', err);
+        }
+    }
+
+    function renderFormFields() {
+        const container = document.getElementById('formFieldsContainer');
+        if (!container) return;
+
+        if (formFields.length === 0) {
+            container.innerHTML = '<div style="color: #6b7280; font-size: 13px; padding: 12px; background: #f9fafb; border-radius: 8px;">No fields defined. Click "+ Add Field" above.</div>';
+            return;
+        }
+
+        container.innerHTML = formFields.map((field, idx) => `
+            <div class="form-field-item" data-index="${idx}" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <span style="font-weight: 700; font-size: 13px; color: #1e293b;">Field #${idx + 1}</span>
+                    <div style="display: flex; gap: 6px;">
+                        ${idx > 0 ? `<button type="button" class="btn-move-field secondary-button" data-dir="up" data-index="${idx}" style="padding: 2px 6px; font-size: 11px;">▲</button>` : ''}
+                        ${idx < formFields.length - 1 ? `<button type="button" class="btn-move-field secondary-button" data-dir="down" data-index="${idx}" style="padding: 2px 6px; font-size: 11px;">▼</button>` : ''}
+                        <button type="button" class="btn-delete-field danger-button" data-index="${idx}" style="padding: 2px 8px; font-size: 11px;">Remove</button>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px;">
+                    <div>
+                        <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 2px;">Label</label>
+                        <input type="text" class="field-label-input channels-input" data-index="${idx}" value="${escapeHtml(field.label || '')}" style="width: 100%; padding: 6px 10px; font-size: 12px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 2px;">Field Type</label>
+                        <select class="field-type-select channels-select" data-index="${idx}" style="width: 100%; padding: 6px 10px; font-size: 12px;">
+                            <option value="text" ${field.type === 'text' ? 'selected' : ''}>Text</option>
+                            <option value="email" ${field.type === 'email' ? 'selected' : ''}>Email</option>
+                            <option value="phone" ${field.type === 'phone' ? 'selected' : ''}>Phone</option>
+                            <option value="dropdown" ${field.type === 'dropdown' ? 'selected' : ''}>Dropdown Menu</option>
+                            <option value="radio" ${field.type === 'radio' ? 'selected' : ''}>Radio Buttons</option>
+                            <option value="checkbox" ${field.type === 'checkbox' ? 'selected' : ''}>Checkbox</option>
+                            <option value="consent" ${field.type === 'consent' ? 'selected' : ''}>Consent / Agreement</option>
+                        </select>
+                    </div>
+                </div>
+                ${['dropdown', 'radio'].includes(field.type) ? `
+                    <div style="margin-bottom: 8px;">
+                        <label style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 2px;">Options (comma-separated)</label>
+                        <input type="text" class="field-options-input channels-input" data-index="${idx}" value="${escapeHtml((field.options || []).join(', '))}" placeholder="e.g. Sales, Support, Billing" style="width: 100%; padding: 6px 10px; font-size: 12px;">
+                    </div>
+                ` : ''}
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <label style="font-size: 12px; color: #475569; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="checkbox" class="field-required-checkbox" data-index="${idx}" ${field.required ? 'checked' : ''}>
+                        Required field
+                    </label>
+                </div>
+            </div>
+        `).join('');
+
+        // Wire event listeners on inputs
+        container.querySelectorAll('.field-label-input').forEach(input => {
+            input.addEventListener('input', (e) => {
+                const idx = Number(e.target.dataset.index);
+                if (formFields[idx]) {
+                    formFields[idx].label = e.target.value;
+                    renderLiveFormPreview();
+                }
+            });
+        });
+
+        container.querySelectorAll('.field-type-select').forEach(sel => {
+            sel.addEventListener('change', (e) => {
+                const idx = Number(e.target.dataset.index);
+                if (formFields[idx]) {
+                    formFields[idx].type = e.target.value;
+                    renderFormFields();
+                    renderLiveFormPreview();
+                }
+            });
+        });
+
+        container.querySelectorAll('.field-options-input').forEach(input => {
+            input.addEventListener('input', (e) => {
+                const idx = Number(e.target.dataset.index);
+                if (formFields[idx]) {
+                    formFields[idx].options = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                    renderLiveFormPreview();
+                }
+            });
+        });
+
+        container.querySelectorAll('.field-required-checkbox').forEach(cb => {
+            cb.addEventListener('change', (e) => {
+                const idx = Number(e.target.dataset.index);
+                if (formFields[idx]) {
+                    formFields[idx].required = e.target.checked;
+                    renderLiveFormPreview();
+                }
+            });
+        });
+
+        container.querySelectorAll('.btn-delete-field').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = Number(e.target.dataset.index);
+                formFields.splice(idx, 1);
+                renderFormFields();
+                renderLiveFormPreview();
+            });
+        });
+
+        container.querySelectorAll('.btn-move-field').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = Number(e.target.dataset.index);
+                const dir = e.target.dataset.dir;
+                const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+                if (targetIdx >= 0 && targetIdx < formFields.length) {
+                    const temp = formFields[idx];
+                    formFields[idx] = formFields[targetIdx];
+                    formFields[targetIdx] = temp;
+                    renderFormFields();
+                    renderLiveFormPreview();
+                }
+            });
+        });
+    }
+
+    function renderLiveFormPreview() {
+        const titleEl = document.getElementById('previewFormTitle');
+        const descEl = document.getElementById('previewFormDesc');
+        const submitBtnEl = document.getElementById('previewSubmitBtn');
+        const container = document.getElementById('previewFormFieldsContainer');
+
+        const titleVal = document.getElementById('formTitleInput')?.value || 'Contact Us';
+        const descVal = document.getElementById('formDescInput')?.value || '';
+        const btnVal = document.getElementById('formSubmitBtnTextInput')?.value || 'Submit';
+
+        if (titleEl) titleEl.textContent = titleVal;
+        if (descEl) descEl.textContent = descVal;
+        if (submitBtnEl) submitBtnEl.textContent = btnVal;
+
+        if (!container) return;
+
+        container.innerHTML = formFields.map(f => {
+            const reqStar = f.required ? '<span style="color:#ef4444;"> *</span>' : '';
+            if (f.type === 'dropdown') {
+                const opts = (f.options || []).map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+                return `
+                    <div>
+                        <label style="display:block; font-size:12px; font-weight:600; color:#374151; margin-bottom:4px;">${escapeHtml(f.label)}${reqStar}</label>
+                        <select style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:6px; font-size:12px;">${opts || '<option>Select an option</option>'}</select>
+                    </div>
+                `;
+            }
+            if (f.type === 'consent') {
+                return `
+                    <div style="display:flex; align-items:flex-start; gap:8px;">
+                        <input type="checkbox" style="margin-top:2px;">
+                        <label style="font-size:12px; color:#475569; line-height:1.4;">${escapeHtml(f.label)}${reqStar}</label>
+                    </div>
+                `;
+            }
+            if (f.type === 'radio') {
+                const radios = (f.options || []).map(o => `
+                    <label style="font-size:12px; color:#475569; display:inline-flex; align-items:center; gap:4px; margin-right:10px;">
+                        <input type="radio" name="${escapeHtml(f.name)}" value="${escapeHtml(o)}"> ${escapeHtml(o)}
+                    </label>
+                `).join('');
+                return `
+                    <div>
+                        <label style="display:block; font-size:12px; font-weight:600; color:#374151; margin-bottom:4px;">${escapeHtml(f.label)}${reqStar}</label>
+                        <div>${radios}</div>
+                    </div>
+                `;
+            }
+            return `
+                <div>
+                    <label style="display:block; font-size:12px; font-weight:600; color:#374151; margin-bottom:4px;">${escapeHtml(f.label)}${reqStar}</label>
+                    <input type="${f.type === 'email' ? 'email' : (f.type === 'phone' ? 'tel' : 'text')}" placeholder="${escapeHtml(f.placeholder || '')}" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:6px; font-size:12px;">
+                </div>
+            `;
+        }).join('');
+    }
+
+    async function handlePublishForm() {
+        const btn = document.getElementById('btnPublishForm');
+        try {
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Publishing...';
+            }
+
+            const payload = {
+                bot_id: formBotId,
+                title: document.getElementById('formTitleInput')?.value || 'Contact Us',
+                description: document.getElementById('formDescInput')?.value || '',
+                submit_button_text: document.getElementById('formSubmitBtnTextInput')?.value || 'Submit',
+                success_message: document.getElementById('formSuccessMsgInput')?.value || 'Thank you! We will get in touch shortly.',
+                status: 'published',
+                fields: formFields
+            };
+
+            const res = await fetch('/api/forms/save.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(`Form published successfully! Version ${data.version} is now live.`, 'success');
+                const badge = document.getElementById('formVersionBadge');
+                if (badge) badge.textContent = `v${data.version} (Published)`;
+            } else {
+                showToast(data.error || 'Failed to publish form.', 'error');
+            }
+        } catch (err) {
+            showToast('Network error while publishing form.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Publish Changes';
+            }
         }
     }
 

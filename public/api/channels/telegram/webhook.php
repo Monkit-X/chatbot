@@ -31,13 +31,24 @@ if (!$parsed || empty($parsed['text'])) {
 }
 
 try {
-    $tokenParam = isset($_GET['token']) ? trim((string) $_GET['token']) : null;
+    $tokenParam = trim((string) ($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ($_GET['token'] ?? '')));
+    if ($tokenParam === '') {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => 'Secret token or bot token is required']);
+        exit;
+    }
+
     $result = TelegramService::handleUpdate($parsed, $tokenParam);
+    if (!empty($result['error'])) {
+        http_response_code(403);
+        echo json_encode($result);
+        exit;
+    }
 
     http_response_code(200);
     echo json_encode($result);
 } catch (Throwable $e) {
     error_log('Telegram Webhook handler error: ' . $e->getMessage());
-    http_response_code(200);
-    echo json_encode(['ok' => true, 'error' => $e->getMessage()]);
+    http_response_code(500);
+    echo json_encode(['ok' => false, 'error' => 'Internal server error']);
 }

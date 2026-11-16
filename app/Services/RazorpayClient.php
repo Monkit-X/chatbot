@@ -112,61 +112,72 @@ class RazorpayClient
     }
 
     /**
-     * Execute HTTP request to Razorpay REST API
+     * Execute HTTP request to Razorpay REST API with bounded retry on rate-limit (429) or transient 5xx.
      */
     private function request(string $method, string $endpoint, ?array $body = null): array
     {
         $url = self::API_BASE_URL . $endpoint;
-
-        $ch = curl_init();
+        $maxAttempts = 4;
+        $backoffUs = [400000, 900000, 1800000];
 
         $headers = [
             'Content-Type: application/json',
             'User-Agent: MonkITX-AIChatbot-Billing/1.0'
         ];
 
-        curl_setopt_array($ch, [
-            CURLOPT_URL => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_USERPWD => $this->keyId . ':' . $this->keySecret,
-            CURLOPT_TIMEOUT => max(20, $this->timeoutSeconds),
-            CURLOPT_CONNECTTIMEOUT => 15,
-            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-            CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2
-        ]);
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            $ch = curl_init();
 
-        if (strtoupper($method) === 'POST') {
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body ?? []));
-        } elseif (strtoupper($method) !== 'GET') {
-            curl_setopt($ch, CURLOPT_CUSTOMREQUEST, strtoupper($method));
-            if ($body !== null) {
-                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+            curl_setopt_array($ch, [
+                CURLOPT_URL => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_USERPWD => $this->keyId . ':' . $this->keySecret,
+                CURLOPT_TIMEOUT => max(20, $this->timeoutSeconds),
+                CURLOPT_CONNECTTIMEOUT => 15,
+                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                CURLOPT_HTTPHEADER => $headers,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2
+            ]);
+
+            if (strtoupper($method) === 'POST') {
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body ?? []));
+            } elseif (strtoupper($method) !== 'GET') {
+                curl_setopt($ch, CURLOPT_CUSTOMREQUEST, strtoupper($method));
+                if ($body !== null) {
+                    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+                }
             }
+
+            $response = curl_exec($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlError = curl_error($ch);
+            curl_close($ch);
+
+            if ($curlError) {
+                throw new RuntimeException('Razorpay API network error: ' . $curlError);
+            }
+
+            $decoded = json_decode((string) $response, true);
+
+            if (($httpCode === 429 || in_array($httpCode, [502, 503, 504], true)) && $attempt < $maxAttempts) {
+                usleep($backoffUs[$attempt - 1]);
+                continue;
+            }
+
+            if ($httpCode >= 400) {
+                $errorDesc = $decoded['error']['description'] ?? ('HTTP Error ' . $httpCode);
+                throw new RuntimeException('Razorpay API error [' . $httpCode . ']: ' . $errorDesc);
+            }
+
+            if (!is_array($decoded)) {
+                throw new RuntimeException('Invalid JSON response received from Razorpay API.');
+            }
+
+            return $decoded;
         }
 
-        $response = curl_exec($ch);
-        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-        curl_close($ch);
-
-        if ($curlError) {
-            throw new RuntimeException('Razorpay API network error: ' . $curlError);
-        }
-
-        $decoded = json_decode((string) $response, true);
-
-        if ($httpCode >= 400) {
-            $errorDesc = $decoded['error']['description'] ?? ('HTTP Error ' . $httpCode);
-            throw new RuntimeException('Razorpay API error [' . $httpCode . ']: ' . $errorDesc);
-        }
-
-        if (!is_array($decoded)) {
-            throw new RuntimeException('Invalid JSON response received from Razorpay API.');
-        }
-
-        return $decoded;
+        throw new RuntimeException('Razorpay API request failed after retries.');
     }
 }

@@ -25,6 +25,9 @@ try {
             $input = [];
         }
 
+        // Enforce CSRF token verification for all mutating requests
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
         $action = (string) ($input['action'] ?? '');
         $orgId = (int) ($input['organization_id'] ?? ($_GET['id'] ?? 0));
 
@@ -121,8 +124,9 @@ try {
             exit;
         }
 
-        // Action 2: Update Status (Active / Suspended)
+        // Action 2: Update Status (Active / Suspended) (Super Admin only)
         if ($action === 'update_status') {
+            AdminAuth::requireSuperAdmin();
             $newStatus = (string) ($input['status'] ?? '');
             if (!in_array($newStatus, ['active', 'suspended'], true)) {
                 http_response_code(400);
@@ -132,6 +136,16 @@ try {
 
             $stmt = $pdo->prepare('UPDATE organizations SET status = ?, updated_at = NOW() WHERE id = ?');
             $stmt->execute([$newStatus, $orgId]);
+
+            $reason = trim((string) ($input['reason'] ?? ''));
+
+            if ($newStatus === 'suspended') {
+                $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "suspended", suspended_at = NOW(), suspension_reason = ?, updated_at = NOW() WHERE organization_id = ?');
+                $stmtSub->execute([$reason !== '' ? $reason : 'Suspended by Super Admin', $orgId]);
+            } elseif ($newStatus === 'active') {
+                $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "active", suspended_at = NULL, suspension_reason = NULL, updated_at = NOW() WHERE organization_id = ?');
+                $stmtSub->execute([$orgId]);
+            }
 
             $stmtAudit = $pdo->prepare('
                 INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
@@ -153,8 +167,9 @@ try {
             exit;
         }
 
-        // Action 3: Change Subscription Plan
+        // Action 3: Change Subscription Plan (Super Admin only)
         if ($action === 'change_plan') {
+            AdminAuth::requireSuperAdmin();
             $planId = (int) ($input['plan_id'] ?? 0);
             $stmtPlan = $pdo->prepare('SELECT id, name FROM plans WHERE id = ? LIMIT 1');
             $stmtPlan->execute([$planId]);
@@ -592,6 +607,14 @@ try {
     ]);
 
 } catch (\Throwable $e) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    error_log('Admin tenant detail error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    $isDev = in_array(getenv('APP_ENV'), ['local', 'testing'], true);
+    echo json_encode([
+        'success' => false,
+        'error' => $isDev ? $e->getMessage() : 'An internal server error occurred'
+    ]);
 }

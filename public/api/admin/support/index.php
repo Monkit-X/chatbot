@@ -130,6 +130,9 @@ try {
             $input = [];
         }
 
+        // Enforce CSRF token verification for all mutating requests
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
         $action = (string) ($input['action'] ?? '');
         $ticketId = (int) ($input['ticket_id'] ?? 0);
 
@@ -264,7 +267,12 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+    error_log('Admin support error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    $isDev = in_array(getenv('APP_ENV'), ['local', 'testing'], true);
+    echo json_encode([
+        'success' => false,
+        'error' => $isDev ? $e->getMessage() : 'An internal server error occurred'
+    ]);
 }
 

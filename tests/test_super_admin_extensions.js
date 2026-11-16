@@ -96,6 +96,7 @@ async function runTests() {
         headers: { 'Cookie': superAdminCookie }
     });
     const sessionData = JSON.parse(sessionRes.body || '{}');
+    const superAdminCsrf = sessionData.csrf_token || '';
     assert('Super Admin Session Endpoint role check', sessionData.role === 'super_admin' && sessionData.is_super_admin === true);
 
     // --- STEP 2: Super Admin Invites Sub-Admin ---
@@ -199,7 +200,7 @@ async function runTests() {
     // Update plan with modified parameters
     const updatePlanRes = await request('/api/admin/billing/index.php', {
         method: 'POST',
-        headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json' },
+        headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': superAdminCsrf },
         body: {
             action: 'update_plan',
             plan_id: targetPlan.id,
@@ -233,7 +234,7 @@ async function runTests() {
     // Restore original plan
     await request('/api/admin/billing/index.php', {
         method: 'POST',
-        headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json' },
+        headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': superAdminCsrf },
         body: {
             action: 'update_plan',
             plan_id: targetPlan.id,
@@ -257,7 +258,7 @@ async function runTests() {
 
         const updateSubRes = await request('/api/admin/billing/index.php', {
             method: 'POST',
-            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json' },
+            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': superAdminCsrf },
             body: {
                 action: 'update_subscription',
                 subscription_id: targetSub.id,
@@ -280,7 +281,7 @@ async function runTests() {
         // Restore original subscription status
         await request('/api/admin/billing/index.php', {
             method: 'POST',
-            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json' },
+            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': superAdminCsrf },
             body: {
                 action: 'update_subscription',
                 subscription_id: targetSub.id,
@@ -301,7 +302,7 @@ async function runTests() {
 
         const updateInvRes = await request('/api/admin/billing/index.php', {
             method: 'POST',
-            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json' },
+            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': superAdminCsrf },
             body: {
                 action: 'update_invoice_status',
                 invoice_id: targetInvoice.id,
@@ -316,7 +317,7 @@ async function runTests() {
         // Restore original invoice status
         await request('/api/admin/billing/index.php', {
             method: 'POST',
-            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json' },
+            headers: { 'Cookie': superAdminCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': superAdminCsrf },
             body: {
                 action: 'update_invoice_status',
                 invoice_id: targetInvoice.id,

@@ -92,6 +92,7 @@
     window.AdminShell = {
         adminUser: null,
         isSuperAdmin: false,
+        csrfToken: '',
         activeModule: '',
 
         async init(currentModule = 'overview') {
@@ -115,6 +116,7 @@
                     return false;
                 }
                 this.adminUser = data.admin;
+                this.csrfToken = data.csrf_token || '';
                 this.isSuperAdmin = data.admin && (data.admin.role === 'super_admin' || data.admin.is_super_admin === true);
                 return true;
             } catch (_) {
@@ -138,6 +140,7 @@
                 { id: 'agents', label: 'AI Agent', icon: svgIcon('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>'), url: '/admin/agents/' },
                 { id: 'usage', label: 'Usage & Cost', icon: svgIcon('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'), url: '/admin/usage/' },
                 { id: 'billing', label: 'Billing & Subscriptions', icon: svgIcon('<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>'), url: '/admin/billing/' },
+                { id: 'subscriptions', label: 'Subscriptions', icon: svgIcon('<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'), url: '/admin/subscriptions/' },
                 { id: 'conversations', label: 'Conversations', icon: svgIcon('<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4c0-1.1.9-2 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>'), url: '/admin/conversations/' },
                 { id: 'integrations', label: 'Integrations', icon: svgIcon('<rect width="7" height="7" x="14" y="3" rx="1"/><path d="M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3"/>'), url: '/admin/integrations/' },
                 { id: 'support', label: 'Support Tickets', icon: svgIcon('<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>'), url: '/admin/support/' },

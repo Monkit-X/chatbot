@@ -135,6 +135,51 @@ async function initDynamicPricing() {
     } catch (err) {
         console.warn('Using default pricing display:', err);
     }
+
+    // Handle action=trial query parameter
+    checkTrialActionUrlParam();
+}
+
+/**
+ * Handle ?action=trial query parameter on pricing page
+ */
+async function checkTrialActionUrlParam() {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('action') !== 'trial') return;
+
+    // Preserve query param in header login/signup links if anonymous
+    document.querySelectorAll('a[href^="/login"], a[href^="/signup"]').forEach(link => {
+        try {
+            const u = new URL(link.href, window.location.origin);
+            if (!u.searchParams.has('action')) {
+                u.searchParams.set('action', 'trial');
+                link.href = u.pathname + u.search;
+            }
+        } catch (_) {}
+    });
+
+    try {
+        const sessionRes = await fetch('/api/auth/session.php', {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        });
+        if (!sessionRes.ok) return;
+        const sessionData = await sessionRes.json();
+        if (!sessionData || !sessionData.authenticated || !sessionData.user) return;
+
+        const entRes = await fetch('/api/billing/entitlements.php', {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        });
+        const entData = await entRes.json();
+        const entitlements = entData && entData.success ? entData.data : null;
+
+        showTrialConfirmationModal(entitlements, sessionData);
+    } catch (e) {
+        console.warn('Could not auto-open trial modal:', e);
+    }
 }
 
 function renderDynamicPricing() {
@@ -142,7 +187,9 @@ function renderDynamicPricing() {
     if (!pricingGrid || !marketingPlans.length) {
         document.querySelectorAll('.choose-plan-btn').forEach(btn => {
             const plan = btn.dataset.plan;
-            btn.href = `/signup/?plan=${encodeURIComponent(plan)}&cycle=${isAnnualBilling ? 'annual' : 'monthly'}`;
+            btn.href = plan === 'free' 
+                ? '/signup/?action=trial' 
+                : `/signup/?plan=${encodeURIComponent(plan)}&cycle=${isAnnualBilling ? 'yearly' : 'monthly'}`;
         });
         return;
     }
@@ -150,14 +197,24 @@ function renderDynamicPricing() {
     let html = '';
     marketingPlans.forEach(plan => {
         const rawPrice = parseFloat(plan.price_inr || 0);
+        const yearlyPrice = parseFloat(plan.yearly_price_inr || 0);
         const isFree = rawPrice === 0 || plan.slug === 'free';
-        const displayPrice = isFree
-            ? '0'
-            : (isAnnualBilling ? Math.round(rawPrice * 0.8) : Math.round(rawPrice)).toLocaleString('en-IN');
         
-        const periodText = isFree
-            ? '/month'
-            : (isAnnualBilling ? '/month, billed annually' : '/month');
+        let displayPrice = '0';
+        let periodText = '/month';
+        
+        if (isFree) {
+            displayPrice = '0';
+            periodText = 'for 72 hours';
+        } else if (isAnnualBilling) {
+            const annualTotal = yearlyPrice > 0 ? Math.round(yearlyPrice) : Math.round(rawPrice * 10);
+            const effMonthly = Math.round(annualTotal / 12);
+            displayPrice = effMonthly.toLocaleString('en-IN');
+            periodText = `/month (₹${annualTotal.toLocaleString('en-IN')}/year)`;
+        } else {
+            displayPrice = Math.round(rawPrice).toLocaleString('en-IN');
+            periodText = '/month';
+        }
 
         const isFeatured = plan.slug === 'pro' || plan.slug === 'growth';
         const features = plan.display_features && plan.display_features.length
@@ -175,8 +232,21 @@ function renderDynamicPricing() {
             </li>
         `).join('');
 
-        const btnText = isFree ? 'Get Started Free' : `Choose ${escapeHtml(plan.name)}`;
+        let btnText = `Purchase ${escapeHtml(plan.name)}`;
+        if (isFree) {
+            btnText = 'Start 3-Day Free Trial';
+        } else if (plan.slug === 'starter') {
+            btnText = 'Purchase Starter';
+        } else if (plan.slug === 'pro') {
+            btnText = 'Purchase Pro';
+        } else if (plan.slug === 'enterprise') {
+            btnText = 'Purchase Enterprise';
+        }
+
         const btnClass = isFeatured ? 'btn btn-primary choose-plan-btn' : 'btn btn-outline choose-plan-btn';
+        const ctaHref = isFree 
+            ? '/signup/?action=trial' 
+            : `/signup/?plan=${encodeURIComponent(plan.slug)}&cycle=${isAnnualBilling ? 'yearly' : 'monthly'}`;
 
         html += `
             <div class="pricing-card${isFeatured ? ' featured' : ''}">
@@ -195,7 +265,7 @@ function renderDynamicPricing() {
                         ${featuresHtml}
                     </ul>
                 </div>
-                <a href="/signup/?plan=${encodeURIComponent(plan.slug)}&cycle=${isAnnualBilling ? 'annual' : 'monthly'}" 
+                <a href="${ctaHref}" 
                    class="${btnClass}" 
                    data-plan="${escapeHtml(plan.slug)}">${btnText}</a>
             </div>
@@ -204,6 +274,240 @@ function renderDynamicPricing() {
 
     pricingGrid.innerHTML = html;
 }
+
+// Delegated click handler for choosing plan (authenticated vs anonymous)
+document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.choose-plan-btn');
+    if (!btn) return;
+
+    const planSlug = btn.dataset.plan;
+    let session = window.__marketingAuth ? window.__marketingAuth.getSession() : null;
+    const cycle = isAnnualBilling ? 'yearly' : 'monthly';
+
+    if (planSlug === 'free') {
+        if (!session || !session.authenticated) {
+            // Anonymous visitor -> allow default link navigation to /signup/?action=trial
+            return;
+        }
+
+        e.preventDefault();
+        const entitlements = window.__marketingAuth && window.__marketingAuth.getEntitlements ? window.__marketingAuth.getEntitlements() : null;
+        showTrialConfirmationModal(entitlements, session);
+        return;
+    }
+
+    // Paid plans
+    if (session && session.authenticated) {
+        e.preventDefault();
+        window.location.href = `/dashboard/billing/?plan=${encodeURIComponent(planSlug)}&cycle=${encodeURIComponent(cycle)}&checkout=1`;
+    }
+});
+
+/**
+ * Display Explicit 72-Hour Free Trial Confirmation Modal
+ */
+async function showTrialConfirmationModal(entitlements, session) {
+    let existingModal = document.getElementById('trialConfirmationModal');
+    if (existingModal) existingModal.remove();
+
+    // If session or entitlements not passed, fetch fresh
+    if (!session) {
+        try {
+            const sRes = await fetch('/api/auth/session.php', {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (sRes.ok) session = await sRes.json();
+        } catch (_) {}
+    }
+
+    if (!session || !session.authenticated) {
+        window.location.href = '/signup/?action=trial';
+        return;
+    }
+
+    if (!entitlements) {
+        try {
+            const eRes = await fetch('/api/billing/entitlements.php', {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (eRes.ok) {
+                const ed = await eRes.json();
+                if (ed && ed.success) entitlements = ed.data;
+            }
+        } catch (_) {}
+    }
+
+    const sub = entitlements ? entitlements.subscription : null;
+    const trial = entitlements ? entitlements.trial : null;
+    const plan = entitlements ? entitlements.plan : null;
+
+    const isTrialing = sub && sub.status === 'trialing';
+    const isPaidActive = sub && sub.status === 'active' && plan && plan.slug !== 'free';
+    const trialUsed = (trial && trial.trial_used) || (session && session.organization && session.organization.trial_used);
+    const isExpired = sub && sub.status === 'expired';
+    const hoursRemaining = trial && trial.hours_remaining != null ? trial.hours_remaining : 72;
+    const isCompleted = (session && session.organization && session.organization.onboarding_completed);
+
+    let modalTitle = 'Start Your 3-Day Free Trial';
+    let modalDesc = 'Get access to your Free Trial for 72 hours. Your trial starts only when you confirm activation.';
+    let actionBtnHtml = '<button type="button" class="btn btn-primary btn-modal-activate" id="btnActivateTrial">Activate Free Trial</button>';
+    let badgeText = '3-Day Free Trial';
+
+    if (isPaidActive) {
+        // Case D: Customer already has active paid subscription
+        const pName = plan ? plan.name : 'Paid';
+        modalTitle = `Active Plan: ${escapeHtml(pName)}`;
+        modalDesc = `Your organization already has an active ${escapeHtml(pName)} subscription. Free trial activation is not needed.`;
+        actionBtnHtml = '<a href="/dashboard/" class="btn btn-primary">Go to Dashboard &rarr;</a>';
+        badgeText = 'Paid Plan Active';
+    } else if (isTrialing) {
+        // Case B: Customer already has an active trial
+        modalTitle = 'Trial Already Active';
+        modalDesc = `Your 72-Hour Free Trial is currently active with ${Math.round(hoursRemaining)} hours remaining.`;
+        actionBtnHtml = isCompleted 
+            ? '<a href="/dashboard/" class="btn btn-primary">Go to Dashboard &rarr;</a>'
+            : '<a href="/onboarding/" class="btn btn-primary">Go to Onboarding &rarr;</a>';
+        badgeText = 'Trial Active';
+    } else if (trialUsed || isExpired) {
+        // Case C: Customer previously used trial and it expired
+        modalTitle = 'Trial Expired';
+        modalDesc = 'Your organization has already used its one-time 72-Hour Free Trial. Upgrade to a paid plan to continue using Monk IT X.';
+        actionBtnHtml = '<button type="button" class="btn btn-primary" id="btnViewPaidPlans">Choose Paid Plan &rarr;</button>';
+        badgeText = 'Trial Used';
+    }
+
+    const modalHtml = `
+        <div class="trial-modal-backdrop" id="trialConfirmationModal" role="dialog" aria-modal="true" aria-labelledby="trialModalTitle">
+            <div class="trial-modal-dialog">
+                <button type="button" class="trial-modal-close" id="btnTrialModalClose" aria-label="Close modal">&times;</button>
+                <div class="trial-modal-badge">${escapeHtml(badgeText)}</div>
+                <h2 class="trial-modal-title" id="trialModalTitle">${escapeHtml(modalTitle)}</h2>
+                <p class="trial-modal-desc">${escapeHtml(modalDesc)}</p>
+
+                <div id="trialModalAlert" class="trial-modal-alert" style="display:none;"></div>
+
+                <div class="trial-modal-perks">
+                    <div class="trial-perk-item">
+                        <span class="perk-icon">✓</span>
+                        <span><strong>Full 72-Hour Access</strong> — starts only after you confirm activation</span>
+                    </div>
+                    <div class="trial-perk-item">
+                        <span class="perk-icon">✓</span>
+                        <span><strong>1 AI Agent & 500 Messages</strong> with custom branding</span>
+                    </div>
+                    <div class="trial-perk-item">
+                        <span class="perk-icon">✓</span>
+                        <span><strong>Knowledge Base & Vector Search</strong> via Qdrant</span>
+                    </div>
+                    <div class="trial-perk-item">
+                        <span class="perk-icon">✓</span>
+                        <span><strong>No Credit Card Required</strong> — cancel anytime</span>
+                    </div>
+                </div>
+
+                <div class="trial-modal-footer">
+                    <button type="button" class="btn btn-outline" id="btnTrialModalCancel">Cancel</button>
+                    ${actionBtnHtml}
+                </div>
+            </div>
+        </div>
+    `;
+
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+    const modalEl = document.getElementById('trialConfirmationModal');
+    const closeBtn = document.getElementById('btnTrialModalClose');
+    const cancelBtn = document.getElementById('btnTrialModalCancel');
+    const activateBtn = document.getElementById('btnActivateTrial');
+    const viewPlansBtn = document.getElementById('btnViewPaidPlans');
+    const alertBox = document.getElementById('trialModalAlert');
+
+    const closeModal = () => {
+        if (modalEl) modalEl.remove();
+    };
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+    modalEl.addEventListener('click', (e) => {
+        if (e.target === modalEl) closeModal();
+    });
+
+    const handleKeydown = (e) => {
+        if (e.key === 'Escape') {
+            closeModal();
+            document.removeEventListener('keydown', handleKeydown);
+        }
+    };
+    document.addEventListener('keydown', handleKeydown);
+
+    if (viewPlansBtn) {
+        viewPlansBtn.addEventListener('click', () => {
+            closeModal();
+            const grid = document.querySelector('.pricing-grid') || document.querySelector('.section-alt');
+            if (grid) grid.scrollIntoView({ behavior: 'smooth' });
+        });
+    }
+
+    if (activateBtn) {
+        activateBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            // Case F: Debounce client-side immediately
+            activateBtn.disabled = true;
+            activateBtn.style.pointerEvents = 'none';
+            const originalText = activateBtn.textContent;
+            activateBtn.innerHTML = '<span class="spinner" style="display:inline-block;width:14px;height:14px;border:2px solid #ffffff;border-top-color:transparent;border-radius:50%;animation:spin 0.6s linear infinite;margin-right:6px;vertical-align:middle;"></span> Activating Free Trial...';
+
+            if (alertBox) alertBox.style.display = 'none';
+
+            try {
+                const csrfToken = session.csrf_token || (window.__marketingAuth && window.__marketingAuth.getSession() ? window.__marketingAuth.getSession().csrf_token : '');
+
+                const res = await fetch('/api/billing/trial.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': csrfToken
+                    },
+                    body: JSON.stringify({ csrf_token: csrfToken })
+                });
+
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok && data.success) {
+                    // Module 4: Redirect customer to /onboarding/
+                    window.location.href = data.redirect || '/onboarding/';
+                } else {
+                    // Module 4 & 6: Show clear backend error message, do NOT redirect to onboarding
+                    if (alertBox) {
+                        alertBox.style.display = 'block';
+                        alertBox.className = 'trial-modal-alert error';
+                        alertBox.textContent = data.error || 'Failed to activate 72-Hour Free Trial.';
+                    }
+                    activateBtn.disabled = false;
+                    activateBtn.style.pointerEvents = '';
+                    activateBtn.textContent = originalText;
+                }
+            } catch (err) {
+                if (alertBox) {
+                    alertBox.style.display = 'block';
+                    alertBox.className = 'trial-modal-alert error';
+                    alertBox.textContent = 'Network error while activating trial. Please try again.';
+                }
+                activateBtn.disabled = false;
+                activateBtn.style.pointerEvents = '';
+                activateBtn.textContent = originalText;
+            }
+        });
+    }
+}
+
+// Expose helper globally for automated tests and other components
+window.showTrialConfirmationModal = showTrialConfirmationModal;
 
 function renderDynamicComparisonTable() {
     const table = document.querySelector('.section-alt table');

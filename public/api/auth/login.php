@@ -181,6 +181,7 @@ try {
     echo json_encode([
         'success' => true,
         'message' => 'Login successful',
+        'redirect' => '/',
         'user' => [
             'id' => (int) $user['user_id'],
             'name' => $user['name'],

@@ -129,12 +129,46 @@ try {
     $stmtAgents = $pdo->query('
         SELECT 
             COUNT(*) as total_configured,
-            SUM(CASE WHEN status = "active" THEN 1 ELSE 0 END) as active_agents
+            SUM(CASE WHEN status = "active" THEN 1 ELSE 0 END) as active_agents,
+            SUM(CASE WHEN status = "paused" THEN 1 ELSE 0 END) as paused_agents
         FROM bots
     ');
     $agentsRow = $stmtAgents->fetch(PDO::FETCH_ASSOC);
     $totalAgents = (int) ($agentsRow['total_configured'] ?? 0);
     $activeAgents = (int) ($agentsRow['active_agents'] ?? 0);
+    $pausedAgents = (int) ($agentsRow['paused_agents'] ?? 0);
+
+    // 3b. Subscription Breakdown
+    $stmtSubBreakdown = $pdo->query('
+        SELECT 
+            SUM(CASE WHEN status = "active" THEN 1 ELSE 0 END) as active_count,
+            SUM(CASE WHEN status = "trialing" THEN 1 ELSE 0 END) as trialing_count,
+            SUM(CASE WHEN status = "expired" THEN 1 ELSE 0 END) as expired_count,
+            SUM(CASE WHEN status = "suspended" THEN 1 ELSE 0 END) as suspended_count
+        FROM organization_subscriptions
+    ');
+    $subBreakdownRow = $stmtSubBreakdown->fetch(PDO::FETCH_ASSOC);
+    $subscriptionBreakdown = [
+        'active' => (int) ($subBreakdownRow['active_count'] ?? 0),
+        'trialing' => (int) ($subBreakdownRow['trialing_count'] ?? 0),
+        'expired' => (int) ($subBreakdownRow['expired_count'] ?? 0),
+        'suspended' => (int) ($subBreakdownRow['suspended_count'] ?? 0),
+    ];
+
+    // 3c. Payment Summaries
+    $stmtPaySummary = $pdo->query('
+        SELECT 
+            COALESCE(SUM(CASE WHEN status = "captured" THEN amount_paise ELSE 0 END), 0) / 100 as total_collected_inr,
+            SUM(CASE WHEN status = "captured" THEN 1 ELSE 0 END) as successful_count,
+            SUM(CASE WHEN status = "failed" THEN 1 ELSE 0 END) as failed_count
+        FROM billing_payments
+    ');
+    $paySummaryRow = $stmtPaySummary->fetch(PDO::FETCH_ASSOC);
+    $paymentSummaries = [
+        'total_collected_inr' => (float) ($paySummaryRow['total_collected_inr'] ?? 0.0),
+        'successful_payments_count' => (int) ($paySummaryRow['successful_count'] ?? 0),
+        'failed_payments_count' => (int) ($paySummaryRow['failed_count'] ?? 0),
+    ];
 
     // 4. Conversations & AI Messages (Filtered by selected Date Range)
     $stmtConvs = $pdo->prepare('
@@ -589,7 +623,11 @@ try {
             'active_subscriptions' => $activeSubscriptions,
             // 3. Active AI Agents
             'active_agents' => $activeAgents,
+            'paused_agents' => $pausedAgents,
             'total_agents' => $totalAgents,
+            // 3b. Subscriptions & Payments
+            'subscriptions' => $subscriptionBreakdown,
+            'payment_summaries' => $paymentSummaries,
             // 4. Conversations & AI
             'conversations' => $rangeConversations > 0 ? $rangeConversations : $allTimeConversations,
             'range_conversations' => $rangeConversations,

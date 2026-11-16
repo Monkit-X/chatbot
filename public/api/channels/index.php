@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Database\Database;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 // Allow channels.view or integrations.view or agents.view
 if (!SaaSAuth::hasPermission('channels.view') && !SaaSAuth::hasPermission('integrations.view') && !SaaSAuth::hasPermission('agents.view')) {

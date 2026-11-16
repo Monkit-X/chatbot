@@ -8,7 +8,7 @@
      * ==========================================
      */
 
-    const script = document.currentScript;
+    const script = document.currentScript || document.querySelector('script[src*="widget.js"]') || document.querySelector('script[data-key]');
 
     if (!script) {
         console.error("AI Chatbot: Unable to detect widget script.");
@@ -40,6 +40,16 @@
 
     const CONFIG_API_URL = new URL(
         "/api/widget/config.php",
+        script.src
+    ).toString();
+
+    const PRESENCE_API_URL = new URL(
+        "/api/widget/presence.php",
+        script.src
+    ).toString();
+
+    const MESSAGES_API_URL = new URL(
+        "/api/widget/messages.php",
         script.src
     ).toString();
 
@@ -75,6 +85,8 @@
     style.textContent = `
         :root {
             --ai-chatbot-primary: #111827;
+            --ai-chatbot-width: 360px;
+            --ai-chatbot-height: 520px;
         }
 
         .ai-chatbot-button {
@@ -118,8 +130,10 @@
             position: fixed;
             right: 24px;
             bottom: 96px;
-            width: 360px;
-            height: 520px;
+            width: var(--ai-chatbot-width, 360px);
+            height: var(--ai-chatbot-height, 520px);
+            max-width: calc(100vw - 48px);
+            max-height: calc(100vh - 120px);
             background: #ffffff;
             border-radius: 18px;
             box-shadow: 0 15px 50px rgba(0,0,0,0.20);
@@ -559,8 +573,10 @@
                 right: 10px !important;
                 left: 10px !important;
                 bottom: 82px;
-                width: auto;
-                height: 70vh;
+                width: auto !important;
+                max-width: calc(100vw - 20px) !important;
+                height: 70vh !important;
+                max-height: calc(100vh - 96px) !important;
             }
 
             .ai-chatbot-button {
@@ -773,12 +789,47 @@
             button.style.padding = "0";
         }
 
+        // Dimensions (Width & Height)
+        if (config.widget_width || config.widget_height) {
+            let width = Number(config.widget_width) || 360;
+            let height = Number(config.widget_height) || 520;
+            if (width < 280) width = 280;
+            if (width > 600) width = 600;
+            if (height < 400) height = 400;
+            if (height > 800) height = 800;
+
+            document.documentElement.style.setProperty("--ai-chatbot-width", width + "px");
+            document.documentElement.style.setProperty("--ai-chatbot-height", height + "px");
+
+            if (chatWindow) {
+                chatWindow.style.setProperty("--ai-chatbot-width", width + "px");
+                chatWindow.style.setProperty("--ai-chatbot-height", height + "px");
+                if (window.innerWidth > 480) {
+                    chatWindow.style.width = width + "px";
+                    chatWindow.style.height = height + "px";
+                }
+            }
+        }
+
         // Greeting message
         if (config.greeting_message && !greetingMessageShown && messagesContainer.children.length === 0) {
             addMessage(sanitizeGreeting(config.greeting_message), "bot");
             greetingMessageShown = true;
         }
     }
+
+    window.addEventListener("resize", () => {
+        if (!chatWindow) return;
+        if (window.innerWidth <= 480) {
+            chatWindow.style.width = "";
+            chatWindow.style.height = "";
+        } else {
+            const w = getComputedStyle(chatWindow).getPropertyValue("--ai-chatbot-width") || "360px";
+            const h = getComputedStyle(chatWindow).getPropertyValue("--ai-chatbot-height") || "520px";
+            chatWindow.style.width = w.trim();
+            chatWindow.style.height = h.trim();
+        }
+    });
 
     async function loadWidgetConfig() {
         const cacheKey = "ai_chatbot_cfg_" + botApiKey;
@@ -887,10 +938,18 @@
     button.addEventListener("click", function () {
         chatWindow.style.display = "flex";
         input.focus();
+        pollLiveMessages();
+        if (!livePollingInterval) {
+            livePollingInterval = setInterval(pollLiveMessages, 3000);
+        }
     });
 
     closeButton.addEventListener("click", function () {
         chatWindow.style.display = "none";
+        if (livePollingInterval) {
+            clearInterval(livePollingInterval);
+            livePollingInterval = null;
+        }
     });
 
     /*
@@ -944,20 +1003,66 @@
         shouldAutoScroll = atBottom;
     });
 
+    let lastPolledMessageId = 0;
+    let livePollingInterval = null;
+
+    function pingPresence() {
+        try {
+            fetch(PRESENCE_API_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    key: botApiKey,
+                    session_id: sessionId,
+                    current_url: window.location.href,
+                    referrer: document.referrer
+                })
+            }).catch(function () {});
+        } catch (_) {}
+    }
+
+    async function pollLiveMessages() {
+        if (!chatWindow || chatWindow.style.display !== "flex") return;
+        try {
+            const url = `${MESSAGES_API_URL}?key=${encodeURIComponent(botApiKey)}&session_id=${encodeURIComponent(sessionId)}&after_id=${lastPolledMessageId}`;
+            const res = await fetch(url);
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data && data.success && Array.isArray(data.messages)) {
+                for (const msg of data.messages) {
+                    const id = Number(msg.id);
+                    if (id > lastPolledMessageId) {
+                        lastPolledMessageId = id;
+                        if (msg.role === "agent" || (msg.is_human && msg.role !== "user")) {
+                            addMessage(msg.content, "agent", msg.author_name);
+                        }
+                    }
+                }
+            }
+        } catch (_) {}
+    }
+
+    pingPresence();
+    setInterval(pingPresence, 60000);
+
     /*
      * ==========================================
      * ADD MESSAGE
      * ==========================================
      */
 
-    function addMessage(text, type) {
+    function addMessage(text, type, authorName) {
         const message = document.createElement("div");
-        message.className = "ai-chatbot-message " + (type === "user" ? "ai-chatbot-user" : "ai-chatbot-bot");
-        
-        if (type === "bot" && text) {
-            message.innerHTML = renderMarkdown(text);
-        } else {
+        if (type === "user") {
+            message.className = "ai-chatbot-message ai-chatbot-user";
             message.textContent = text;
+        } else if (type === "agent") {
+            message.className = "ai-chatbot-message ai-chatbot-bot ai-chatbot-agent";
+            const badge = `<div style="font-size:10px;font-weight:700;color:#4f46e5;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#10b981;"></span> ${escapeHtml(authorName || "Live Agent")}</div>`;
+            message.innerHTML = badge + renderMarkdown(text);
+        } else {
+            message.className = "ai-chatbot-message ai-chatbot-bot";
+            message.innerHTML = renderMarkdown(text);
         }
 
         messagesContainer.appendChild(message);

@@ -11,6 +11,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('knowledge.create');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -31,6 +32,7 @@ try {
 
     $botId = (int) ($input['bot_id'] ?? 0);
     $url = trim((string) ($input['url'] ?? ''));
+    $maxPages = max(1, min(20, (int) ($input['max_pages'] ?? 1)));
 
     if ($botId <= 0) {
         http_response_code(400);
@@ -56,7 +58,7 @@ try {
     \App\Services\SubscriptionEntitlementService::enforceStorageLimit($pdo, SaaSAuth::organizationId(), 10240);
 
     $scraper = new WebScraperService();
-    $result = $scraper->crawlAndIngest($botId, $url);
+    $result = $scraper->crawlAndIngest($botId, $url, $maxPages);
 
     http_response_code(200);
     echo json_encode($result);

@@ -48,6 +48,10 @@
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                         Website Widget
                     </button>
+                    <button type="button" id="tabFormsBtn" class="tab-btn">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        Lead Capture Forms
+                    </button>
                 </div>
 
             </div>
@@ -125,7 +129,7 @@
 
                     <div class="widget-toolbar-group">
                         <span id="widgetLiveStatusBadge" class="status-pill status-active">Active</span>
-                        <a href="/widget-test.html" target="_blank" class="secondary-button" id="testWidgetLink" title="Open test sandbox in a new window">
+                        <a href="/widget-sandbox.html" target="_blank" class="secondary-button" id="testWidgetLink" title="Open test sandbox in a new window">
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                             Test in Sandbox
                         </a>
@@ -242,6 +246,60 @@
                                     </div>
                                 </div>
 
+                                <!-- Widget Dimensions (Width & Height) -->
+                                <div class="form-row dimensions-row">
+                                    <div class="dimensions-header">
+                                        <label class="form-label" style="margin-bottom:0;">Widget Dimensions</label>
+                                        <button type="button" id="btnResetDimensions" class="btn-text-action" title="Reset dimensions to default (360 × 520 px)">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                                            <span>Reset to Default</span>
+                                        </button>
+                                    </div>
+                                    <p class="form-help">Customize the desktop chat window size (responsive limits automatically protect mobile screens).</p>
+
+                                    <div class="dimensions-inputs-grid">
+                                        <!-- Width Setting -->
+                                        <div class="dimension-control-card">
+                                            <div class="dimension-control-header">
+                                                <span class="dimension-label">Width</span>
+                                                <span class="dimension-value-badge" id="widgetWidthDisplay">360 px</span>
+                                            </div>
+                                            <div class="dimension-control-body">
+                                                <input type="range" id="widgetWidthSlider" min="280" max="600" step="10" value="360" class="dimension-slider" aria-label="Widget width slider">
+                                                <div class="dimension-number-wrap">
+                                                    <input type="number" id="widgetWidthNumber" min="280" max="600" step="10" value="360" class="form-input dimension-number-input" aria-label="Widget width in pixels">
+                                                    <span class="dimension-unit">px</span>
+                                                </div>
+                                            </div>
+                                            <div class="dimension-limits">
+                                                <span>Min: 280px</span>
+                                                <span>Default: 360px</span>
+                                                <span>Max: 600px</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Height Setting -->
+                                        <div class="dimension-control-card">
+                                            <div class="dimension-control-header">
+                                                <span class="dimension-label">Height</span>
+                                                <span class="dimension-value-badge" id="widgetHeightDisplay">520 px</span>
+                                            </div>
+                                            <div class="dimension-control-body">
+                                                <input type="range" id="widgetHeightSlider" min="400" max="800" step="10" value="520" class="dimension-slider" aria-label="Widget height slider">
+                                                <div class="dimension-number-wrap">
+                                                    <input type="number" id="widgetHeightNumber" min="400" max="800" step="10" value="520" class="form-input dimension-number-input" aria-label="Widget height in pixels">
+                                                    <span class="dimension-unit">px</span>
+                                                </div>
+                                            </div>
+                                            <div class="dimension-limits">
+                                                <span>Min: 400px</span>
+                                                <span>Default: 520px</span>
+                                                <span>Max: 800px</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <!-- Launcher Text -->
                                 <div class="form-row">
                                     <label class="form-label" for="widgetLauncherText">Launcher Button Text (Optional)</label>
@@ -315,7 +373,10 @@
                         <div class="preview-sticky-container">
 
                             <div class="preview-card-header">
-                                <h4>Live Widget Preview</h4>
+                                <div style="display:flex; align-items:center; gap:8px;">
+                                    <h4>Live Widget Preview</h4>
+                                    <span id="previewSizeBadge" class="preview-size-badge">360 × 520 px</span>
+                                </div>
                                 <span class="preview-hint">Interactive</span>
                             </div>
 
@@ -388,6 +449,80 @@
 
                 </div>
 
+            </section>
+
+            <!-- DYNAMIC LEAD CAPTURE FORMS SECTION -->
+            <section id="formsConfigSection" class="channels-section" hidden>
+                <div class="channels-card" style="margin-bottom: 24px; padding: 20px; border-radius: 12px; background: #ffffff; border: 1px solid #e5e7eb;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+                        <div>
+                            <h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: 700; color: #111827;">Dynamic Lead Capture Forms</h3>
+                            <p style="margin: 0; font-size: 13px; color: #6b7280;">Design custom interactive forms to capture leads directly from website chat and widget triggers.</p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span id="formVersionBadge" class="status-pill status-active" style="padding: 4px 10px; font-size: 12px; font-weight: 600;">v1 (Published)</span>
+                            <button type="button" id="btnViewFormVersions" class="secondary-button" style="padding: 7px 14px; font-size: 13px;">Version History</button>
+                            <button type="button" id="btnPublishForm" class="primary-button" style="padding: 7px 18px; font-size: 13px;">Publish Changes</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="widget-layout-grid" style="display: grid; grid-template-columns: 1fr 420px; gap: 24px;">
+                    <!-- Left: Form Builder Editor -->
+                    <div class="card" style="padding: 24px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px;">
+                        <h4 style="margin: 0 0 16px 0; font-size: 15px; font-weight: 700; color: #111827;">Form Configuration</h4>
+                        
+                        <div style="margin-bottom: 16px;">
+                            <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px;">Form Title *</label>
+                            <input type="text" id="formTitleInput" class="channels-input" value="Contact Us" style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px;">
+                        </div>
+
+                        <div style="margin-bottom: 16px;">
+                            <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px;">Description / Subtitle</label>
+                            <input type="text" id="formDescInput" class="channels-input" placeholder="e.g. Leave your details and an AI specialist will connect with you." style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px;">
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px;">
+                            <div>
+                                <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px;">Submit Button Text</label>
+                                <input type="text" id="formSubmitBtnTextInput" class="channels-input" value="Submit Inquiry" style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px;">
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px;">Success Message</label>
+                                <input type="text" id="formSuccessMsgInput" class="channels-input" value="Thank you! We will get in touch shortly." style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px;">
+                            </div>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-top: 1px solid #f3f4f6; padding-top: 16px;">
+                            <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #111827;">Form Fields</h4>
+                            <button type="button" id="btnAddFormField" class="secondary-button" style="padding: 6px 12px; font-size: 12px;">+ Add Field</button>
+                        </div>
+
+                        <!-- Dynamic Fields List Container -->
+                        <div id="formFieldsContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                    </div>
+
+                    <!-- Right: Live Form Interactive Preview -->
+                    <div>
+                        <div class="card" style="padding: 24px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; position: sticky; top: 20px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                                <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #111827;">Live Preview</h4>
+                                <span style="font-size: 11px; color: #6b7280; background: #f3f4f6; padding: 2px 8px; border-radius: 4px;">Interactive Mockup</span>
+                            </div>
+
+                            <div id="liveFormPreviewCard" style="border: 1px solid #e5e7eb; border-radius: 10px; padding: 20px; background: #f9fafb;">
+                                <h4 id="previewFormTitle" style="margin: 0 0 6px 0; font-size: 16px; font-weight: 700; color: #111827;">Contact Us</h4>
+                                <p id="previewFormDesc" style="margin: 0 0 16px 0; font-size: 12px; color: #6b7280;">Leave your details and we will connect shortly.</p>
+                                
+                                <form id="previewFormElement" onsubmit="event.preventDefault();" style="display: flex; flex-direction: column; gap: 12px;">
+                                    <div id="previewFormFieldsContainer"></div>
+                                    <button type="submit" id="previewSubmitBtn" class="primary-button" style="width: 100%; padding: 10px; font-weight: 600; margin-top: 6px;">Submit Inquiry</button>
+                                </form>
+                                <div id="previewSuccessBox" style="display: none; padding: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; color: #065f46; font-size: 13px; text-align: center; margin-top: 10px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </section>
 
         </section>

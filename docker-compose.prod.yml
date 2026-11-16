@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - ./public:/var/www/html/public:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - php
+    restart: always
+
+  php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    env_file:
+      - .env
+    volumes:
+      - .:/var/www/html:ro
+      - ./storage:/var/www/html/storage:rw
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-production.ini:ro
+    depends_on:
+      - mysql
+      - qdrant
+      - ollama
+    restart: always
+
+  mysql:
+    image: mysql:8.0
+    restart: always
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # No host port exposed; accessible only inside the docker network
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: always
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # No host port exposed; accessible only by php container at qdrant:6333
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: always
+    volumes:
+      - ollama_data:/root/.ollama
+    # No host port exposed; accessible only by php container at ollama:11434
+
+volumes:
+  mysql_data:
+  qdrant_data:
+  ollama_data:

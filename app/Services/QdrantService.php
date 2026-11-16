@@ -151,10 +151,6 @@ class QdrantService
         string $path,
         array $body
     ): array {
-        $ch = curl_init(
-            $this->baseUrl . $path
-        );
-
         $json = json_encode($body);
 
         if ($json === false) {
@@ -163,33 +159,43 @@ class QdrantService
             );
         }
 
-        curl_setopt_array($ch, [
-            CURLOPT_CUSTOMREQUEST => $method,
-            CURLOPT_POSTFIELDS => $json,
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json'
-            ],
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 120
-        ]);
+        $response = false;
+        $error = '';
+        $statusCode = 0;
 
-        $response = curl_exec($ch);
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $ch = curl_init(
+                $this->baseUrl . $path
+            );
 
-        if ($response === false) {
+            curl_setopt_array($ch, [
+                CURLOPT_CUSTOMREQUEST => $method,
+                CURLOPT_POSTFIELDS => $json,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/json'
+                ],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 120
+            ]);
+
+            $response = curl_exec($ch);
+
+            if ($response !== false) {
+                $statusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                curl_close($ch);
+                break;
+            }
+
             $error = curl_error($ch);
             curl_close($ch);
+            usleep(250000); // 250ms transient retry
+        }
 
+        if ($response === false) {
             throw new Exception(
                 'Qdrant request failed: ' . $error
             );
         }
-
-        $statusCode = curl_getinfo(
-            $ch,
-            CURLINFO_HTTP_CODE
-        );
-
-        curl_close($ch);
 
         if ($statusCode < 200 || $statusCode >= 300) {
             throw new Exception(

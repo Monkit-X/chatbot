@@ -10,6 +10,7 @@ header('Content-Type: application/json');
 try {
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('leads.view');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {

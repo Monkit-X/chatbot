@@ -1,0 +1,1 @@
+Browser QA Policy Document: Overnight snapshot SLA is 48 hours. Support Reference: ANCHOR-TXT-512.

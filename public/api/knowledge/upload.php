@@ -10,6 +10,7 @@ header('Content-Type: application/json');
 try {
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('knowledge.create');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -125,6 +126,57 @@ $originalName = basename(
         exit;
     }
 
+    // Validate real MIME type via finfo
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mimeType = $finfo ? finfo_file($finfo, $file['tmp_name']) : null;
+    if ($finfo) {
+        finfo_close($finfo);
+    }
+
+    $allowedMimes = [
+        'pdf' => ['application/pdf', 'application/x-pdf'],
+        'txt' => ['text/plain', 'text/x-c', 'text/x-asm', 'application/octet-stream'],
+        'md'  => ['text/plain', 'text/markdown', 'text/x-markdown', 'application/octet-stream']
+    ];
+
+    if ($mimeType && (!isset($allowedMimes[$extension]) || !in_array($mimeType, $allowedMimes[$extension], true))) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => "File content does not match extension .{$extension} (detected MIME: {$mimeType})"
+        ]);
+        exit;
+    }
+
+    // Strict validation fallback when MIME is application/octet-stream or undetermined
+    if ($mimeType === 'application/octet-stream' || !$mimeType) {
+        if ($extension === 'txt' || $extension === 'md') {
+            $contentSample = file_get_contents($file['tmp_name'], false, null, 0, 8192);
+            if ($contentSample !== false && (str_contains($contentSample, "\0") || !mb_check_encoding($contentSample, 'UTF-8'))) {
+                http_response_code(400);
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Text files must contain valid UTF-8 text and cannot contain binary null bytes'
+                ]);
+                exit;
+            }
+        }
+    }
+
+    // PDF magic bytes check
+    if ($extension === 'pdf') {
+        $handle = fopen($file['tmp_name'], 'rb');
+        $magicHeader = $handle ? fread($handle, 4) : '';
+        if ($handle) {
+            fclose($handle);
+        }
+        if ($magicHeader !== '%PDF') {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Invalid or corrupted PDF file header']);
+            exit;
+        }
+    }
+
     $pdo = Database::getConnection();
 
     $fileHash = hash_file(
@@ -139,7 +191,7 @@ $originalName = basename(
     }
 
     $stmt = $pdo->prepare(
-        'SELECT id
+        'SELECT id, status, file_path
          FROM documents
          WHERE bot_id = ?
            AND file_hash = ?
@@ -151,9 +203,9 @@ $originalName = basename(
         $fileHash
     ]);
 
-    $existingDocument = $stmt->fetch();
+    $existingDocument = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    if ($existingDocument) {
+    if ($existingDocument && strtoupper((string) ($existingDocument['status'] ?? '')) !== 'FAILED') {
         http_response_code(409);
 
         echo json_encode([
@@ -214,29 +266,48 @@ $originalName = basename(
         '/' .
         $safeName;
 
-    $stmt = $pdo->prepare(
-        'INSERT INTO documents
-        (
-            bot_id,
-            name,
-            file_path,
-            file_type,
-            status,
-            file_hash
-        )
-        VALUES (?, ?, ?, ?, "PROCESSING", ?)'
-    );
+    if ($existingDocument && strtoupper((string) ($existingDocument['status'] ?? '')) === 'FAILED') {
+        $oldPath = '/var/www/html/' . ltrim((string) ($existingDocument['file_path'] ?? ''), '/');
+        if (!empty($existingDocument['file_path']) && is_file($oldPath) && $oldPath !== $destination) {
+            @unlink($oldPath);
+        }
+        $documentId = (int) $existingDocument['id'];
+        $updStmt = $pdo->prepare(
+            'UPDATE documents
+             SET name = ?, file_path = ?, file_type = ?, status = "PROCESSING", error_message = NULL, updated_at = NOW()
+             WHERE id = ?'
+        );
+        $updStmt->execute([
+            $originalName,
+            $relativePath,
+            $file['type'] ?: $mimeType ?: '',
+            $documentId
+        ]);
+    } else {
+        $stmt = $pdo->prepare(
+            'INSERT INTO documents
+            (
+                bot_id,
+                name,
+                file_path,
+                file_type,
+                status,
+                file_hash
+            )
+            VALUES (?, ?, ?, ?, "PROCESSING", ?)'
+        );
 
-    $stmt->execute([
-        $botId,
-        $originalName,
-        $relativePath,
-        $file['type'] ?? '',
-        $fileHash
-    ]);
+        $stmt->execute([
+            $botId,
+            $originalName,
+            $relativePath,
+            $file['type'] ?: $mimeType ?: '',
+            $fileHash
+        ]);
 
-    $documentId =
-        (int) $pdo->lastInsertId();
+        $documentId =
+            (int) $pdo->lastInsertId();
+    }
 
     $ingestion =
         new DocumentIngestionService();
@@ -248,12 +319,13 @@ $originalName = basename(
                 $botId,
                 $documentId,
                 $destination,
-                $file['type'] ?? ''
+                $file['type'] ?: $mimeType ?: '',
+                $orgId
             );
 
         $stmt = $pdo->prepare(
             'UPDATE documents
-             SET status = "INDEXED"
+             SET status = "INDEXED", error_message = NULL, updated_at = NOW()
              WHERE id = ?'
         );
 
@@ -263,17 +335,26 @@ $originalName = basename(
 
     } catch (Throwable $ingestionError) {
 
+        $errMsg = mb_substr($ingestionError->getMessage(), 0, 1000);
         $stmt = $pdo->prepare(
             'UPDATE documents
-             SET status = "FAILED"
+             SET status = "FAILED", error_message = ?, updated_at = NOW()
              WHERE id = ?'
         );
 
         $stmt->execute([
+            $errMsg,
             $documentId
         ]);
 
-        throw $ingestionError;
+        http_response_code(422);
+        echo json_encode([
+            'success' => false,
+            'error' => $ingestionError->getMessage(),
+            'document_id' => $documentId,
+            'status' => 'FAILED'
+        ]);
+        exit;
     }
 
     echo json_encode([
@@ -288,13 +369,11 @@ $originalName = basename(
     ]);
 
 } catch (Throwable $e) {
-
+    error_log('knowledge upload error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     http_response_code(500);
 
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage(),
-        'file' => $e->getFile(),
-        'line' => $e->getLine()
+        'error' => 'Document upload failed. Please try again.'
     ]);
 }

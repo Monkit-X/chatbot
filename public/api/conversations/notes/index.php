@@ -10,6 +10,7 @@ header('Content-Type: application/json');
 try {
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('conversations.manage');
 
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

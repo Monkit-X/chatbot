@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit;
+}
+
+require_once __DIR__ . '/../../../vendor/autoload.php';
+
+use App\Database\Database;
+
+try {
+    $apiKey = trim((string) ($_GET['key'] ?? $_GET['api_key'] ?? ''));
+    $sessionId = trim((string) ($_GET['session_id'] ?? ''));
+    $afterId = isset($_GET['after_id']) ? (int) $_GET['after_id'] : 0;
+
+    if ($apiKey === '' || $sessionId === '') {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => 'API key and session_id are required'
+        ]);
+        exit;
+    }
+
+    $pdo = Database::getConnection();
+
+    // Resolve API key
+    $keyStmt = $pdo->prepare(
+        'SELECT b.id as bot_id, b.organization_id, b.name as bot_name
+         FROM api_keys k
+         INNER JOIN bots b ON b.id = k.bot_id
+         WHERE k.public_key = ? AND k.status = "active"
+         LIMIT 1'
+    );
+    $keyStmt->execute([$apiKey]);
+    $bot = $keyStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$bot) {
+        http_response_code(404);
+        echo json_encode([
+            'success' => false,
+            'error' => 'Invalid or inactive API key'
+        ]);
+        exit;
+    }
+
+    $botId = (int) $bot['bot_id'];
+
+    // Resolve conversation
+    $convoStmt = $pdo->prepare(
+        'SELECT id, status, updated_at
+         FROM conversations
+         WHERE bot_id = ? AND session_id = ?
+         LIMIT 1'
+    );
+    $convoStmt->execute([$botId, $sessionId]);
+    $convo = $convoStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$convo) {
+        echo json_encode([
+            'success' => true,
+            'conversation_id' => null,
+            'status' => 'open',
+            'messages' => []
+        ]);
+        exit;
+    }
+
+    $conversationId = (int) $convo['id'];
+
+    // Retrieve messages newer than afterId
+    $msgStmt = $pdo->prepare(
+        'SELECT 
+            m.id,
+            m.role,
+            m.content,
+            m.is_human,
+            u.name as author_name,
+            m.created_at
+         FROM messages m
+         LEFT JOIN users u ON u.id = m.author_user_id
+         WHERE m.conversation_id = ? AND m.id > ?
+         ORDER BY m.id ASC'
+    );
+    $msgStmt->execute([$conversationId, $afterId]);
+    $messages = $msgStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($messages as &$msg) {
+        $msg['id'] = (int) $msg['id'];
+        $msg['is_human'] = (bool) ($msg['is_human'] ?? false);
+    }
+    unset($msg);
+
+    echo json_encode([
+        'success' => true,
+        'conversation_id' => $conversationId,
+        'status' => $convo['status'],
+        'messages' => $messages
+    ]);
+
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => $e->getMessage()
+    ]);
+}
+

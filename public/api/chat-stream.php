@@ -6,10 +6,18 @@ while (ob_get_level() > 0) {
 }
 
 header('Content-Type: text/event-stream; charset=utf-8');
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
 header('Cache-Control: no-cache, no-transform');
 header('Connection: keep-alive');
 header('X-Accel-Buffering: no');
 header('Content-Encoding: none');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(200);
+    exit;
+}
 
 ob_implicit_flush(true);
 
@@ -84,14 +92,84 @@ try {
 
     /*
      * ==========================================
-     * VALIDATE API KEY
+     * DATABASE CONNECTION & API KEY RESOLUTION
      * ==========================================
      */
-    if ($apiKey === '') {
+    $pdo = \App\Database\Database::getConnection();
+
+    $inputBotId = (int) ($input['bot_id'] ?? 0);
+    $botId = 0;
+
+    // Check for explicit preview token
+    $previewToken = trim((string) ($input['preview_token'] ?? ($_SERVER['HTTP_X_PREVIEW_TOKEN'] ?? '')));
+    $hasValidPreviewToken = false;
+    if ($previewToken !== '' && $inputBotId > 0 && str_contains($previewToken, '.')) {
+        [$ts, $tokenHash] = explode('.', $previewToken, 2);
+        $tokenTime = (int) $ts;
+        $appKey = getenv('APP_KEY') ?: 'monkitx-secret-key-32chars-min-len';
+        if (abs(time() - $tokenTime) <= 7200) { // 2 hours validity
+            $expectedHash = hash_hmac('sha256', "preview:{$inputBotId}:{$tokenTime}", $appKey);
+            if (hash_equals($expectedHash, $tokenHash)) {
+                $hasValidPreviewToken = true;
+            }
+        }
+    }
+
+    if ($apiKey !== '') {
+        $stmt = $pdo->prepare(
+            'SELECT bot_id
+             FROM api_keys
+             WHERE public_key = ?
+             AND status = "active"
+             LIMIT 1'
+        );
+        $stmt->execute([$apiKey]);
+        $apiKeyRecord = $stmt->fetch();
+
+        if (!$apiKeyRecord) {
+            http_response_code(401);
+            sendEvent([
+                'type' => 'error',
+                'error' => 'Invalid API key'
+            ]);
+            exit;
+        }
+
+        $botId = (int) $apiKeyRecord['bot_id'];
+    } elseif ($inputBotId > 0) {
+        // Authenticated customer dashboard session, admin session, or validated preview token
+        if (\App\Auth\SaaSAuth::isLoggedIn()) {
+            $userOrgId = \App\Auth\SaaSAuth::organizationId();
+            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');
+            $bStmt->execute([$inputBotId, $userOrgId]);
+            if ($bStmt->fetch()) {
+                $botId = $inputBotId;
+            }
+        } elseif (\App\Auth\AdminAuth::check()) {
+            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? LIMIT 1');
+            $bStmt->execute([$inputBotId]);
+            if ($bStmt->fetch()) {
+                $botId = $inputBotId;
+            }
+        } elseif ($hasValidPreviewToken) {
+            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? LIMIT 1');
+            $bStmt->execute([$inputBotId]);
+            if ($bStmt->fetch()) {
+                $botId = $inputBotId;
+            }
+        }
+    }
+
+    /*
+     * ==========================================
+     * VALIDATE API KEY OR AUTHORIZED BOT ACCESS
+     * ==========================================
+     */
+    if ($botId <= 0) {
         http_response_code(401);
         sendEvent([
             'type' => 'error',
-            'error' => 'API key is required'
+            'error' => 'API key or authorized session is required'
         ]);
         exit;
     }
@@ -112,39 +190,6 @@ try {
     if ($sessionId === '') {
         $sessionId = bin2hex(random_bytes(16));
     }
-
-    /*
-     * ==========================================
-     * DATABASE CONNECTION
-     * ==========================================
-     */
-    $pdo = \App\Database\Database::getConnection();
-
-    /*
-     * ==========================================
-     * RESOLVE API KEY → BOT
-     * ==========================================
-     */
-    $stmt = $pdo->prepare(
-        'SELECT bot_id
-         FROM api_keys
-         WHERE public_key = ?
-         AND status = "active"
-         LIMIT 1'
-    );
-    $stmt->execute([$apiKey]);
-    $apiKeyRecord = $stmt->fetch();
-
-    if (!$apiKeyRecord) {
-        http_response_code(401);
-        sendEvent([
-            'type' => 'error',
-            'error' => 'Invalid API key'
-        ]);
-        exit;
-    }
-
-    $botId = (int) $apiKeyRecord['bot_id'];
 
     /*
      * ==========================================
@@ -193,31 +238,51 @@ try {
      * ==========================================
      */
     $stmt = $pdo->prepare(
-        'SELECT id, organization_id, system_prompt, welcome_message, model
+        'SELECT id, organization_id, status, system_prompt, welcome_message, model, language
          FROM bots
          WHERE id = ?
-         AND status = "active"
          LIMIT 1'
     );
     $stmt->execute([$botId]);
     $bot = $stmt->fetch();
 
     if (!$bot) {
-        throw new Exception('Bot not found or inactive.');
+        throw new Exception('Bot not found.');
     }
 
     $botOrgId = (int) ($bot['organization_id'] ?? 0);
     if ($botOrgId > 0) {
+        $sub = \App\Services\SubscriptionEntitlementService::getSubscription($pdo, $botOrgId);
+        if (!\App\Services\SubscriptionEntitlementService::isSubscriptionOperational($sub) || $bot['status'] === 'paused') {
+            sendEvent([
+                'type' => 'error',
+                'error' => 'Subscription inactive or trial expired. Please contact the administrator.'
+            ]);
+            exit;
+        }
         \App\Services\SubscriptionEntitlementService::enforceMessageLimit($pdo, $botOrgId, true);
     }
 
     /*
      * ==========================================
-     * FIND OR CREATE CONVERSATION
+     * FIND OR CREATE CONVERSATION & TRACK VISITOR
      * ==========================================
      */
+    if ($botOrgId > 0) {
+        $vsStmt = $pdo->prepare(
+            'INSERT INTO visitor_sessions 
+                (organization_id, bot_id, session_id, ip_address, first_seen_at, last_seen_at)
+             VALUES 
+                (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+             ON DUPLICATE KEY UPDATE 
+                ip_address = VALUES(ip_address),
+                last_seen_at = CURRENT_TIMESTAMP'
+        );
+        $vsStmt->execute([$botOrgId, $botId, $sessionId, $clientIp]);
+    }
+
     $stmt = $pdo->prepare(
-        'SELECT id
+        'SELECT id, status
          FROM conversations
          WHERE bot_id = ?
          AND session_id = ?
@@ -228,7 +293,7 @@ try {
 
     if (!$conversation) {
         $stmt = $pdo->prepare(
-            'INSERT INTO conversations (bot_id, session_id, title) VALUES (?, ?, ?)'
+            'INSERT INTO conversations (bot_id, session_id, title, status) VALUES (?, ?, ?, "open")'
         );
         $stmt->execute([
             $botId,
@@ -236,6 +301,7 @@ try {
             substr($message, 0, 100)
         ]);
         $conversationId = (int)$pdo->lastInsertId();
+        $conversationStatus = 'open';
 
         if (!empty($bot['organization_id'])) {
             \App\Services\WebhookService::dispatch('conversation.created', [
@@ -257,6 +323,61 @@ try {
         }
     } else {
         $conversationId = (int)$conversation['id'];
+        $conversationStatus = (string)($conversation['status'] ?? 'open');
+    }
+
+    /*
+     * ==========================================
+     * HUMAN HANDOVER SAFETY CHECK
+     * If conversation is in 'human' mode, NO AI response
+     * may be generated. Save user message and wait for staff.
+     * ==========================================
+     */
+    if ($conversationStatus === 'human') {
+        $stmt = $pdo->prepare(
+            'INSERT INTO messages (conversation_id, role, content) VALUES (?, "user", ?)'
+        );
+        $stmt->execute([$conversationId, $message]);
+
+        if ($botOrgId > 0) {
+            \App\Services\AutomationEngine::handleEvent('message.received', [
+                'conversation_id' => $conversationId,
+                'message' => $message,
+                'content' => $message,
+                'role' => 'user',
+                'bot_id' => $botId,
+                'session_id' => $sessionId,
+            ], $botOrgId);
+        }
+
+        $upd = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $upd->execute([$conversationId]);
+
+        sendEvent([
+            'type' => 'status',
+            'status' => 'waiting_for_agent',
+            'message' => 'Connected to agent. Waiting for reply...'
+        ]);
+
+        sendEvent([
+            'type' => 'mode',
+            'mode' => 'human',
+            'conversation_id' => $conversationId,
+            'session_id' => $sessionId
+        ]);
+
+        sendEvent([
+            'type' => 'done',
+            'mode' => 'human',
+            'sources' => [],
+            'timings' => [
+                'retrieval_ms' => 0,
+                'ttft_ms' => 0,
+                'total_ms' => round((microtime(true) - $timeStart) * 1000)
+            ]
+        ]);
+
+        exit;
     }
 
     /*
@@ -268,6 +389,17 @@ try {
         'INSERT INTO messages (conversation_id, role, content) VALUES (?, "user", ?)'
     );
     $stmt->execute([$conversationId, $message]);
+
+    if ($botOrgId > 0) {
+        \App\Services\AutomationEngine::handleEvent('message.received', [
+            'conversation_id' => $conversationId,
+            'message' => $message,
+            'content' => $message,
+            'role' => 'user',
+            'bot_id' => $botId,
+            'session_id' => $sessionId,
+        ], $botOrgId);
+    }
 
     /*
      * ==========================================
@@ -444,11 +576,19 @@ try {
         $systemPrompt = "You are a professional, helpful customer support AI assistant. Answer accurately and concisely based on the business knowledge.";
     }
 
+    $botLanguage = trim((string)($bot['language'] ?? 'English'));
+    if ($botLanguage !== '' && strtolower($botLanguage) !== 'english') {
+        $systemPrompt .= "\n\nLanguage Instruction: Respond primarily in {$botLanguage} unless the user explicitly writes and requests another language.";
+    }
+
     if ($ragContext !== '') {
         $systemPrompt .= "\n\nKNOWLEDGE BASE CONTEXT:\n" .
             $ragContext . "\n\n" .
             "Answer the user's question directly using the knowledge base context above. " .
             "If the information is not in the context, politely state that you do not have that specific information.";
+    } else {
+        $systemPrompt .= "\n\nNote: No matching documents were found in the knowledge base for this specific query. " .
+            "Do NOT guess or invent company-specific policies, prices, or facts; if you do not have that specific information, politely state that you do not know.";
     }
 
     $messages[] = [
@@ -509,6 +649,20 @@ try {
      * SAVE ASSISTANT MESSAGE
      * ==========================================
      */
+    // Concurrency protection: verify status hasn't transitioned to human mid-stream
+    $liveStatusStmt = $pdo->prepare('SELECT status FROM conversations WHERE id = ? LIMIT 1');
+    $liveStatusStmt->execute([$conversationId]);
+    $currentLiveStatus = (string) $liveStatusStmt->fetchColumn();
+
+    if ($currentLiveStatus === 'human') {
+        sendEvent([
+            'type' => 'mode',
+            'mode' => 'human',
+            'message' => 'Conversation transferred to human agent.'
+        ]);
+        exit;
+    }
+
     if ($fullReply !== '') {
         $stmt = $pdo->prepare(
             'INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)'

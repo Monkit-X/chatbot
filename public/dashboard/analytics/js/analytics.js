@@ -42,6 +42,8 @@
         setupEventListeners();
         loadAgentsList();
         fetchAllAnalytics();
+        loadLiveVisitors();
+        setInterval(loadLiveVisitors, 20000);
     }
 
     function syncCustomOptionToSelects(label) {
@@ -286,6 +288,8 @@
             if (leadsData.success) renderLeadsAndFunnel(leadsData);
             if (agentsData.success) renderAgentPerformance(agentsData.agents || []);
             if (channelsData.success) renderChannelPerformance(channelsData);
+            loadLiveVisitors();
+            loadAdvancedAnalytics(queryString);
 
         } catch (err) {
             console.error('Error fetching analytics:', err);
@@ -906,6 +910,116 @@
                 </div>
             `;
         }).join('');
+    }
+
+    async function loadLiveVisitors() {
+        const inactivitySel = document.getElementById('liveInactivitySelect');
+        const inactivity = inactivitySel ? inactivitySel.value : '300';
+        const botId = state.botId || 0;
+        const range = state.range || 'today';
+
+        try {
+            let url = `/api/analytics/live-visitors.php?range=${encodeURIComponent(range)}&inactivity_threshold=${encodeURIComponent(inactivity)}`;
+            if (botId > 0) url += `&bot_id=${botId}`;
+            if (state.customStart && state.customEnd) {
+                url += `&start_date=${encodeURIComponent(state.customStart)}&end_date=${encodeURIComponent(state.customEnd)}`;
+            }
+
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!res.ok || !data.success) return;
+
+            const tzLabel = document.getElementById('liveTimezoneLabel');
+            if (tzLabel) tzLabel.textContent = `(Timezone: ${data.timezone || 'UTC'})`;
+
+            const m = data.metrics || {};
+            const elActive = document.getElementById('liveActiveVisitors');
+            const elVisToday = document.getElementById('liveVisitorsToday');
+            const elActConvos = document.getElementById('liveActiveConvos');
+            const elConvosToday = document.getElementById('liveConvosToday');
+            const elLeadsToday = document.getElementById('liveLeadsToday');
+
+            if (elActive) elActive.textContent = (m.active_visitors || 0).toLocaleString();
+            if (elVisToday) elVisToday.textContent = (m.total_visitors_today || 0).toLocaleString();
+            if (elActConvos) elActConvos.textContent = (m.active_conversations || 0).toLocaleString();
+            if (elConvosToday) elConvosToday.textContent = (m.total_conversations_today || 0).toLocaleString();
+            if (elLeadsToday) elLeadsToday.textContent = (m.leads_today || 0).toLocaleString();
+
+            const tbody = document.getElementById('liveBrowsingTableBody');
+            if (tbody) {
+                const visitors = Array.isArray(data.browsing_visitors) ? data.browsing_visitors : [];
+                if (!visitors.length) {
+                    tbody.innerHTML = `<tr><td colspan="6" style="padding:16px; text-align:center; color:#94a3b8;">No active browsing visitors in threshold.</td></tr>`;
+                } else {
+                    tbody.innerHTML = visitors.map(v => {
+                        const sessionShort = v.session_id ? v.session_id.substring(0, 10) + '...' : 'Unknown';
+                        const urlShort = v.current_url ? (v.current_url.length > 35 ? v.current_url.substring(0, 35) + '...' : v.current_url) : 'Website Chat';
+                        const refShort = v.referrer ? (v.referrer.length > 25 ? v.referrer.substring(0, 25) + '...' : v.referrer) : 'Direct';
+                        const activeBadge = v.is_active ? '<span style="color:#10b981; font-weight:700;">● Active</span>' : '<span style="color:#94a3b8;">Idle</span>';
+                        const timeAgo = v.seconds_since_active < 60 ? `${v.seconds_since_active}s ago` : `${Math.floor(v.seconds_since_active / 60)}m ago`;
+
+                        return `
+                            <tr style="border-bottom:1px solid #f1f5f9;">
+                                <td style="padding:8px; font-family:monospace; font-size:11px; color:#475569;">${escapeHtml(sessionShort)}</td>
+                                <td style="padding:8px; font-weight:600; color:#1e293b;">${escapeHtml(v.bot_name)}</td>
+                                <td style="padding:8px; color:#6366f1;" title="${escapeHtml(v.current_url)}">${escapeHtml(urlShort)}</td>
+                                <td style="padding:8px; color:#64748b;">${escapeHtml(refShort)}</td>
+                                <td style="padding:8px; color:#64748b;">${timeAgo}</td>
+                                <td style="padding:8px;">${activeBadge}</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+        } catch (_) {}
+    }
+    window.loadLiveVisitors = loadLiveVisitors;
+
+    async function loadAdvancedAnalytics(queryString) {
+        const lockedBanner = document.getElementById('advLockedBanner');
+        const tableBody = document.getElementById('teamPerformanceTableBody');
+        if (!tableBody) return;
+
+        try {
+            const res = await fetch(`/api/analytics/advanced.php?${queryString}`);
+            if (res.status === 403) {
+                if (lockedBanner) lockedBanner.style.display = 'block';
+                if (tableBody) tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:16px; color:#94a3b8;">Team performance tracking requires a Pro or Enterprise plan.</td></tr>`;
+                return;
+            }
+            const json = await res.json();
+            if (json.success && json.data) {
+                if (lockedBanner) lockedBanner.style.display = 'none';
+                const ops = json.data.operational_metrics || {};
+                const firstRespEl = document.getElementById('metricAvgFirstResp');
+                const resolEl = document.getElementById('metricAvgResolution');
+                const breachEl = document.getElementById('metricSlaBreaches');
+
+                if (firstRespEl) firstRespEl.textContent = ops.avg_first_response_formatted || '--';
+                if (resolEl) resolEl.textContent = ops.avg_resolution_formatted || '--';
+                if (breachEl) breachEl.textContent = ops.sla_breaches_count || 0;
+
+                const team = json.data.team_performance || [];
+                if (team.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:16px; color:#94a3b8;">No agent conversations recorded in this time range.</td></tr>`;
+                } else {
+                    tableBody.innerHTML = team.map(m => `
+                        <tr style="border-bottom:1px solid #f1f5f9; font-size:13px;">
+                            <td style="padding:10px;">
+                                <strong>${escapeHtml(m.name)}</strong>
+                                <div style="font-size:11px; color:#64748b;">${escapeHtml(m.email)}</div>
+                            </td>
+                            <td style="padding:10px;"><span class="badge" style="background:#e0e7ff; color:#3730a3; padding:2px 8px; border-radius:12px; font-size:11px;">Agent</span></td>
+                            <td style="padding:10px;"><strong>${m.conversations_handled}</strong></td>
+                            <td style="padding:10px;">${m.avg_first_response_seconds ? Math.round(m.avg_first_response_seconds) + 's' : '--'}</td>
+                            <td style="padding:10px;">${m.avg_resolution_seconds ? Math.round(m.avg_resolution_seconds) + 's' : '--'}</td>
+                        </tr>
+                    `).join('');
+                }
+            }
+        } catch (e) {
+            console.error('Error loading advanced analytics:', e);
+        }
     }
 
     // Utilities

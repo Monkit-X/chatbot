@@ -9,6 +9,7 @@ use App\Database\Database;
 use App\Services\WebhookService;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 if (!SaaSAuth::hasPermission('integrations.manage')) {
     http_response_code(403);

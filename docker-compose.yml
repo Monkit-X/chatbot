@@ -19,6 +19,7 @@ services:
         required: false
     volumes:
       - .:/var/www/html
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-production.ini:ro
     depends_on:
       - mysql
       - qdrant
@@ -37,14 +38,14 @@ services:
   qdrant:
     image: qdrant/qdrant:latest
     ports:
-      - "6333:6333"
+      - "127.0.0.1:6333:6333"
     volumes:
       - qdrant_data:/qdrant/storage
 
   ollama:
     image: ollama/ollama:latest
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
 

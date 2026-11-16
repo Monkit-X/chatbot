@@ -9,6 +9,7 @@ use App\Database\Database;
 use App\Services\ContactService;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 SaaSAuth::requirePermission('leads.create');
 
 $pdo = Database::getConnection();
@@ -40,6 +41,14 @@ try {
 
     // 1. Check if multipart file upload
     if (isset($_FILES['csv_file']) && is_uploaded_file($_FILES['csv_file']['tmp_name'])) {
+        $fileSize = (int)($_FILES['csv_file']['size'] ?? 0);
+        $maxBytes = 5 * 1024 * 1024; // 5 MB limit
+        if ($fileSize > $maxBytes) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'File size exceeds maximum permitted limit of 5 MB.']);
+            exit;
+        }
+
         $handle = fopen($_FILES['csv_file']['tmp_name'], 'r');
         if (!$handle) {
             throw new \RuntimeException('Failed to open uploaded file.');
@@ -84,6 +93,16 @@ try {
         echo json_encode([
             'success' => false,
             'error' => 'No valid records found in the import file.'
+        ]);
+        exit;
+    }
+
+    $maxRows = 1000;
+    if (count($rows) > $maxRows) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => "Import batch exceeds maximum limit of {$maxRows} records (found " . count($rows) . " rows)."
         ]);
         exit;
     }

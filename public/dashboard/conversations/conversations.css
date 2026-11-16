@@ -525,6 +525,76 @@
     color: #475569;
 }
 
+.thread-status-badge.human {
+    background: #e0e7ff;
+    color: #4338ca;
+}
+
+.btn-transfer-main {
+    background: #4f46e5;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.btn-transfer-main:hover {
+    background: #4338ca;
+}
+
+.btn-return-ai {
+    background: #059669;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.btn-return-ai:hover {
+    background: #047857;
+}
+
+.message-row.agent .message-bubble {
+    background: #eef2ff;
+    color: #1e1b4b;
+    border-left: 3px solid #6366f1;
+}
+
+.agent-author-tag {
+    font-size: 10px;
+    font-weight: 700;
+    color: #4f46e5;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.btn-translate-toggle {
+    background: none;
+    border: none;
+    font-size: 11px;
+    color: #6366f1;
+    cursor: pointer;
+    padding: 2px 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 4px;
+}
+
+.btn-translate-toggle:hover {
+    text-decoration: underline;
+}
+
 .thread-header-actions {
     display: flex;
     align-items: center;

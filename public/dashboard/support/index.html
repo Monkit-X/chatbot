@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Support Tickets | Monk IT X AI Platform</title>
+
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+    <link rel="stylesheet" href="/dashboard/support/support.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<div id="app">
+    <!-- Shared Sidebar -->
+    <div id="sidebar-container"></div>
+
+    <main id="main">
+        <!-- Shared Topbar -->
+        <div id="topbar-container"></div>
+
+        <section id="content">
+            <div class="support-page-container">
+
+                <!-- Header -->
+                <div class="support-header-row">
+                    <div>
+                        <h2>Support Tickets</h2>
+                        <p>Need help? Submit a support ticket and track communication with our team.</p>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-primary" id="btnNewTicket" onclick="openNewTicketModal()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <line x1="12" y1="5" x2="12" y2="19"></line>
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                            <span>New Ticket</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Entitlement Alert (Hidden if user plan allows support tickets) -->
+                <div id="supportEntitlementAlert" class="entitlement-banner" style="display:none;">
+                    <div class="entitlement-banner-content">
+                        <strong>Support Tickets is a Pro / Enterprise feature.</strong>
+                        <p>Upgrade your plan to create and manage dedicated support tickets with our staff.</p>
+                    </div>
+                    <a href="/dashboard/billing/" class="btn btn-sm btn-primary">Upgrade Plan</a>
+                </div>
+
+                <!-- Main Layout -->
+                <div class="support-layout" id="supportLayout">
+                    <!-- Left Column: Tickets List -->
+                    <div class="support-list-panel">
+                        <div class="support-list-filters">
+                            <input type="search" id="ticketSearch" placeholder="Search tickets..." autocomplete="off">
+                            <select id="ticketStatusFilter">
+                                <option value="">All Statuses</option>
+                                <option value="open">Open</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="waiting_on_customer">Waiting on You</option>
+                                <option value="resolved">Resolved</option>
+                                <option value="closed">Closed</option>
+                            </select>
+                        </div>
+
+                        <div class="support-tickets-list" id="ticketsListContainer">
+                            <div style="padding:24px; text-align:center; color:#64748b;">Loading tickets...</div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Ticket Conversation Thread -->
+                    <div class="support-detail-panel" id="supportDetailPanel">
+                        <div class="support-empty-state" id="supportEmptyState">
+                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                            <h3>Select a support ticket</h3>
+                            <p>Choose a ticket from the left to view message history or post a reply.</p>
+                        </div>
+
+                        <div class="support-thread-active" id="supportThreadActive" style="display:none;">
+                            <div class="support-thread-header" id="ticketHeader"></div>
+                            <div class="support-thread-messages" id="ticketMessages"></div>
+                            <div class="support-thread-reply">
+                                <form id="ticketReplyForm" onsubmit="handleTicketReply(event)">
+                                    <textarea id="replyMessageInput" placeholder="Type your reply to support..." required rows="3"></textarea>
+                                    <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+                                        <button type="submit" class="btn btn-primary" id="btnSendReply">Send Reply</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- Modal: New Support Ticket -->
+<div class="modal-backdrop" id="newTicketModal" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>Create Support Ticket</h3>
+            <button type="button" class="btn-close-modal" onclick="closeNewTicketModal()">&times;</button>
+        </div>
+        <form id="newTicketForm" onsubmit="handleCreateTicket(event)">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="ticketSubject">Subject *</label>
+                    <input type="text" id="ticketSubject" required placeholder="Brief summary of your inquiry or issue">
+                </div>
+                <div class="form-row" style="display:flex; gap:12px;">
+                    <div class="form-group" style="flex:1;">
+                        <label for="ticketCategory">Category</label>
+                        <select id="ticketCategory">
+                            <option value="general">General Inquiry</option>
+                            <option value="billing">Billing & Subscription</option>
+                            <option value="technical">Technical Support</option>
+                            <option value="feature_request">Feature Request</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="flex:1;">
+                        <label for="ticketPriority">Priority</label>
+                        <select id="ticketPriority">
+                            <option value="low">Low</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="ticketDescription">Detailed Description *</label>
+                    <textarea id="ticketDescription" required rows="5" placeholder="Please describe the issue or question in detail..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeNewTicketModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btnSubmitTicket">Submit Ticket</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="/dashboard/components/sidebar.js"></script>
+<script src="/dashboard/js/dashboard.js"></script>
+<script src="/dashboard/support/js/support.js"></script>
+
+</body>
+</html>
+

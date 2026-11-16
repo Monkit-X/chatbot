@@ -19,6 +19,7 @@ try {
 
     SaaSAuth::requireLogin();
     SaaSAuth::requirePermission('billing.manage');
+    SaaSAuth::requireCsrfToken();
 
     $rawInput = file_get_contents('php://input');
     $data = json_decode($rawInput, true);
@@ -39,8 +40,15 @@ try {
     $result = BillingService::createCheckoutOrder($pdo, $organizationId, $userId, $planId, $interval);
 
     echo json_encode($result);
-} catch (Throwable $e) {
+} catch (InvalidArgumentException $e) {
     http_response_code(400);
+    echo json_encode([
+        'success' => false,
+        'error' => $e->getMessage()
+    ]);
+} catch (Throwable $e) {
+    $status = ($e->getCode() === 409) ? 409 : 400;
+    http_response_code($status);
     echo json_encode([
         'success' => false,
         'error' => $e->getMessage()

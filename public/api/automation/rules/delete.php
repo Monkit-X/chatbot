@@ -11,6 +11,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('automation.manage');
 
     if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'DELETE'], true)) {

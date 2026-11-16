@@ -25,7 +25,8 @@ class DocumentIngestionService
         int $botId,
         int $documentId,
         string $filePath,
-        string $fileType = ''
+        string $fileType = '',
+        ?int $organizationId = null
     ): int {
         if ($botId <= 0) {
             throw new InvalidArgumentException(
@@ -89,18 +90,23 @@ class DocumentIngestionService
                 $index
             );
 
+            $payload = [
+                'bot_id' => $botId,
+                'document_id' => $documentId,
+                'chunk_id' => $index,
+                'text' => $chunk
+            ];
+            if ($organizationId !== null && $organizationId > 0) {
+                $payload['organization_id'] = $organizationId;
+            }
+
             /*
              * Store vector + metadata in Qdrant.
              */
             $this->qdrantService->upsert(
                 $pointId,
                 $vector,
-                [
-                    'bot_id' => $botId,
-                    'document_id' => $documentId,
-                    'chunk_id' => $index,
-                    'text' => $chunk
-                ]
+                $payload
             );
 
             $indexedCount++;

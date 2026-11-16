@@ -15,18 +15,71 @@ class WebhookService
      */
     public const SUPPORTED_EVENTS = [
         'conversation.created' => 'Triggered when a new conversation session begins',
-        'conversation.status_changed' => 'Triggered when a conversation status changes (active, closed, escalated)',
+        'conversation.resolved' => 'Triggered when a conversation is resolved or closed',
+        'conversation.status_changed' => 'Triggered when a conversation status changes (active, human, resolved)',
+        'message.received' => 'Triggered when a visitor or customer sends a message',
+        'message.sent' => 'Triggered when the AI or a team member sends a response',
         'lead.created' => 'Triggered when a visitor submits contact details or becomes a lead',
+        'lead.updated' => 'Triggered when a lead status or assignment changes',
         'contact.created' => 'Triggered when a new contact record is created in CRM',
         'contact.updated' => 'Triggered when an existing contact is updated with new details',
+        'ticket.created' => 'Triggered when a customer submits a new support ticket',
         'webhook.test' => 'Manual ping test from the Integrations dashboard'
     ];
 
     /**
+     * Verify whether an IPv4 or IPv6 address is strictly public/routable.
+     * Blocks loopback, private, link-local, carrier-grade NAT, ULA, and metadata ranges.
+     */
+    public static function isPublicIp(string $ip): bool
+    {
+        $ip = trim($ip, '[]');
+        if ($ip === '') {
+            return false;
+        }
+
+        // Unwrap IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1)
+        if (stripos($ip, '::ffff:') === 0) {
+            $mapped = substr($ip, 7);
+            if (filter_var($mapped, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                $ip = $mapped;
+            }
+        }
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
+        }
+
+        // Extra defense for CGNAT 100.64.0.0/10 and cloud metadata 169.254.0.0/16
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $long = ip2long($ip);
+            if ($long === false) {
+                return false;
+            }
+            $u = sprintf('%u', $long);
+            $cgnatStart = sprintf('%u', ip2long('100.64.0.0'));
+            $cgnatEnd = sprintf('%u', ip2long('100.127.255.255'));
+            $linkStart = sprintf('%u', ip2long('169.254.0.0'));
+            $linkEnd = sprintf('%u', ip2long('169.254.255.255'));
+            if (($u >= $cgnatStart && $u <= $cgnatEnd) || ($u >= $linkStart && $u <= $linkEnd)) {
+                return false;
+            }
+        }
+
+        // Loopback / unspecified IPv6 check
+        if (in_array(strtolower($ip), ['::1', '::', '0:0:0:0:0:0:0:1'], true)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * Validate whether an endpoint URL is safe from SSRF attacks
      */
-    public static function isSafeUrl(string $url, ?string &$errorMessage = null): bool
+    public static function isSafeUrl(string $url, ?string &$errorMessage = null, ?string &$resolvedIp = null): bool
     {
+        $resolvedIp = null;
         $parsed = parse_url($url);
 
         if (!$parsed || empty($parsed['scheme']) || empty($parsed['host'])) {
@@ -46,6 +99,7 @@ class WebhookService
         }
 
         $host = strtolower($parsed['host']);
+        $cleanHost = trim($host, '[]');
 
         // Block local hostnames & container names
         $blockedHosts = [
@@ -63,37 +117,71 @@ class WebhookService
             'host.docker.internal'
         ];
 
-        if (in_array($host, $blockedHosts, true)) {
+        if (in_array($cleanHost, $blockedHosts, true)) {
             $errorMessage = 'Webhook destinations targeting localhost or internal infrastructure are blocked.';
             return false;
         }
 
-        // Check if host resolves to private/loopback IP address
-        $ip = gethostbyname($host);
+        // Check if IP literal
+        if (filter_var($cleanHost, FILTER_VALIDATE_IP)) {
+            if (!self::isPublicIp($cleanHost)) {
+                $errorMessage = 'Webhook destinations resolving to private, local, or cloud metadata IP ranges are blocked for security.';
+                return false;
+            }
+            $resolvedIp = $cleanHost;
+            return true;
+        }
 
-        // If DNS fails to resolve or returns the same unresolvable hostname
-        if ($ip === $host && !filter_var($host, FILTER_VALIDATE_IP)) {
-            // Unresolvable hostname in production
+        // Dual-stack DNS resolution (A and AAAA records)
+        $ips = [];
+        $records = @dns_get_record($cleanHost, DNS_A | DNS_AAAA);
+        if (is_array($records)) {
+            foreach ($records as $rec) {
+                if (!empty($rec['ip'])) {
+                    $ips[] = $rec['ip'];
+                } elseif (!empty($rec['ipv6'])) {
+                    $ips[] = $rec['ipv6'];
+                }
+            }
+        }
+
+        if (empty($ips)) {
+            $ipv4List = @gethostbynamel($cleanHost);
+            if (is_array($ipv4List)) {
+                $ips = $ipv4List;
+            }
+        }
+
+        if (empty($ips)) {
+            $fallback = gethostbyname($cleanHost);
+            if ($fallback !== $cleanHost && filter_var($fallback, FILTER_VALIDATE_IP)) {
+                $ips[] = $fallback;
+            }
+        }
+
+        if (empty($ips)) {
             $errorMessage = 'Target hostname could not be resolved.';
             return false;
         }
 
-        // Validate that IP is not in private or reserved network ranges
-        // (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, etc.)
-        $isPublicIp = filter_var(
-            $ip,
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-        );
+        $firstPublicIpv4 = null;
+        $firstPublicAny = null;
+        $isDev = in_array(getenv('APP_ENV'), ['testing', 'local'], true);
 
-        // Allow webhook test mock servers only if explicit env variable or mock domain is used
-        $allowLocalMock = (getenv('APP_ENV') === 'testing' || str_ends_with($host, '.webhook.site') || str_ends_with($host, '.requestcatcher.com') || str_ends_with($host, '.pipedream.net') || str_ends_with($host, '.ngrok-free.app'));
-
-        if (!$isPublicIp && !$allowLocalMock) {
-            $errorMessage = 'Webhook destinations resolving to private, local, or cloud metadata IP ranges are blocked for security.';
-            return false;
+        foreach ($ips as $ip) {
+            if (!self::isPublicIp($ip)) {
+                $errorMessage = 'Webhook destinations resolving to private, local, or cloud metadata IP ranges are blocked for security.';
+                return false;
+            }
+            if ($firstPublicAny === null) {
+                $firstPublicAny = $ip;
+            }
+            if ($firstPublicIpv4 === null && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                $firstPublicIpv4 = $ip;
+            }
         }
 
+        $resolvedIp = $firstPublicIpv4 ?? $firstPublicAny ?? $ips[0];
         return true;
     }
 
@@ -205,6 +293,130 @@ class WebhookService
     }
 
     /**
+     * Retry delivery of a previously failed webhook event with exponential backoff calculation
+     */
+    public static function retryDelivery(int $deliveryId, int $organizationId): array
+    {
+        $db = Database::getConnection();
+
+        $stmt = $db->prepare('
+            SELECT d.id, d.webhook_id, d.organization_id, d.event_type, d.event_id, d.payload, d.attempts,
+                   w.url, w.secret, w.status as webhook_status
+            FROM webhook_deliveries d
+            INNER JOIN webhooks w ON w.id = d.webhook_id
+            WHERE d.id = :id AND d.organization_id = :org_id
+            LIMIT 1
+        ');
+        $stmt->execute([':id' => $deliveryId, ':org_id' => $organizationId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$row) {
+            return [
+                'success' => false,
+                'error' => 'Delivery record not found or access denied.'
+            ];
+        }
+
+        $attempts = (int) ($row['attempts'] ?? 1) + 1;
+        $url = (string) $row['url'];
+        $secret = (string) $row['secret'];
+        $payloadJson = is_string($row['payload']) ? $row['payload'] : json_encode($row['payload']);
+        $signature = hash_hmac('sha256', $payloadJson, $secret);
+        $timestamp = time();
+
+        // SSRF check & DNS rebinding resolution
+        $errorMsg = null;
+        $resolvedIp = null;
+        if (!self::isSafeUrl($url, $errorMsg, $resolvedIp)) {
+            $nextRetry = date('Y-m-d H:i:s', time() + (min(3600, pow(2, $attempts) * 60)));
+            $uStmt = $db->prepare('UPDATE webhook_deliveries SET attempts = ?, next_retry_at = ?, error_message = ? WHERE id = ?');
+            $uStmt->execute([$attempts, $nextRetry, 'SSRF Blocked: ' . ($errorMsg ?? 'Unsafe URL'), $deliveryId]);
+
+            return [
+                'success' => false,
+                'error' => 'SSRF Protection: ' . ($errorMsg ?? 'Target URL is blocked.'),
+                'attempts' => $attempts,
+                'next_retry_at' => $nextRetry
+            ];
+        }
+
+        $headers = [
+            'Content-Type: application/json; charset=utf-8',
+            'User-Agent: AI-Chatbot-Webhook/1.0',
+            'X-Webhook-Event: ' . $row['event_type'],
+            'X-Webhook-Delivery: ' . $row['event_id'],
+            'X-Webhook-Timestamp: ' . $timestamp,
+            'X-Webhook-Signature: sha256=' . $signature,
+            'X-Webhook-Retry-Attempt: ' . $attempts
+        ];
+
+        $parsedUrl = parse_url($url);
+        $urlHost = $parsedUrl['host'] ?? '';
+        $urlPort = (int)($parsedUrl['port'] ?? (($parsedUrl['scheme'] ?? 'https') === 'https' ? 443 : 80));
+
+        $curlOpts = [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payloadJson,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_MAXREDIRS => 0,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2
+        ];
+
+        // Pin IP via CURLOPT_RESOLVE to prevent TOCTOU DNS rebinding
+        if (!empty($resolvedIp) && !empty($urlHost)) {
+            $curlOpts[CURLOPT_RESOLVE] = ["{$urlHost}:{$urlPort}:{$resolvedIp}"];
+        }
+
+        $startTime = microtime(true);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $curlOpts);
+
+        $responseBody = curl_exec($ch);
+        $durationMs = (int)round((microtime(true) - $startTime) * 1000);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        $isSuccess = ($httpCode >= 200 && $httpCode < 300);
+        $status = $isSuccess ? 'success' : 'failed';
+        $errorMessage = $curlError ?: ($isSuccess ? null : 'HTTP response code ' . $httpCode);
+        $truncatedBody = is_string($responseBody) ? mb_substr($responseBody, 0, 2048) : null;
+        $nextRetry = $isSuccess ? null : date('Y-m-d H:i:s', time() + (min(3600, pow(2, $attempts) * 60)));
+
+        $upd = $db->prepare('
+            UPDATE webhook_deliveries
+            SET response_code = ?, response_body = ?, error_message = ?, duration_ms = ?, status = ?, attempts = ?, next_retry_at = ?, delivered_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        ');
+        $upd->execute([
+            $httpCode > 0 ? $httpCode : null,
+            $truncatedBody,
+            $errorMessage,
+            $durationMs,
+            $status,
+            $attempts,
+            $nextRetry,
+            $deliveryId
+        ]);
+
+        return [
+            'success' => $isSuccess,
+            'status_code' => $httpCode,
+            'status' => $status,
+            'error' => $errorMessage,
+            'duration_ms' => $durationMs,
+            'attempts' => $attempts,
+            'next_retry_at' => $nextRetry,
+            'delivery_id' => $deliveryId
+        ];
+    }
+
+    /**
      * Construct signed envelope, send HTTP POST, and record delivery in webhook_deliveries
      */
     public static function sendPayload(
@@ -236,9 +448,10 @@ class WebhookService
         // Calculate HMAC SHA-256 signature
         $signature = hash_hmac('sha256', $payloadJson, $secret);
 
-        // SSRF check
+        // SSRF check & DNS rebinding resolution
         $errorMsg = null;
-        if (!self::isSafeUrl($url, $errorMsg)) {
+        $resolvedIp = null;
+        if (!self::isSafeUrl($url, $errorMsg, $resolvedIp)) {
             self::logDelivery(
                 $webhookId,
                 $organizationId,
@@ -270,10 +483,11 @@ class WebhookService
             'X-Webhook-Signature: sha256=' . $signature
         ];
 
-        $startTime = microtime(true);
-        $ch = curl_init($url);
+        $parsedUrl = parse_url($url);
+        $urlHost = $parsedUrl['host'] ?? '';
+        $urlPort = (int)($parsedUrl['port'] ?? (($parsedUrl['scheme'] ?? 'https') === 'https' ? 443 : 80));
 
-        curl_setopt_array($ch, [
+        $curlOpts = [
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => $payloadJson,
             CURLOPT_HTTPHEADER => $headers,
@@ -284,7 +498,16 @@ class WebhookService
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2
-        ]);
+        ];
+
+        // Pin IP via CURLOPT_RESOLVE to prevent TOCTOU DNS rebinding
+        if (!empty($resolvedIp) && !empty($urlHost)) {
+            $curlOpts[CURLOPT_RESOLVE] = ["{$urlHost}:{$urlPort}:{$resolvedIp}"];
+        }
+
+        $startTime = microtime(true);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $curlOpts);
 
         $responseBody = curl_exec($ch);
         $durationMs = (int)round((microtime(true) - $startTime) * 1000);

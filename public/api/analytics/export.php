@@ -10,6 +10,7 @@ use App\Services\AnalyticsService;
 
 try {
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     
     // Check permission: analytics.export or fallback to analytics.view
     if (!SaaSAuth::hasPermission('analytics.export') && !SaaSAuth::hasPermission('analytics.view')) {

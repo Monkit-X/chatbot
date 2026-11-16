@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Get Started | Monk IT X AI Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/onboarding/css/onboarding.css">
+</head>
+<body>
+
+    <!-- Wizard Header -->
+    <header class="wizard-header">
+        <a href="/" class="brand-wrap">
+            <div class="brand-logo-icon">M</div>
+            <div class="brand-text">Monk <span>IT X</span></div>
+        </a>
+        <div class="user-badge">
+            <div class="user-avatar-circle" id="user-avatar">U</div>
+            <span id="user-display-name">Loading...</span>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="wizard-container">
+
+        <!-- Progress Tracker -->
+        <div class="wizard-progress-card">
+            <div class="progress-track">
+                <div class="progress-fill" id="progress-fill" style="width: 20%;"></div>
+            </div>
+            <nav class="stepper-nav" aria-label="Onboarding Progress">
+                <div class="step-item active" data-step="1" id="step-nav-1">
+                    <span class="step-number">1</span>
+                    <span class="step-title">Business</span>
+                </div>
+                <div class="step-item" data-step="2" id="step-nav-2">
+                    <span class="step-number">2</span>
+                    <span class="step-title">AI Agent</span>
+                </div>
+                <div class="step-item" data-step="3" id="step-nav-3">
+                    <span class="step-number">3</span>
+                    <span class="step-title">Knowledge</span>
+                </div>
+                <div class="step-item" data-step="4" id="step-nav-4">
+                    <span class="step-number">4</span>
+                    <span class="step-title">Test & Connect</span>
+                </div>
+                <div class="step-item" data-step="5" id="step-nav-5">
+                    <span class="step-number">5</span>
+                    <span class="step-title">Ready</span>
+                </div>
+            </nav>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- STEP 1: Welcome & Business Details                                       -->
+        <!-- ========================================================================= -->
+        <section class="step-pane active" id="step-pane-1" aria-labelledby="step1-title">
+            <div class="step-header">
+                <h1 class="step-title-main" id="step1-title">Welcome to Monk IT X!</h1>
+                <p class="step-subtitle">Tell us about your business so we can optimize your AI assistant for your industry.</p>
+            </div>
+
+            <div id="step1-alert"></div>
+
+            <div class="form-group">
+                <label class="form-label" for="business-name">Business / Company Name <span class="required">*</span></label>
+                <input type="text" id="business-name" class="form-input" placeholder="e.g. Nexus Tech Systems" autocomplete="organization" required>
+                <p class="form-hint">This name will be used across your workspace and in your chatbot's identity.</p>
+            </div>
+
+            <div class="form-two-col" style="margin-bottom: 4px;">
+                <div class="form-group">
+                    <label class="form-label" for="business-website">Business Website</label>
+                    <input type="url" id="business-website" class="form-input" placeholder="https://yourcompany.com" autocomplete="url">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="support-email">Business Contact Email</label>
+                    <input type="email" id="support-email" class="form-input" placeholder="support@yourcompany.com" autocomplete="email">
+                </div>
+            </div>
+
+            <div class="form-two-col" style="margin-bottom: 4px;">
+                <div class="form-group">
+                    <label class="form-label" for="business-language">Primary Business Language</label>
+                    <select id="business-language" class="form-select">
+                        <option value="English" selected>English</option>
+                        <option value="Hindi">Hindi</option>
+                        <option value="Spanish">Spanish</option>
+                        <option value="French">French</option>
+                        <option value="German">German</option>
+                        <option value="Portuguese">Portuguese</option>
+                        <option value="Arabic">Arabic</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="business-description">Short Business Description</label>
+                    <input type="text" id="business-description" class="form-input" placeholder="e.g. Cloud logistics and express parcel delivery in India">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Select Your Business Type <span class="required">*</span></label>
+                <div class="options-grid" id="business-type-grid">
+                    <div class="option-card selected" data-type="ecommerce">
+                        <div class="option-card-icon">🛍️</div>
+                        <div class="option-card-title">E-commerce</div>
+                        <div class="option-card-desc">Online store, retail, orders, physical or digital products.</div>
+                    </div>
+                    <div class="option-card" data-type="education">
+                        <div class="option-card-icon">🎓</div>
+                        <div class="option-card-title">Education</div>
+                        <div class="option-card-desc">Courses, coaching, universities, edtech, student queries.</div>
+                    </div>
+                    <div class="option-card" data-type="real_estate">
+                        <div class="option-card-icon">🏢</div>
+                        <div class="option-card-title">Real Estate</div>
+                        <div class="option-card-desc">Property sales, rentals, brokerage, site visits, leads.</div>
+                    </div>
+                    <div class="option-card" data-type="other">
+                        <div class="option-card-icon">✨</div>
+                        <div class="option-card-title">Other</div>
+                        <div class="option-card-desc">Custom industry, agency, healthcare, legal, or consulting.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group" id="custom-business-type-wrap" style="display: none;">
+                <label class="form-label" for="custom-business-type">Specify Business Type <span class="required">*</span></label>
+                <input type="text" id="custom-business-type" class="form-input" placeholder="e.g. Healthcare, SaaS, Legal Services">
+            </div>
+
+            <div class="wizard-footer">
+                <div></div>
+                <button type="button" class="btn btn-primary" id="btn-step1-next">
+                    Continue to Agent Setup &rarr;
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================================= -->
+        <!-- STEP 2: Create Your AI Agent                                             -->
+        <!-- ========================================================================= -->
+        <section class="step-pane" id="step-pane-2" aria-labelledby="step2-title">
+            <div class="step-header">
+                <h1 class="step-title-main" id="step2-title">Create Your AI Agent</h1>
+                <p class="step-subtitle">Configure your chatbot's persona, role, and custom system prompt.</p>
+            </div>
+
+            <div id="step2-alert"></div>
+
+            <div class="form-group">
+                <label class="form-label" for="agent-name">Agent Name <span class="required">*</span></label>
+                <input type="text" id="agent-name" class="form-input" placeholder="e.g. Monk Support" value="Monk Support" required>
+                <p class="form-hint">Visitors will see this name at the top of the chat window.</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Specialization / Primary Work Type <span class="required">*</span></label>
+                <div class="options-grid" id="work-type-grid">
+                    <div class="option-card selected" data-work-type="Customer Support">
+                        <div class="option-card-icon">🎧</div>
+                        <div class="option-card-title">Customer Support</div>
+                        <div class="option-card-desc">Resolve FAQs, help desk tickets, and technical questions 24/7.</div>
+                    </div>
+                    <div class="option-card" data-work-type="Lead Generation">
+                        <div class="option-card-icon">🎯</div>
+                        <div class="option-card-title">Lead Generation</div>
+                        <div class="option-card-desc">Qualify visitors, collect contact info, and book consultations.</div>
+                    </div>
+                    <div class="option-card" data-work-type="Appointment & Booking">
+                        <div class="option-card-icon">📅</div>
+                        <div class="option-card-title">Appointment & Booking</div>
+                        <div class="option-card-desc">Schedule calls, demos, appointments, and client meetings.</div>
+                    </div>
+                    <div class="option-card" data-work-type="Sales Assistant">
+                        <div class="option-card-icon">💼</div>
+                        <div class="option-card-title">Sales Assistant</div>
+                        <div class="option-card-desc">Guide shoppers, compare plans, and drive checkout conversions.</div>
+                    </div>
+                    <div class="option-card" data-work-type="General Business Assistant">
+                        <div class="option-card-icon">🤖</div>
+                        <div class="option-card-title">General Assistant</div>
+                        <div class="option-card-desc">Multi-purpose assistant for all customer and company inquiries.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                    <label class="form-label" for="system-prompt" style="margin-bottom: 0;">AI System Prompt <span class="required">*</span></label>
+                    <button type="button" class="btn btn-ghost" id="btn-regenerate-prompt" style="font-size: 12px; padding: 4px 10px;">
+                        ✨ Regenerate with AI
+                    </button>
+                </div>
+                <textarea id="system-prompt" class="form-textarea" rows="7" placeholder="Generating tailored system prompt..."></textarea>
+                <p class="form-hint">You can freely edit this prompt anytime to fine-tune your agent's tone and behavior.</p>
+            </div>
+
+            <div class="form-two-col" style="margin-bottom: 4px;">
+                <div class="form-group">
+                    <label class="form-label" for="agent-language">Agent Response Language</label>
+                    <select id="agent-language" class="form-select">
+                        <option value="English" selected>English</option>
+                        <option value="Hindi">Hindi</option>
+                        <option value="Spanish">Spanish</option>
+                        <option value="French">French</option>
+                        <option value="German">German</option>
+                        <option value="Portuguese">Portuguese</option>
+                        <option value="Arabic">Arabic</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="agent-model">AI Model</label>
+                    <select id="agent-model" class="form-select">
+                        <option value="qwen3:0.6b" selected>Qwen 3 (0.6B) — Fast Responses (Recommended)</option>
+                        <option value="qwen3:1.7b">Qwen 3 (1.7B) — Deep Reasoning</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="welcome-message">Greeting / Welcome Message</label>
+                <input type="text" id="welcome-message" class="form-input" placeholder="e.g. Hi there! How can I help you today?" value="Hi there! How can I help you today?">
+                <p class="form-hint">The first greeting message displayed when a visitor opens the chat widget.</p>
+            </div>
+
+            <div class="wizard-footer">
+                <button type="button" class="btn btn-outline" id="btn-step2-prev">&larr; Back</button>
+                <button type="button" class="btn btn-primary" id="btn-step2-next">
+                    Continue to Knowledge &rarr;
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================================= -->
+        <!-- STEP 3: Add Knowledge Sources                                            -->
+        <!-- ========================================================================= -->
+        <section class="step-pane" id="step-pane-3" aria-labelledby="step3-title">
+            <div class="step-header">
+                <h1 class="step-title-main" id="step3-title">Add Knowledge Sources</h1>
+                <p class="step-subtitle">Feed your AI with your company's data. Add at least 1 source to continue.</p>
+            </div>
+
+            <div id="step3-alert"></div>
+
+            <!-- Knowledge Ingestion Tabs -->
+            <div class="tabs-nav" role="tablist">
+                <button type="button" class="tab-btn active" role="tab" id="tab-btn-website" data-tab="website">🌐 Website URL</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-btn-pdf" data-tab="pdf">📄 Upload File (PDF, TXT, MD)</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-btn-text" data-tab="text">📝 Manual Text</button>
+            </div>
+
+            <!-- Tab 1: Website Crawler -->
+            <div class="tab-content active" id="tab-content-website">
+                <div class="form-group">
+                    <label class="form-label" for="crawl-url-input">Website URL to Crawl</label>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="url" id="crawl-url-input" class="form-input" placeholder="https://yourcompany.com" style="flex: 1;">
+                        <select id="crawl-max-pages" class="form-select" style="width: 140px;">
+                            <option value="1">1 Page</option>
+                            <option value="5" selected>Up to 5 Pages</option>
+                            <option value="10">Up to 10 Pages</option>
+                            <option value="20">Up to 20 Pages</option>
+                        </select>
+                        <button type="button" class="btn btn-primary" id="btn-crawl-url" style="white-space: nowrap;">
+                            Crawl & Ingest
+                        </button>
+                    </div>
+                    <p class="form-hint">Our crawler extracts readable text, chunks content, and stores vectors into Qdrant.</p>
+                </div>
+            </div>
+
+            <!-- Tab 2: PDF Upload -->
+            <div class="tab-content" id="tab-content-pdf">
+                <div class="dropzone" id="pdf-dropzone">
+                    <div class="dropzone-icon">📁</div>
+                    <h3 style="font-size: 15px; font-weight: 700; margin-bottom: 6px;">Drop your document here</h3>
+                    <p id="pdf-size-hint" style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Supports PDF, TXT, or Markdown documents (max allowed by your plan)</p>
+                    <button type="button" class="btn btn-outline" id="btn-browse-pdf">Browse Files</button>
+                    <input type="file" id="pdf-file-input" accept=".pdf,.txt,.md" style="display: none;">
+                </div>
+                <div id="pdf-upload-status" style="margin-top: 12px;"></div>
+            </div>
+
+            <!-- Tab 3: Manual Text -->
+            <div class="tab-content" id="tab-content-text">
+                <div class="form-group">
+                    <label class="form-label" for="manual-text-title">Document Title</label>
+                    <input type="text" id="manual-text-title" class="form-input" placeholder="e.g. Pricing, Return Policy, or Company FAQs">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="manual-text-content">Text Content</label>
+                    <textarea id="manual-text-content" class="form-textarea" rows="7" placeholder="Paste or type knowledge content here (minimum 20 characters)..."></textarea>
+                </div>
+                <button type="button" class="btn btn-primary" id="btn-save-manual-text">
+                    Save & Index Text
+                </button>
+            </div>
+
+            <!-- Knowledge Sources List -->
+            <div class="sources-card">
+                <div class="sources-card-header">
+                    <span>Indexed Knowledge Sources (<span id="source-count">0</span> added)</span>
+                    <span id="source-requirement-badge" class="badge badge-warning">At least 1 required</span>
+                </div>
+                <div id="sources-list-container">
+                    <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">
+                        No knowledge sources added yet. Use one of the options above to add data.
+                    </div>
+                </div>
+            </div>
+
+            <div class="wizard-footer">
+                <button type="button" class="btn btn-outline" id="btn-step3-prev">&larr; Back</button>
+                <button type="button" class="btn btn-primary" id="btn-step3-next" disabled>
+                    Continue to Test & Connect &rarr;
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================================= -->
+        <!-- STEP 4: Test & Connect Your Agent                                        -->
+        <!-- ========================================================================= -->
+        <section class="step-pane" id="step-pane-4" aria-labelledby="step4-title">
+            <div class="step-header">
+                <h1 class="step-title-main" id="step4-title">Test & Connect Your Agent</h1>
+                <p class="step-subtitle">Embed your chatbot widget on your website and test live responses in real-time.</p>
+            </div>
+
+            <div id="step4-alert"></div>
+
+            <div class="two-col-grid">
+                <!-- Left Column: Website Embed & Verification -->
+                <div>
+                    <h3 style="font-size: 16px; font-weight: 700; margin-bottom: 8px;">1. Connect Your Website</h3>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+                        Paste the snippet below right before the closing <code>&lt;/body&gt;</code> tag on every page you want the chatbot to appear.
+                    </p>
+
+                    <div class="form-group">
+                        <label class="form-label" for="website-url-input">Your Website URL</label>
+                        <input type="url" id="website-url-input" class="form-input" placeholder="https://yourwebsite.com">
+                    </div>
+
+                    <label class="form-label">Widget Snippet</label>
+                    <pre class="code-snippet-box"><code id="widget-snippet-code">&lt;!-- Loading snippet... --&gt;</code></pre>
+                    <div class="copy-btn-wrap">
+                        <button type="button" class="btn btn-outline" id="btn-copy-snippet" style="font-size: 12px; padding: 6px 14px;">
+                            📋 Copy Snippet
+                        </button>
+                    </div>
+
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 12px 14px; background: #f8fafc; border-radius: var(--radius-sm); border: 1px solid var(--border-light);">
+                        <span style="font-size: 13px; font-weight: 600;">Connection Status:</span>
+                        <span id="website-status-badge" class="badge badge-neutral">Not Connected</span>
+                    </div>
+
+                    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-primary" id="btn-verify-website">
+                            🔍 Verify Installation
+                        </button>
+                        <button type="button" class="btn btn-ghost" id="btn-skip-website">
+                            Skip this step for now
+                        </button>
+                    </div>
+
+                    <div id="verification-result-msg" style="margin-top: 14px;"></div>
+                </div>
+
+                <!-- Right Column: Live Chat Mockup -->
+                <div>
+                    <h3 style="font-size: 16px; font-weight: 700; margin-bottom: 8px;">2. Test Live Preview</h3>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+                        Interact with your agent right now using your configured system prompt and knowledge.
+                    </p>
+
+                    <div class="chat-mockup-card">
+                        <div class="chat-mockup-header">
+                            <div class="mockup-avatar">🤖</div>
+                            <div class="mockup-header-info">
+                                <h4 id="chat-mockup-agent-name">Monk Support</h4>
+                                <p><span class="online-dot"></span> Online • RAG Enabled</p>
+                            </div>
+                        </div>
+
+                        <div class="chat-mockup-body" id="chat-mockup-messages">
+                            <div class="chat-bubble bot" id="chat-mockup-welcome">
+                                Hi there! How can I help you today?
+                            </div>
+                        </div>
+
+                        <form class="chat-mockup-input-bar" id="chat-mockup-form" onsubmit="return false;">
+                            <input type="text" id="chat-mockup-input" placeholder="Type a message to test..." autocomplete="off">
+                            <button type="submit" class="btn-send" id="btn-chat-mockup-send">Send</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wizard-footer">
+                <button type="button" class="btn btn-outline" id="btn-step4-prev">&larr; Back</button>
+                <button type="button" class="btn btn-primary" id="btn-step4-next">
+                    Continue to Summary &rarr;
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================================= -->
+        <!-- STEP 5: All Done / Summary                                               -->
+        <!-- ========================================================================= -->
+        <section class="step-pane" id="step-pane-5" aria-labelledby="step5-title">
+            <div class="step-header">
+                <h1 class="step-title-main" id="step5-title">You're All Set! 🎉</h1>
+                <p class="step-subtitle">Your AI agent and workspace are fully configured. Review your details below.</p>
+            </div>
+
+            <div id="step5-alert"></div>
+
+            <div id="summary-skipped-notice" class="callout-skipped" style="display: none;">
+                <strong>⚠️ Website widget not connected:</strong> You chose to skip the website connection step. Your chatbot is active and ready to use, but the snippet must be installed on your website before visitors can chat with it. You can access the embed code anytime in your agent settings.
+            </div>
+
+            <div class="summary-checklist">
+                <div class="summary-row">
+                    <span class="summary-label">Business Name</span>
+                    <span class="summary-value" id="summary-business-name">—</span>
+                </div>
+                <div class="summary-row">
+                    <span class="summary-label">Business Type</span>
+                    <span class="summary-value" id="summary-business-type">—</span>
+                </div>
+                <div class="summary-row">
+                    <span class="summary-label">AI Agent Name</span>
+                    <span class="summary-value" id="summary-agent-name">—</span>
+                </div>
+                <div class="summary-row">
+                    <span class="summary-label">Agent Work Type</span>
+                    <span class="summary-value" id="summary-agent-work-type">—</span>
+                </div>
+                <div class="summary-row">
+                    <span class="summary-label">Knowledge Sources</span>
+                    <span class="summary-value" id="summary-knowledge-count">—</span>
+                </div>
+                <div class="summary-row">
+                    <span class="summary-label">Website Widget Status</span>
+                    <span class="summary-value" id="summary-website-status">—</span>
+                </div>
+                <div class="summary-row">
+                    <span class="summary-label">Onboarding Status</span>
+                    <span class="summary-value" id="summary-status"><span class="badge badge-success">Ready to Complete</span></span>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 14px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-primary" id="btn-go-dashboard" style="font-size: 15px; padding: 14px 28px;">
+                    🚀 Go to Dashboard
+                </button>
+                <button type="button" class="btn btn-outline" id="btn-test-agent">
+                    💬 Test Your Agent
+                </button>
+            </div>
+
+            <div class="wizard-footer">
+                <button type="button" class="btn btn-outline" id="btn-step5-prev">&larr; Back</button>
+                <div></div>
+            </div>
+        </section>
+
+    </main>
+
+    <script src="/onboarding/js/onboarding.js"></script>
+</body>
+</html>
+

@@ -26,7 +26,30 @@ class SubscriptionEntitlementService
      */
     public static function getFeatureFlags(array $plan): array
     {
-        $slug = strtolower((string) ($plan['slug'] ?? 'free'));
+        $status = strtolower((string) ($plan['status'] ?? ''));
+        if ($status === 'no_plan' || (isset($plan['plan_id']) && (int)$plan['plan_id'] === 0)) {
+            return [
+                'widget' => false,
+                'knowledge_base' => false,
+                'lead_crm' => false,
+                'automations' => false,
+                'webhooks' => false,
+                'api_access' => false,
+                'custom_branding' => false,
+                'priority_support' => false,
+                'export_contacts' => false,
+                'advanced_analytics' => false,
+                'sentiment_analysis' => false,
+                'sla_monitoring' => false,
+                'widget_customization' => false,
+                'lead_capture' => false,
+                'human_handover' => false,
+                'support_tickets' => false,
+                'chat_translation' => false
+            ];
+        }
+
+        $slug = strtolower((string) ($plan['slug'] ?? $plan['plan_slug'] ?? 'free'));
         $featuresRaw = $plan['features'] ?? [];
 
         // Base feature set derived from plan slug
@@ -39,7 +62,11 @@ class SubscriptionEntitlementService
                 'webhooks' => false,
                 'api_access' => false,
                 'custom_branding' => false,
-                'priority_support' => false
+                'priority_support' => false,
+                'export_contacts' => false,
+                'advanced_analytics' => false,
+                'sentiment_analysis' => false,
+                'sla_monitoring' => false
             ],
             'starter' => [
                 'widget' => true,
@@ -49,7 +76,11 @@ class SubscriptionEntitlementService
                 'webhooks' => false,
                 'api_access' => false,
                 'custom_branding' => true,
-                'priority_support' => false
+                'priority_support' => false,
+                'export_contacts' => false,
+                'advanced_analytics' => false,
+                'sentiment_analysis' => false,
+                'sla_monitoring' => false
             ],
             'growth' => [
                 'widget' => true,
@@ -59,7 +90,11 @@ class SubscriptionEntitlementService
                 'webhooks' => true,
                 'api_access' => true,
                 'custom_branding' => true,
-                'priority_support' => true
+                'priority_support' => true,
+                'export_contacts' => true,
+                'advanced_analytics' => true,
+                'sentiment_analysis' => true,
+                'sla_monitoring' => true
             ],
             'pro' => [
                 'widget' => true,
@@ -69,7 +104,11 @@ class SubscriptionEntitlementService
                 'webhooks' => true,
                 'api_access' => true,
                 'custom_branding' => true,
-                'priority_support' => true
+                'priority_support' => true,
+                'export_contacts' => true,
+                'advanced_analytics' => true,
+                'sentiment_analysis' => true,
+                'sla_monitoring' => true
             ],
             'enterprise' => [
                 'widget' => true,
@@ -79,7 +118,11 @@ class SubscriptionEntitlementService
                 'webhooks' => true,
                 'api_access' => true,
                 'custom_branding' => true,
-                'priority_support' => true
+                'priority_support' => true,
+                'export_contacts' => true,
+                'advanced_analytics' => true,
+                'sentiment_analysis' => true,
+                'sla_monitoring' => true
             ]
         ];
 
@@ -113,22 +156,76 @@ class SubscriptionEntitlementService
             }
         }
 
+        // Direct mapping from Migration 026 schema permission columns
+        if (isset($plan['allow_widget_customization'])) {
+            $flags['widget_customization'] = (bool) $plan['allow_widget_customization'];
+        }
+        if (isset($plan['allow_lead_capture'])) {
+            $flags['lead_capture'] = (bool) $plan['allow_lead_capture'];
+        }
+        if (isset($plan['allow_human_handover'])) {
+            $flags['human_handover'] = (bool) $plan['allow_human_handover'];
+        }
+        if (isset($plan['allow_support_tickets'])) {
+            $flags['support_tickets'] = (bool) $plan['allow_support_tickets'];
+        }
+        if (isset($plan['allow_chat_translation'])) {
+            $flags['chat_translation'] = (bool) $plan['allow_chat_translation'];
+        }
+        if (isset($plan['allow_advanced_analytics'])) {
+            $flags['advanced_analytics'] = (bool) $plan['allow_advanced_analytics'];
+        }
+
         return $flags;
     }
 
     /**
      * Check if a subscription is currently valid for creating resources and processing traffic.
-     * Block creation/billable operations if status is 'canceled', 'past_due', or 'incomplete'.
+     * Block creation/billable operations if status is 'expired', 'suspended', 'canceled', 'past_due', or 'incomplete'.
      */
     public static function isSubscriptionOperational(array $subscription): bool
     {
         $status = strtolower((string) ($subscription['status'] ?? 'active'));
 
-        // 'active' and 'trialing' are operational
-        if (in_array($status, ['active', 'trialing'], true)) {
+        if ($status === 'no_plan' || empty($subscription['plan_id'])) {
+            return false;
+        }
+
+        $orgStatus = strtolower((string) ($subscription['organization_status'] ?? 'active'));
+        if (in_array($orgStatus, ['suspended', 'deleted'], true)) {
+            return false;
+        }
+
+        // Free 72-hour trial: valid only if trial period has not expired
+        if ($status === 'trialing') {
+            if (!empty($subscription['trial_ends_at']) && strtotime($subscription['trial_ends_at']) <= time()) {
+                return false;
+            }
             return true;
         }
 
+        // Active paid plan: valid if within period
+        if ($status === 'active') {
+            if (!empty($subscription['current_period_end']) && strtotime($subscription['current_period_end']) < time() && (int)($subscription['price_paise'] ?? 0) > 0) {
+                return false;
+            }
+            return true;
+        }
+
+        // Canceled paid subscription scheduled for period-end stays operational until current_period_end
+        if ($status === 'canceled') {
+            if (
+                !empty($subscription['cancel_at_period_end'])
+                && (int) ($subscription['price_paise'] ?? 0) > 0
+                && !empty($subscription['current_period_end'])
+                && strtotime((string) $subscription['current_period_end']) > time()
+            ) {
+                return true;
+            }
+            return false;
+        }
+
+        // 'expired', 'suspended', 'past_due', 'incomplete' (and expired canceled plans) are non-operational
         return false;
     }
 
@@ -260,14 +357,16 @@ class SubscriptionEntitlementService
                 'allowed' => false,
                 'reason' => "Your subscription is currently {$sub['status']}. Please reactivate or upgrade your subscription to create agents.",
                 'code' => 'SUBSCRIPTION_INACTIVE',
-                'limit' => (int) $sub['max_agents'],
+                'limit' => (int) ($sub['max_agents'] ?? 0),
                 'used' => 0,
                 'active_agents' => 0,
                 'total_agents' => 0,
                 'upgrade_required' => true,
                 'plan_name' => $planName,
                 'plan_slug' => $planSlug,
-                'percent_used' => 100
+                'percent_used' => 100,
+                'is_unlimited' => false,
+                'remaining' => 0
             ];
         }
 
@@ -365,9 +464,11 @@ class SubscriptionEntitlementService
                 'allowed' => false,
                 'reason' => "Your subscription is currently {$sub['status']}. Please update your subscription to continue using AI messaging.",
                 'code' => 'SUBSCRIPTION_INACTIVE',
-                'limit' => (int) $sub['monthly_messages_quota'],
+                'limit' => (int) ($sub['monthly_messages_quota'] ?? 0),
                 'used' => 0,
-                'upgrade_required' => true
+                'upgrade_required' => true,
+                'is_unlimited' => false,
+                'remaining' => 0
             ];
         }
 
@@ -462,9 +563,11 @@ class SubscriptionEntitlementService
                 'allowed' => false,
                 'reason' => "Your subscription is currently {$sub['status']}. Please update your subscription to invite team members.",
                 'code' => 'SUBSCRIPTION_INACTIVE',
-                'limit' => (int) $sub['max_team_members'],
+                'limit' => (int) ($sub['max_team_members'] ?? 1),
                 'used' => 0,
-                'upgrade_required' => true
+                'upgrade_required' => true,
+                'is_unlimited' => false,
+                'remaining' => 0
             ];
         }
 
@@ -749,17 +852,24 @@ class SubscriptionEntitlementService
 
         if (!$hasAccess) {
             $featureNames = [
-                'automations' => 'Automation Engine & Triggers',
+                'automations' => 'Automation Engine',
                 'webhooks' => 'Real-Time Webhooks',
                 'api_access' => 'REST API Access',
                 'lead_crm' => 'Lead Qualification & CRM',
-                'custom_branding' => 'Custom Branding & Appearance'
+                'custom_branding' => 'Custom Branding & Appearance',
+                'export_contacts' => 'Contact & Lead Data Export',
+                'advanced_analytics' => 'Advanced Analytics & Metrics',
+                'sentiment_analysis' => 'AI Sentiment Analysis',
+                'sla_monitoring' => 'SLA Policies & Breach Tracking'
             ];
             $friendlyName = $featureNames[$featureKey] ?? ucfirst(str_replace('_', ' ', $featureKey));
+            $reason = ($featureKey === 'automations')
+                ? "Automation Engine is not available on your {$sub['plan_name']} plan. Upgrade your plan to unlock this feature."
+                : "The '{$friendlyName}' feature is not included in your {$sub['plan_name']} plan. Upgrade your plan to unlock this feature.";
 
             return [
                 'allowed' => false,
-                'reason' => "The '{$friendlyName}' feature is not included in your {$sub['plan_name']} plan. Upgrade your plan to unlock this feature.",
+                'reason' => $reason,
                 'code' => 'FEATURE_RESTRICTED',
                 'feature' => $featureKey,
                 'plan_name' => $sub['plan_name'],
@@ -802,6 +912,8 @@ class SubscriptionEntitlementService
     {
         $sub = self::getSubscription($pdo, $organizationId);
         $flags = self::getFeatureFlags($sub);
+        $isOperational = self::isSubscriptionOperational($sub);
+        $hasActivePlan = !empty($sub['plan_id']) && $sub['status'] !== 'no_plan' && $isOperational;
 
         $agentCheck = self::canCreateAgent($pdo, $organizationId);
         $msgCheck = self::canSendMessage($pdo, $organizationId);
@@ -809,22 +921,41 @@ class SubscriptionEntitlementService
         $storageCheck = self::canUploadStorage($pdo, $organizationId, 0);
 
         return [
-            'plan' => [
-                'id' => $sub['plan_id'],
+            'has_active_plan' => $hasActivePlan,
+            'plan' => $hasActivePlan ? [
+                'id' => (int) $sub['plan_id'],
                 'name' => $sub['plan_name'],
                 'slug' => $sub['plan_slug'],
                 'description' => $sub['plan_description'],
-                'price_inr' => $sub['price_inr'],
-                'billing_interval' => $sub['billing_interval']
-            ],
+                'price_inr' => (float) ($sub['price_inr'] ?? 0.0),
+                'billing_interval' => $sub['billing_interval'] ?? 'monthly',
+                'max_agents' => (int) ($sub['max_agents'] ?? 1),
+                'monthly_messages_quota' => (int) ($sub['monthly_messages_quota'] ?? 500),
+                'max_team_members' => (int) ($sub['max_team_members'] ?? 2),
+                'kb_storage_limit_mb' => (int) ($sub['kb_storage_limit_mb'] ?? 10)
+            ] : null,
             'subscription' => [
                 'id' => $sub['subscription_id'],
+                'plan_id' => !empty($sub['plan_id']) ? (int) $sub['plan_id'] : null,
+                'plan_name' => $sub['plan_name'] ?? null,
+                'plan_slug' => $sub['plan_slug'] ?? null,
                 'status' => $sub['status'],
-                'is_operational' => self::isSubscriptionOperational($sub),
+                'billing_cycle' => $sub['billing_cycle'] ?? 'monthly',
+                'is_operational' => $isOperational,
                 'current_period_start' => $sub['current_period_start'],
                 'current_period_end' => $sub['current_period_end'],
-                'cancel_at_period_end' => $sub['cancel_at_period_end']
+                'cancel_at_period_end' => (bool) ($sub['cancel_at_period_end'] ?? false)
             ],
+            'trial' => [
+                'is_trial' => (bool) ($sub['is_trial'] ?? ($sub['status'] === 'trialing')),
+                'status' => $sub['status'],
+                'trial_used' => (bool) ($sub['trial_used'] ?? false),
+                'trial_eligible' => (bool) ($sub['trial_eligible'] ?? false),
+                'trial_activated_at' => $sub['trial_activated_at'] ?? null,
+                'trial_ends_at' => $sub['trial_ends_at'] ?? null,
+                'hours_remaining' => (float) ($sub['trial_hours_remaining'] ?? 0.0)
+            ],
+            'flags' => $flags,
             'quotas' => [
                 'agents' => [
                     'limit' => $agentCheck['limit'],

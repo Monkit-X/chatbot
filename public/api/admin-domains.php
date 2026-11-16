@@ -48,13 +48,14 @@ try {
     }
 
     /*
-     * POST
+     * POST (Super Admin only)
      * {
      *   "bot_id": 3,
      *   "domain": "example.com"
      * }
      */
     if ($method === 'POST') {
+        AdminAuth::requireSuperAdmin();
 
         $input = json_decode(
             file_get_contents('php://input'),
@@ -64,6 +65,8 @@ try {
         if (!is_array($input)) {
             $input = [];
         }
+
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $botId = (int) ($input['bot_id'] ?? 0);
         $domain = trim(
@@ -186,12 +189,13 @@ try {
     }
 
     /*
-     * DELETE
+     * DELETE (Super Admin only)
      * {
      *   "id": 123
      * }
      */
     if ($method === 'DELETE') {
+        AdminAuth::requireSuperAdmin();
 
         $input = json_decode(
             file_get_contents('php://input'),
@@ -201,6 +205,8 @@ try {
         if (!is_array($input)) {
             $input = [];
         }
+
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $domainId = (int) ($input['id'] ?? 0);
 

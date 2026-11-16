@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Database\Database;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -85,6 +86,21 @@ try {
         $avatarUrl = mb_substr($avatarUrl, 0, 500);
     }
 
+    // Validate widget dimensions (Width: 280-600, Height: 400-800)
+    $widgetWidth = isset($input['widget_width']) ? (int)$input['widget_width'] : 360;
+    if ($widgetWidth < 280) {
+        $widgetWidth = 280;
+    } elseif ($widgetWidth > 600) {
+        $widgetWidth = 600;
+    }
+
+    $widgetHeight = isset($input['widget_height']) ? (int)$input['widget_height'] : 520;
+    if ($widgetHeight < 400) {
+        $widgetHeight = 400;
+    } elseif ($widgetHeight > 800) {
+        $widgetHeight = 800;
+    }
+
     $widgetSettings = [
         'enabled' => $enabled,
         'primary_color' => $primaryColor,
@@ -92,7 +108,9 @@ try {
         'launcher_text' => $launcherText,
         'greeting_message' => $greetingMessage,
         'agent_name' => $agentName,
-        'avatar_url' => $avatarUrl
+        'avatar_url' => $avatarUrl,
+        'widget_width' => $widgetWidth,
+        'widget_height' => $widgetHeight
     ];
 
     $encodedSettings = json_encode($widgetSettings);

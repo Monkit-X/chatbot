@@ -61,6 +61,42 @@ if ($method === 'POST') {
         exit;
     }
 
+    // Validate Meta X-Hub-Signature-256 HMAC
+    $pdo = Database::getConnection();
+    $phoneId = $parsed['phone_number_id'] ?? '';
+    $stmtWh = $pdo->prepare(
+        'SELECT webhook_secret, credentials FROM channel_integrations
+         WHERE channel_type = "whatsapp" AND status = "active"
+           AND JSON_UNQUOTE(JSON_EXTRACT(credentials, "$.phone_number_id")) = ?
+         LIMIT 1'
+    );
+    $stmtWh->execute([$phoneId]);
+    $integrationWh = $stmtWh->fetch();
+
+    $creds = $integrationWh ? (json_decode((string) $integrationWh['credentials'], true) ?: []) : [];
+    $appSecret = !empty($integrationWh['webhook_secret'])
+        ? (string) $integrationWh['webhook_secret']
+        : (!empty($creds['app_secret']) ? (string) $creds['app_secret'] : (getenv('WHATSAPP_APP_SECRET') ?: ''));
+
+    $sigHeader = $_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '';
+    $isProd = (getenv('APP_ENV') === 'production');
+
+    if ($appSecret !== '' || $sigHeader !== '' || $isProd) {
+        if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=')) {
+            http_response_code(401);
+            echo json_encode(['error' => 'Missing or malformed X-Hub-Signature-256 header']);
+            exit;
+        }
+
+        $signature = substr($sigHeader, 7);
+        $expected = hash_hmac('sha256', $raw, $appSecret);
+        if (!hash_equals($expected, $signature)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Invalid webhook signature']);
+            exit;
+        }
+    }
+
     try {
         $result = WhatsAppService::handleMessage($parsed);
         http_response_code(200);

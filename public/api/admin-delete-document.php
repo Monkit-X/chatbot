@@ -2,10 +2,15 @@
 
 header('Content-Type: application/json');
 
+require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
+require_once __DIR__ . '/../../app/Database/Database.php';
 require_once __DIR__ . '/../../app/Services/QdrantService.php';
 
-AdminAuth::requireLogin();
+use App\Auth\AdminAuth;
+use App\Database\Database;
+
+AdminAuth::requireSuperAdmin();
 
 try {
 
@@ -29,6 +34,8 @@ try {
         $input = [];
     }
 
+    AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $documentId = (int) ($input['document_id'] ?? 0);
 
     if ($documentId <= 0) {
@@ -42,35 +49,18 @@ try {
         exit;
     }
 
-    $pdo = new PDO(
-        'mysql:host=mysql;port=3306;dbname=chatbot',
-        'chatbot_user',
-        'chatbot_password',
-        [
-            PDO::ATTR_ERRMODE =>
-                PDO::ERRMODE_EXCEPTION,
+    $pdo = Database::getConnection();
 
-            PDO::ATTR_DEFAULT_FETCH_MODE =>
-                PDO::FETCH_ASSOC
-        ]
+    $stmt = $pdo->prepare(
+        'SELECT d.id, d.bot_id, d.name, d.file_path
+         FROM documents d
+         WHERE d.id = ?
+         LIMIT 1'
     );
 
-    $adminId = AdminAuth::adminId();
-
-$stmt = $pdo->prepare(
-    'SELECT d.id, d.bot_id, d.name, d.file_path
-     FROM documents d
-     INNER JOIN admin_bots ab
-         ON ab.bot_id = d.bot_id
-     WHERE d.id = ?
-       AND ab.admin_id = ?
-     LIMIT 1'
-);
-
-$stmt->execute([
-    $documentId,
-    $adminId
-]);
+    $stmt->execute([
+        $documentId
+    ]);
 
     $document = $stmt->fetch();
 

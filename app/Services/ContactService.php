@@ -45,10 +45,6 @@ class ContactService
         $normEmail = self::normalizeEmail($email);
         $normPhone = self::normalizePhone($phone);
 
-        if ($normEmail === null && $normPhone === null) {
-            return null;
-        }
-
         $contact = null;
 
         if ($normEmail !== null) {
@@ -73,6 +69,22 @@ class ContactService
             );
             $stmt->execute([$organizationId, $normPhone]);
             $contact = $stmt->fetch(PDO::FETCH_ASSOC);
+        }
+
+        if (!$contact && !empty($metadata['telegram_chat_id'])) {
+            $stmt = $pdo->prepare(
+                'SELECT id, name, email, phone, metadata
+                 FROM contacts
+                 WHERE organization_id = ?
+                   AND metadata->>"$.telegram_chat_id" = ?
+                 LIMIT 1'
+            );
+            $stmt->execute([$organizationId, (string)$metadata['telegram_chat_id']]);
+            $contact = $stmt->fetch(PDO::FETCH_ASSOC);
+        }
+
+        if ($normEmail === null && $normPhone === null && empty($metadata['telegram_chat_id']) && empty($name)) {
+            return null;
         }
 
         if ($contact) {

@@ -10,6 +10,7 @@ header('Content-Type: application/json');
 try {
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('knowledge.view');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
@@ -48,6 +49,7 @@ try {
             file_path,
             file_type,
             status,
+            error_message,
             created_at,
             updated_at
          FROM documents

@@ -664,3 +664,168 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
 }
+
+// =========================================================================
+// ACCOUNT DELETION APPROVAL QUEUE (MODULE 12)
+// =========================================================================
+
+function openDeletionQueueModal() {
+    const modal = document.getElementById('deletionQueueModal');
+    if (modal) {
+        modal.style.display = 'flex';
+        loadDeletionQueue();
+    }
+}
+
+function closeDeletionQueueModal() {
+    const modal = document.getElementById('deletionQueueModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function loadDeletionQueue() {
+    const tbody = document.getElementById('deletionQueueTableBody');
+    if (!tbody) return;
+
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--admin-text-muted);">Fetching suspended accounts...</td></tr>';
+
+    try {
+        const res = await fetch('/api/admin/tenants/deletion-queue.php', { credentials: 'same-origin' });
+        const data = await res.json();
+
+        if (!data.success) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#ef4444;">Error: ${escapeHtml(data.error)}</td></tr>`;
+            return;
+        }
+
+        const badge = document.getElementById('deletionQueueBadge');
+        if (badge) {
+            badge.textContent = data.queue_count || 0;
+            badge.style.display = (data.queue_count > 0) ? 'inline-block' : 'none';
+        }
+
+        if (!data.queue || data.queue.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:32px; color:var(--admin-text-muted);">No suspended accounts currently in deletion queue.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.queue.map(item => {
+            const isEligible = item.is_eligible;
+            const statusBadge = isEligible
+                ? '<span class="admin-badge admin-badge-danger" style="background:#fef2f2; color:#ef4444; border:1px solid #fecaca;">Eligible (3+ Days)</span>'
+                : `<span class="admin-badge admin-badge-warning" style="background:#fffbeb; color:#d97706; border:1px solid #fde68a;">Cooling off (${item.time_remaining})</span>`;
+
+            const financialInfo = `<strong>${item.financial_records.payments_count}</strong> payments (₹${item.financial_records.total_paid_inr})`;
+
+            const approveBtn = isEligible
+                ? `<button type="button" class="btn-admin btn-admin-danger" style="background:#ef4444; color:#fff; font-size:0.75rem; padding:4px 8px;" onclick="promptApproveDeletion(${item.organization_id}, '${escapeHtml(item.name).replace(/'/g, "\\'")}')">Approve Deletion</button>`
+                : `<button type="button" class="btn-admin btn-admin-secondary" style="font-size:0.75rem; padding:4px 8px; opacity:0.5; cursor:not-allowed;" title="Accounts must remain suspended for 3 days before deletion approval" disabled>Ineligible (<3 Days)</button>`;
+
+            const rejectBtn = `<button type="button" class="btn-admin btn-admin-secondary" style="font-size:0.75rem; padding:4px 8px; margin-left:6px;" onclick="rejectDeletion(${item.organization_id}, '${escapeHtml(item.name).replace(/'/g, "\\'")}')">Reject</button>`;
+
+            return `
+                <tr>
+                    <td>
+                        <div style="font-weight:600; color:#0f172a;">${escapeHtml(item.name)}</div>
+                        <div style="font-size:0.75rem; color:var(--admin-text-muted);">#${item.organization_id} • ${escapeHtml(item.slug)}</div>
+                    </td>
+                    <td><span class="admin-badge">${escapeHtml(item.plan_name)}</span></td>
+                    <td style="font-size:0.8125rem;">${item.suspended_at ? item.suspended_at.substring(0, 10) : 'N/A'}</td>
+                    <td><strong>${item.days_suspended}</strong> days</td>
+                    <td>${statusBadge}</td>
+                    <td style="font-size:0.8125rem;">${financialInfo}</td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        ${approveBtn}
+                        ${rejectBtn}
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#ef4444;">Network error loading deletion queue</td></tr>`;
+    }
+}
+
+function promptApproveDeletion(orgId, orgName) {
+    document.getElementById('delQueueOrgId').value = orgId;
+    document.getElementById('delQueueOrgName').textContent = orgName;
+    document.getElementById('delQueueReason').value = '';
+    const modal = document.getElementById('confirmDeletionApprovalModal');
+    if (modal) modal.style.display = 'flex';
+}
+
+function closeConfirmDeletionModal() {
+    const modal = document.getElementById('confirmDeletionApprovalModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function executeDeletionApproval() {
+    const orgId = parseInt(document.getElementById('delQueueOrgId').value, 10);
+    const reason = document.getElementById('delQueueReason').value.trim();
+
+    if (!reason) {
+        AdminShell.showToast('Please provide an administrative reason for deletion approval', 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('btnExecuteDeletionApproval');
+    btn.disabled = true;
+    btn.textContent = 'Purging...';
+
+    try {
+        const res = await fetch('/api/admin/tenants/deletion-queue.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                action: 'approve_deletion',
+                organization_id: orgId,
+                confirm: true,
+                reason: reason
+            })
+        });
+
+        const data = await res.json();
+        if (data.success) {
+            AdminShell.showToast(data.message || 'Account deletion approved and workspace purged', 'success');
+            closeConfirmDeletionModal();
+            loadDeletionQueue();
+            loadTenants(currentPage);
+        } else {
+            AdminShell.showToast(data.error || 'Failed to approve deletion', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error executing deletion approval', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Approve & Purge';
+    }
+}
+
+async function rejectDeletion(orgId, orgName) {
+    if (!confirm(`Reject deletion request for "${orgName}" and maintain account in suspended state?`)) {
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/admin/tenants/deletion-queue.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                action: 'reject_deletion',
+                organization_id: orgId,
+                reason: 'Rejected by Super Admin from deletion queue'
+            })
+        });
+
+        const data = await res.json();
+        if (data.success) {
+            AdminShell.showToast(data.message || 'Deletion rejected', 'success');
+            loadDeletionQueue();
+        } else {
+            AdminShell.showToast(data.error || 'Failed to reject deletion', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error rejecting deletion', 'error');
+    }
+}

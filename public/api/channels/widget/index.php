@@ -8,6 +8,7 @@ use App\Auth\SaaSAuth;
 use App\Database\Database;
 
 SaaSAuth::requireLogin();
+SaaSAuth::requireOperationalSubscription();
 
 // Allow channels.view or integrations.view or agents.view
 if (!SaaSAuth::hasPermission('channels.view') && !SaaSAuth::hasPermission('integrations.view') && !SaaSAuth::hasPermission('agents.view')) {
@@ -133,6 +134,20 @@ try {
         $greeting = 'Hello! How can I assist you today?';
     }
 
+    $rawWidth = isset($rawSettings['widget_width']) ? (int)$rawSettings['widget_width'] : 360;
+    if ($rawWidth < 280) {
+        $rawWidth = 280;
+    } elseif ($rawWidth > 600) {
+        $rawWidth = 600;
+    }
+
+    $rawHeight = isset($rawSettings['widget_height']) ? (int)$rawSettings['widget_height'] : 520;
+    if ($rawHeight < 400) {
+        $rawHeight = 400;
+    } elseif ($rawHeight > 800) {
+        $rawHeight = 800;
+    }
+
     $widgetSettings = [
         'enabled' => isset($rawSettings['enabled']) ? (bool)$rawSettings['enabled'] && $isBotActive : $isBotActive,
         'primary_color' => $rawSettings['primary_color'] ?? '#111827',
@@ -140,7 +155,9 @@ try {
         'launcher_text' => $rawSettings['launcher_text'] ?? '',
         'greeting_message' => $greeting,
         'agent_name' => $rawSettings['agent_name'] ?? ($selectedBot['name'] ?: 'AI Assistant'),
-        'avatar_url' => $rawSettings['avatar_url'] ?? ''
+        'avatar_url' => $rawSettings['avatar_url'] ?? '',
+        'widget_width' => $rawWidth,
+        'widget_height' => $rawHeight
     ];
 
     // 5. Bot stats (conversations, leads, last activity)

@@ -14,6 +14,7 @@
         'analytics': 'Analytics',
         'team': 'Team',
         'billing': 'Billing',
+        'support': 'Support Tickets',
         'settings': 'Settings'
     };
 
@@ -85,6 +86,12 @@
             icon: 'billing'
         },
         {
+            page: 'support',
+            label: 'Support Tickets',
+            href: '/dashboard/support/',
+            icon: 'support'
+        },
+        {
             page: 'settings',
             label: 'Settings',
             href: '/dashboard/settings/',
@@ -95,6 +102,7 @@
     const svgIcon = (paths) => `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
     const icons = {
+        support: svgIcon('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>'),
         dashboard: svgIcon('<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>'),
         agents: svgIcon('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>'),
         spark: svgIcon('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>'),
@@ -203,6 +211,16 @@
     // Expose utility functions globally for tests and other scripts
     window.getDisplayName = getDisplayName;
     window.getInitials = getInitials;
+
+    function escapeText(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+    window.escapeText = escapeText;
 
     /**
      * Fetch authenticated session once and cache it in window.__saasSession
@@ -1048,6 +1066,7 @@
         updateTopbarUser();
         initDatePicker();
         initNotifications();
+        updateSidebarSubscription();
 
         const sidebar = document.getElementById('sidebar');
         const toggle = document.getElementById('sidebarToggle');
@@ -1058,6 +1077,305 @@
             });
         }
     }
+
+    /**
+     * Shared Entitlements Cache & Fetcher
+     */
+    window.__getEntitlements = function(force = false) {
+        if (!force && window.__cachedEntitlements) {
+            return Promise.resolve(window.__cachedEntitlements);
+        }
+        if (!force && window.__entitlementsPromise) {
+            return window.__entitlementsPromise;
+        }
+
+        window.__entitlementsPromise = fetch('/api/billing/entitlements.php', {
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        })
+        .then(res => {
+            if (!res.ok) {
+                // Safe failure: Do NOT treat network or 5xx server errors as subscription expiry
+                throw new Error('Entitlements HTTP error: ' + res.status);
+            }
+            return res.json();
+        })
+        .then(data => {
+            if (data && data.success && data.data) {
+                window.__cachedEntitlements = data.data;
+                return data.data;
+            }
+            throw new Error('Invalid entitlements response structure');
+        })
+        .catch(err => {
+            window.__entitlementsPromise = null;
+            throw err;
+        });
+
+        return window.__entitlementsPromise;
+    };
+
+    /**
+     * Applies locked state to all protected sidebar navigation links
+     */
+    function applySidebarLockState() {
+        const navLinks = document.querySelectorAll('#sidebar-nav a');
+        navLinks.forEach(link => {
+            const page = link.getAttribute('data-page');
+            if (page && page !== 'billing') {
+                link.classList.add('nav-item-locked');
+                link.setAttribute('aria-disabled', 'true');
+                link.setAttribute('title', 'Subscription expired. Select a plan on Billing page to unlock.');
+
+                if (!link.querySelector('.sidebar-lock-icon')) {
+                    const lockSpan = document.createElement('span');
+                    lockSpan.className = 'sidebar-lock-icon';
+                    lockSpan.setAttribute('aria-hidden', 'true');
+                    lockSpan.innerHTML = `
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect width="16" height="11" x="4" y="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                    `;
+                    link.appendChild(lockSpan);
+                }
+
+                if (!link.__lockedClickHandlerBound) {
+                    link.__lockedClickHandlerBound = true;
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const currentPath = (window.location.pathname || '').replace(/\/index\.html$/i, '').replace(/\/+$/, '');
+                        if (currentPath !== '/dashboard/billing') {
+                            window.location.href = '/dashboard/billing/?reason=expired';
+                        } else {
+                            const modal = document.getElementById('mandatoryBillingModal');
+                            if (modal) {
+                                modal.style.display = 'flex';
+                            }
+                        }
+                    });
+                }
+            }
+        });
+    }
+    window.applySidebarLockState = applySidebarLockState;
+
+    /**
+     * Unlocks all protected sidebar navigation links once subscription is restored
+     */
+    function unlockSidebarNavigation() {
+        const navLinks = document.querySelectorAll('#sidebar-nav a');
+        navLinks.forEach(link => {
+            link.classList.remove('nav-item-locked');
+            link.removeAttribute('aria-disabled');
+            link.removeAttribute('title');
+            const lockIcon = link.querySelector('.sidebar-lock-icon');
+            if (lockIcon) lockIcon.remove();
+            link.__lockedClickHandlerBound = false;
+        });
+    }
+    window.unlockSidebarNavigation = unlockSidebarNavigation;
+
+    /**
+     * Centralized route guard: verifies subscription operational status
+     * Redirects non-operational customer away from protected modules to billing.
+     * Never redirects if already on /dashboard/billing/ (prevents loops).
+     */
+    async function enforceSubscriptionRouteGuard() {
+        const rawPath = (window.location.pathname || '')
+            .replace(/\/index\.html$/i, '')
+            .replace(/\/+$/, '');
+        const isBillingPage = rawPath === '/dashboard/billing';
+
+        try {
+            const ent = await window.__getEntitlements();
+            const sub = (ent && ent.subscription) || {};
+            const isOperational = Boolean(sub.is_operational);
+
+            if (!isOperational) {
+                applySidebarLockState();
+
+                if (!isBillingPage) {
+                    // Redirect protected dashboard page to billing with reason=expired
+                    window.location.href = '/dashboard/billing/?reason=expired';
+                    return;
+                }
+            } else {
+                unlockSidebarNavigation();
+            }
+        } catch (err) {
+            // Safe handling: Network errors do NOT lock out or redirect
+            console.warn('Subscription route guard: could not verify entitlements, deferring:', err.message);
+        }
+    }
+    window.enforceSubscriptionRouteGuard = enforceSubscriptionRouteGuard;
+
+    /**
+     * Updates sidebar subscription card and dashboard trial alert banner
+     */
+    async function updateSidebarSubscription() {
+        const cardEl = document.getElementById('sidebarSubscriptionCard');
+        if (!cardEl) return;
+
+        try {
+            const ent = await window.__getEntitlements();
+            if (!ent) return;
+
+            const sub = ent.subscription || {};
+            const trial = ent.trial || {};
+            const plan = ent.plan || {};
+            const isOperational = Boolean(sub.is_operational);
+            const status = (sub.status || 'no_plan').toLowerCase();
+
+            window.__cachedEntitlements = ent;
+
+            let badgeClass = 'badge-active';
+            let badgeText = 'Active';
+            let planTitle = (plan.name || 'Current') + ' Plan';
+            let detailHtml = '';
+            let actionBtnHtml = `<a href="/dashboard/billing/" class="sub-card-btn">Manage Plan</a>`;
+
+            const formatDate = (dateStr) => {
+                if (!dateStr) return '—';
+                try {
+                    const d = new Date(dateStr.replace(' ', 'T'));
+                    if (isNaN(d.getTime())) return dateStr;
+                    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                } catch (_) {
+                    return dateStr;
+                }
+            };
+
+            if (!isOperational) {
+                applySidebarLockState();
+            } else {
+                unlockSidebarNavigation();
+            }
+
+            if (status === 'trialing' && isOperational) {
+                planTitle = 'Free Trial';
+                badgeClass = 'badge-trial';
+                badgeText = 'Trial Active';
+
+                // Server-provided timestamps
+                const activatedAtStr = formatDate(trial.trial_activated_at);
+                const endsAtStr = formatDate(trial.trial_ends_at);
+
+                // Compute remaining dynamic time from server trial_ends_at timestamp
+                let hoursRemaining = trial.hours_remaining != null ? trial.hours_remaining : 72;
+                if (trial.trial_ends_at) {
+                    const diffMs = new Date(trial.trial_ends_at.replace(' ', 'T')).getTime() - Date.now();
+                    if (diffMs > 0) {
+                        const hrs = Math.floor(diffMs / (1000 * 60 * 60));
+                        const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+                        hoursRemaining = `${hrs}h ${mins}m`;
+                    } else {
+                        hoursRemaining = '0h 0m';
+                    }
+                } else {
+                    hoursRemaining = `${Math.round(hoursRemaining)}h`;
+                }
+
+                detailHtml = `
+                    <div class="sub-time-row"><span class="sub-label">Started:</span> <span class="sub-val" id="trialStartedAt">${escapeText(activatedAtStr)}</span></div>
+                    <div class="sub-time-row"><span class="sub-label">Expires:</span> <span class="sub-val" id="trialEndsAt">${escapeText(endsAtStr)}</span></div>
+                    <div class="sub-time-row remaining"><span class="sub-label">Remaining:</span> <span class="sub-val highlight" id="trialRemainingTime">${escapeText(hoursRemaining)}</span></div>
+                `;
+                actionBtnHtml = `<a href="/dashboard/billing/" class="sub-card-btn upgrade-btn">Upgrade Plan &rarr;</a>`;
+
+                renderDashboardTrialBanner('trialing', hoursRemaining, endsAtStr);
+
+            } else if (status === 'expired' || !isOperational) {
+                const isPaidExpired = plan && plan.slug !== 'free' && plan.name;
+                planTitle = isPaidExpired ? `${plan.name} Plan` : 'Free Trial';
+                badgeClass = 'badge-expired';
+                badgeText = 'Expired';
+
+                const endsAtStr = formatDate(sub.current_period_end || trial.trial_ends_at);
+
+                detailHtml = `
+                    <div class="sub-time-row"><span class="sub-label">Expired on:</span> <span class="sub-val" id="trialExpiredAt">${escapeText(endsAtStr)}</span></div>
+                    <div class="sub-warning-text">AI agent & widget responses paused.</div>
+                `;
+                actionBtnHtml = `<a href="/dashboard/billing/?reason=expired" class="sub-card-btn danger-btn">Choose Paid Plan &rarr;</a>`;
+
+                renderDashboardTrialBanner('expired', 0, endsAtStr);
+
+            } else if (status === 'active') {
+                planTitle = (plan.name || 'Pro') + ' Plan';
+                badgeClass = 'badge-active';
+                badgeText = 'Active';
+
+                const renewsStr = formatDate(sub.current_period_end);
+                detailHtml = `
+                    <div class="sub-time-row"><span class="sub-label">Renews:</span> <span class="sub-val">${escapeText(renewsStr)}</span></div>
+                `;
+                actionBtnHtml = `<a href="/dashboard/billing/" class="sub-card-btn">Manage Subscription</a>`;
+
+            } else if (status === 'no_plan') {
+                planTitle = 'No Active Plan';
+                badgeClass = 'badge-none';
+                badgeText = 'No Plan';
+                detailHtml = `<div class="sub-muted-text">Select a plan to access your workspace.</div>`;
+                actionBtnHtml = `<a href="/dashboard/billing/?reason=expired" class="sub-card-btn primary-btn">Select Plan &rarr;</a>`;
+            }
+
+            cardEl.innerHTML = `
+                <div class="sub-card-header">
+                    <span class="sub-card-plan" id="dashboardPlanName">${escapeText(planTitle)}</span>
+                    <span class="sub-card-badge ${badgeClass}" id="dashboardPlanStatus">${escapeText(badgeText)}</span>
+                </div>
+                <div class="sub-card-body">
+                    ${detailHtml}
+                </div>
+                <div class="sub-card-footer">
+                    ${actionBtnHtml}
+                </div>
+            `;
+
+        } catch (e) {
+            console.warn('Failed to update sidebar subscription:', e);
+        }
+    }
+
+    /**
+     * Render trial banner on home dashboard page
+     */
+    function renderDashboardTrialBanner(status, remaining, endsAt) {
+        const homePage = document.querySelector('.dashboard-home-page');
+        if (!homePage) return;
+
+        let banner = document.getElementById('dashboardTrialAlertBanner');
+        if (banner) banner.remove();
+
+        if (status === 'expired') {
+            const html = `
+                <div id="dashboardTrialAlertBanner" class="dashboard-trial-expired-banner">
+                    <div class="banner-icon" aria-hidden="true">⚠️</div>
+                    <div class="banner-body">
+                        <strong>Your 72-hour trial has expired.</strong> Upgrade to keep your chatbot active.
+                        <div class="banner-plans-hint">Available paid plans: Starter, Growth, Pro, Enterprise</div>
+                    </div>
+                    <a href="/dashboard/billing/" class="banner-action-btn">Upgrade Now &rarr;</a>
+                </div>
+            `;
+            homePage.insertAdjacentHTML('afterbegin', html);
+        } else if (status === 'trialing') {
+            const html = `
+                <div id="dashboardTrialAlertBanner" class="dashboard-trial-active-banner">
+                    <div class="banner-icon" aria-hidden="true">⏳</div>
+                    <div class="banner-body">
+                        <strong>Free Trial Active:</strong> You have <strong>${escapeText(remaining)}</strong> remaining (Expires: ${escapeText(endsAt)}).
+                    </div>
+                    <a href="/dashboard/billing/" class="banner-action-btn-outline">Upgrade Plan &rarr;</a>
+                </div>
+            `;
+            homePage.insertAdjacentHTML('afterbegin', html);
+        }
+    }
+
+    window.updateSidebarSubscription = updateSidebarSubscription;
 
     let resolveTopbarReady;
     window.__topbarReadyPromise = new Promise(resolve => {
@@ -1137,6 +1455,10 @@
 
                 </nav>
 
+                <div class="sidebar-subscription-card" id="sidebarSubscriptionCard">
+                    <div class="sub-card-loading">Loading subscription...</div>
+                </div>
+
             </aside>
         `;
 
@@ -1179,11 +1501,21 @@
                 closeSidebar();
             }
         });
+        if (window.__cachedEntitlements && !window.__cachedEntitlements.subscription?.is_operational) {
+            applySidebarLockState();
+        }
     }
 
-    function init() {
+    async function init() {
         renderSidebar();
         mountSharedTopbar();
+        await enforceSubscriptionRouteGuard();
+    }
+
+    // Early route guard check: If running on a protected dashboard page, initiate guard immediately
+    const earlyPath = (window.location.pathname || '').replace(/\/index\.html$/i, '').replace(/\/+$/, '');
+    if (earlyPath.startsWith('/dashboard') && earlyPath !== '/dashboard/billing') {
+        enforceSubscriptionRouteGuard();
     }
 
     if (document.readyState === 'loading') {

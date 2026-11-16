@@ -1,0 +1,1 @@
+Acme Backup SLA: Our automated nightly backups retain snapshots for 45 days. Technical Token: TXT-VER-789.

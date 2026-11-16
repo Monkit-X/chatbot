@@ -2,10 +2,15 @@
 
 header('Content-Type: application/json');
 
+require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
+require_once __DIR__ . '/../../app/Database/Database.php';
 require_once __DIR__ . '/../../app/Services/DocumentIngestionService.php';
 
-AdminAuth::requireLogin();
+use App\Auth\AdminAuth;
+use App\Database\Database;
+
+AdminAuth::requireSuperAdmin();
 
 try {
 
@@ -26,6 +31,8 @@ try {
 
         exit;
     }
+
+    AdminAuth::requireCsrfToken($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));
 
     /*
      * ==========================================
@@ -170,24 +177,64 @@ try {
         exit;
     }
 
+    // Validate real MIME type via finfo
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mimeType = $finfo ? finfo_file($finfo, $file['tmp_name']) : null;
+    if ($finfo) {
+        finfo_close($finfo);
+    }
+
+    $allowedMimes = [
+        'pdf' => ['application/pdf', 'application/x-pdf'],
+        'txt' => ['text/plain', 'text/x-c', 'text/x-asm', 'application/octet-stream'],
+        'md'  => ['text/plain', 'text/markdown', 'text/x-markdown', 'application/octet-stream']
+    ];
+
+    if ($mimeType && (!isset($allowedMimes[$extension]) || !in_array($mimeType, $allowedMimes[$extension], true))) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => "File content does not match extension .{$extension} (detected MIME: {$mimeType})"
+        ]);
+        exit;
+    }
+
+    // Strict validation fallback when MIME is application/octet-stream or undetermined
+    if ($mimeType === 'application/octet-stream' || !$mimeType) {
+        if ($extension === 'txt' || $extension === 'md') {
+            $contentSample = file_get_contents($file['tmp_name'], false, null, 0, 8192);
+            if ($contentSample !== false && (str_contains($contentSample, "\0") || !mb_check_encoding($contentSample, 'UTF-8'))) {
+                http_response_code(400);
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Text files must contain valid UTF-8 text and cannot contain binary null bytes'
+                ]);
+                exit;
+            }
+        }
+    }
+
+    // PDF magic bytes check
+    if ($extension === 'pdf') {
+        $handle = fopen($file['tmp_name'], 'rb');
+        $magicHeader = $handle ? fread($handle, 4) : '';
+        if ($handle) {
+            fclose($handle);
+        }
+        if ($magicHeader !== '%PDF') {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Invalid or corrupted PDF file header']);
+            exit;
+        }
+    }
+
     /*
      * ==========================================
      * DATABASE CONNECTION
      * ==========================================
      */
 
-    $pdo = new PDO(
-        'mysql:host=mysql;port=3306;dbname=chatbot',
-        'chatbot_user',
-        'chatbot_password',
-        [
-            PDO::ATTR_ERRMODE =>
-                PDO::ERRMODE_EXCEPTION,
-
-            PDO::ATTR_DEFAULT_FETCH_MODE =>
-                PDO::FETCH_ASSOC
-        ]
-    );
+    $pdo = Database::getConnection();
 
     /*
      * ==========================================

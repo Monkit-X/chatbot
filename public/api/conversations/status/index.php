@@ -10,6 +10,7 @@ header('Content-Type: application/json');
 try {
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('conversations.manage');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -61,12 +62,13 @@ try {
         exit;
     }
 
-    if (!in_array($action, ['resolve', 'reopen'], true)) {
+    $validActions = ['resolve', 'reopen', 'handover', 'transfer_to_human', 'return_to_ai'];
+    if (!in_array($action, $validActions, true)) {
         http_response_code(400);
 
         echo json_encode([
             'success' => false,
-            'error' => 'Action must be resolve or reopen'
+            'error' => 'Action must be one of: ' . implode(', ', $validActions)
         ]);
 
         exit;
@@ -79,6 +81,11 @@ try {
 
     $userId =
         SaaSAuth::userId();
+
+    // Feature entitlement enforcement for human handover
+    if ($action === 'handover' || $action === 'transfer_to_human') {
+        \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($pdo, $organizationId, 'human_handover');
+    }
 
     /*
      * Verify that the conversation belongs
@@ -118,37 +125,72 @@ try {
     }
 
     if ($action === 'resolve') {
-
         $stmt = $pdo->prepare(
             'UPDATE conversations
              SET
-                status = ?,
+                status = "resolved",
                 resolved_at = CURRENT_TIMESTAMP,
                 resolved_by = ?
              WHERE id = ?'
         );
+        $stmt->execute([$userId, $conversationId]);
 
-        $stmt->execute([
-            'resolved',
-            $userId,
-            $conversationId
-        ]);
+        \App\Services\WebhookService::dispatch('conversation.resolved', [
+            'conversation_id' => $conversationId,
+            'status' => 'resolved',
+            'resolved_by' => $userId,
+            'resolved_at' => gmdate('Y-m-d\TH:i:s\Z')
+        ], $organizationId);
 
-    } else {
+    } elseif ($action === 'handover' || $action === 'transfer_to_human') {
+        $targetAssignee = !empty($input['assigned_user_id']) ? (int) $input['assigned_user_id'] : (int) ($conversation['assigned_user_id'] ?? 0);
+        if ($targetAssignee <= 0) {
+            $targetAssignee = $userId; // Default assign to current user who initiated handover
+        }
 
         $stmt = $pdo->prepare(
             'UPDATE conversations
              SET
-                status = ?,
+                status = "human",
+                assigned_user_id = ?,
+                human_handover_at = CURRENT_TIMESTAMP,
+                human_handover_by = ?,
                 resolved_at = NULL,
                 resolved_by = NULL
              WHERE id = ?'
         );
+        $stmt->execute([$targetAssignee, $userId, $conversationId]);
 
-        $stmt->execute([
-            'open',
-            $conversationId
-        ]);
+        // Add internal note
+        $noteStmt = $pdo->prepare('INSERT INTO conversation_notes (conversation_id, user_id, content) VALUES (?, ?, ?)');
+        $noteStmt->execute([$conversationId, $userId, 'Conversation transferred to Human Support.']);
+
+    } elseif ($action === 'return_to_ai') {
+        $stmt = $pdo->prepare(
+            'UPDATE conversations
+             SET
+                status = "open",
+                resolved_at = NULL,
+                resolved_by = NULL
+             WHERE id = ?'
+        );
+        $stmt->execute([$conversationId]);
+
+        // Add internal note
+        $noteStmt = $pdo->prepare('INSERT INTO conversation_notes (conversation_id, user_id, content) VALUES (?, ?, ?)');
+        $noteStmt->execute([$conversationId, $userId, 'Conversation returned to AI Mode.']);
+
+    } else {
+        // reopen
+        $stmt = $pdo->prepare(
+            'UPDATE conversations
+             SET
+                status = "open",
+                resolved_at = NULL,
+                resolved_by = NULL
+             WHERE id = ?'
+        );
+        $stmt->execute([$conversationId]);
     }
 
     $updatedStmt = $pdo->prepare(

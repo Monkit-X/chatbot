@@ -62,6 +62,14 @@
                                 </svg>
                                 <span>Execution Logs</span>
                             </button>
+                            <button id="tabBtnSla" class="tab-btn" data-tab="sla">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12 6 12 12 15 15"></polyline>
+                                </svg>
+                                <span>SLA Policies</span>
+                                <span id="badgeSlaBreaches" class="tab-badge" style="display:none; background:#ef4444; color:#fff;">0</span>
+                            </button>
                         </div>
 
                         <div class="header-action-buttons">
@@ -272,6 +280,8 @@
                                         <option value="all">All Statuses</option>
                                         <option value="success">Success</option>
                                         <option value="failed">Failed</option>
+                                        <option value="retrying">Retrying</option>
+                                        <option value="running">Running</option>
                                         <option value="skipped">Skipped</option>
                                     </select>
 
@@ -287,6 +297,12 @@
                                     </svg>
                                     <span>Refresh Logs</span>
                                 </button>
+                                <button id="btnProcessQueue" class="btn btn-primary btn-sm" type="button" style="margin-left:8px;" title="Process queued events immediately">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                                    </svg>
+                                    <span>Process Queue</span>
+                                </button>
                             </div>
 
                             <div class="table-responsive">
@@ -299,7 +315,7 @@
                                             <th>Trigger Event</th>
                                             <th>Entity Target</th>
                                             <th>Latency</th>
-                                            <th style="width: 100px; text-align: right;">Details</th>
+                                            <th style="width: 140px; text-align: right;">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="logsTableBody">
@@ -316,6 +332,106 @@
                                     <button class="btn btn-secondary btn-sm" id="btnPrevLogs" disabled>Previous</button>
                                     <button class="btn btn-secondary btn-sm" id="btnNextLogs" disabled>Next</button>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 4: SLA Policies & Breaches -->
+                    <div id="tabContentSla" class="tab-pane">
+                        <div class="panel" style="margin-bottom: 24px;">
+                            <div class="panel-header-simple">
+                                <div>
+                                    <h3>Service Level Agreement (SLA) Policy</h3>
+                                    <p class="panel-subtitle">Define maximum response times and resolution targets for your team.</p>
+                                </div>
+                                <div style="display:flex; gap:10px;">
+                                    <button id="btnCheckSlaBreaches" class="btn btn-secondary btn-sm" type="button">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="23 4 23 10 17 10"></polyline>
+                                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                                        </svg>
+                                        <span>Check Breaches Now</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <form id="formSlaPolicy" style="padding: 20px;">
+                                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px;">
+                                    <div class="form-group">
+                                        <label for="slaName">Policy Name</label>
+                                        <input type="text" id="slaName" class="form-control" value="Standard Support SLA" required>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="slaFirstResponseTarget">First Response Target (Minutes)</label>
+                                        <input type="number" id="slaFirstResponseTarget" class="form-control" min="1" max="10080" value="15" required>
+                                        <small class="text-muted">Target time for agent's first human reply</small>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="slaResolutionTarget">Resolution Target (Minutes)</label>
+                                        <input type="number" id="slaResolutionTarget" class="form-control" min="1" max="43200" value="120" required>
+                                        <small class="text-muted">Target time to resolve conversation</small>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="slaPriority">Priority Level</label>
+                                        <select id="slaPriority" class="form-control">
+                                            <option value="normal" selected>Normal</option>
+                                            <option value="urgent">Urgent</option>
+                                            <option value="high">High</option>
+                                            <option value="low">Low</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div style="display:flex; gap: 24px; align-items:center; margin-bottom: 20px; flex-wrap:wrap;">
+                                    <label class="switch-label">
+                                        <input type="checkbox" id="slaUseBusinessHours" checked>
+                                        <span class="slider"></span>
+                                        <span class="switch-text">Exclude Off-Hours (Use Business Hours Schedule)</span>
+                                    </label>
+
+                                    <label class="switch-label">
+                                        <input type="checkbox" id="slaIsActive" checked>
+                                        <span class="slider"></span>
+                                        <span class="switch-text">Policy Active</span>
+                                    </label>
+                                </div>
+
+                                <div>
+                                    <button type="submit" class="btn btn-primary" id="btnSaveSlaPolicy">Save SLA Policy</button>
+                                    <span id="slaSaveStatus" style="margin-left: 12px; font-size: 13px; color: #10b981; display:none;">Saved successfully!</span>
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- Breaches Table -->
+                        <div class="panel">
+                            <div class="panel-header-simple">
+                                <div>
+                                    <h3>SLA Breaches Log</h3>
+                                    <p class="panel-subtitle">Audited record of conversation target violations and response delays.</p>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Breached At</th>
+                                            <th>Conversation ID</th>
+                                            <th>Breach Type</th>
+                                            <th>Target Minutes</th>
+                                            <th>Actual Minutes</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="slaBreachesTableBody">
+                                        <tr>
+                                            <td colspan="6" class="loading-cell">Loading SLA breaches...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
@@ -359,19 +475,39 @@
                         <div class="form-group">
                             <label for="ruleTriggerType">When this event happens <span class="required">*</span></label>
                             <select id="ruleTriggerType" class="form-control" required>
-                                <option value="lead.created">New Lead Captured (lead.created)</option>
                                 <option value="conversation.created">New Conversation Started (conversation.created)</option>
-                                <option value="conversation.status_changed">Conversation Status Changed (conversation.status_changed)</option>
-                                <option value="contact.created">New Contact Record Created (contact.created)</option>
+                                <option value="message.received">New Message Received (message.received)</option>
+                                <option value="conversation.resolved">Conversation Marked Resolved (conversation.resolved)</option>
+                                <option value="conversation.transferred_to_human">Transferred to Human Agent (conversation.transferred_to_human)</option>
+                                <option value="lead.created">New Lead Captured (lead.created)</option>
+                                <option value="lead.qualified">Lead Qualified (lead.qualified)</option>
+                                <option value="lead.status_changed">Lead Status Changed (lead.status_changed)</option>
+                                <option value="contact.created">New Contact Created (contact.created)</option>
+                                <option value="contact.tagged">Contact Tagged (contact.tagged)</option>
+                                <option value="sla.breached">SLA Target Breached (sla.breached)</option>
+                                <option value="ticket.created">Support Ticket Created (ticket.created)</option>
+                                <option value="ticket.status_changed">Support Ticket Status Changed (ticket.status_changed)</option>
+                                <option value="agent.assigned">Agent Assigned (agent.assigned)</option>
+                                <option value="sentiment.negative">Negative / Urgent Sentiment Detected (sentiment.negative)</option>
+                                <option value="business_hours.closed_inquiry">After-Hours Inquiry (business_hours.closed_inquiry)</option>
                             </select>
                         </div>
                     </div>
 
                     <div class="builder-section">
-                        <div class="section-label">
-                            <span class="step-num">2</span>
-                            <strong>Conditions</strong>
-                            <span class="section-subtext">Optional. All conditions must match (AND logic).</span>
+                        <div class="section-label" style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+                            <div>
+                                <span class="step-num">2</span>
+                                <strong>Conditions</strong>
+                                <span class="section-subtext">Optional filters to evaluate before actions.</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <label for="ruleMatchType" style="font-size:12px; font-weight:600; color:#475467; margin:0;">Condition Logic:</label>
+                                <select id="ruleMatchType" style="padding:4px 8px; border-radius:6px; border:1px solid #d0d5dd; font-size:12px;">
+                                    <option value="AND" selected>AND (All conditions must match)</option>
+                                    <option value="OR">OR (Any condition matches)</option>
+                                </select>
+                            </div>
                         </div>
 
                         <div id="conditionsContainer" class="dynamic-rows-container">

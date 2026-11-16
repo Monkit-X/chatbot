@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Billing & Subscriptions | Monk IT X AI Platform</title>
+    <link rel="stylesheet" href="/dashboard/css/dashboard.css">
+    <link rel="stylesheet" href="/dashboard/billing/billing.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div id="app">
+        <!-- Sidebar container -->
+        <div id="sidebar-container"></div>
+
+        <!-- Main Content Area -->
+        <main id="main">
+            <!-- Shared Topbar Component Mount Point -->
+            <div id="topbar-container"></div>
+
+            <!-- Main Page Content Section -->
+            <section id="content">
+                <div class="billing-page">
+
+                    <!-- Gateway Setup Warning Banner (shown if credentials are not configured) -->
+                    <div id="gatewayNoticeBanner" class="gateway-notice-banner" style="display: none;">
+                        <div class="notice-icon">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="8" x2="12" y2="12"></line>
+                                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                            </svg>
+                        </div>
+                        <div class="notice-content">
+                            <div class="notice-title">Payment Gateway Setup Mode</div>
+                            <div class="notice-desc">
+                                Razorpay API keys have not been configured on this server. Subscriptions are currently on the Free plan. To enable self-serve checkouts and paid plan upgrades, provide <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in the server environment.
+                            </div>
+                        </div>
+                        <div class="notice-tag">Setup Required</div>
+                    </div>
+
+                    <!-- Sandbox Mode Badge (shown if gateway is in test mode) -->
+                    <div id="sandboxModeBanner" class="sandbox-banner" style="display: none;">
+                        <span class="sandbox-dot"></span>
+                        <span><strong>Razorpay Test Sandbox Active</strong> — No real charges will be billed to payment cards.</span>
+                    </div>
+
+                    <!-- Page Header Row -->
+                    <div class="billing-header-row">
+                        <div class="billing-header-info">
+                            <h2>Subscription & Usage Plans</h2>
+                            <p>Manage your organization's subscription tier, track AI resource quotas, and review payment history.</p>
+                        </div>
+
+                        <div class="header-action-buttons">
+                            <button id="btnScrollToPlans" class="btn btn-primary" type="button">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 2l1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2z"></path>
+                                </svg>
+                                <span>Upgrade Plan</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Workspace Access Lock Banner (Persistent when subscription is non-operational or reason=expired) -->
+                    <div id="workspaceLockBanner" class="workspace-lock-banner" style="display: none;">
+                        <div class="lock-banner-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                        </div>
+                        <div class="lock-banner-content">
+                            <div class="lock-banner-title">Workspace Access Locked</div>
+                            <div class="lock-banner-desc">
+                                Your subscription is inactive. Choose a plan below to restore access to your workspace, agents, knowledge base and conversations.
+                            </div>
+                        </div>
+                        <div class="lock-banner-actions">
+                            <button id="btnLockBannerChoosePlan" class="btn btn-warning" type="button">
+                                <span>Choose a Plan</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    <polyline points="12 5 19 12 12 19"></polyline>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Trial Notification Banner -->
+                    <div id="trialNoticeBanner" class="trial-banner" style="display: none; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; line-height: 1.5; font-weight: 500;"></div>
+
+                    <!-- Payment Status & Webhook Recovery Banner -->
+                    <div id="paymentStatusBanner" style="display: none; padding: 14px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; line-height: 1.5; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;"></div>
+
+                    <!-- Current Subscription Banner Card -->
+                    <div class="current-plan-card" id="currentPlanCard">
+                        <div class="current-plan-main">
+                            <div class="plan-badge-row">
+                                <span class="current-plan-pill" id="currentPlanPill">Free Plan</span>
+                                <span class="subscription-status-badge status-active" id="subscriptionStatusBadge">Active</span>
+                                <span class="cancel-pending-badge" id="cancelPendingBadge" style="display: none;">Cancels at period end</span>
+                            </div>
+                            <h3 class="current-plan-name" id="currentPlanName">Free Tier</h3>
+                            <p class="current-plan-desc" id="currentPlanDesc">Ideal for testing and single agent deployment.</p>
+
+                            <div class="plan-meta-grid">
+                                <div class="meta-item">
+                                    <span class="meta-label">Billing Cycle</span>
+                                    <span class="meta-value" id="currentPlanCycle">Monthly (₹0/mo)</span>
+                                </div>
+                                <div class="meta-item">
+                                    <span class="meta-label">Current Period End</span>
+                                    <span class="meta-value" id="currentPeriodEnd">—</span>
+                                </div>
+                                <div class="meta-item">
+                                    <span class="meta-label">Auto-Renewal</span>
+                                    <span class="meta-value" id="currentAutoRenew">Enabled</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="current-plan-actions">
+                            <button id="btnChangePlan" class="btn btn-secondary" type="button">Change Plan</button>
+                            <button id="btnCancelSubscription" class="btn btn-outline-danger" type="button" style="display: none;">Cancel Subscription</button>
+                            <button id="btnReactivateSubscription" class="btn btn-outline-success" type="button" style="display: none;">Reactivate Renewal</button>
+                        </div>
+                    </div>
+
+                    <!-- Resource Usage & Quotas Section -->
+                    <div class="billing-section">
+                        <div class="section-title-wrap">
+                            <h3 class="section-title">Resource Quotas & Usage</h3>
+                            <span class="section-subtitle">Real-time consumption for your organization during the current billing period.</span>
+                        </div>
+
+                        <div class="usage-grid">
+                            <!-- Quota 1: AI Messages -->
+                            <div class="usage-card" id="cardQuotaMessages">
+                                <div class="usage-card-top">
+                                    <div class="usage-info">
+                                        <span class="usage-label">Monthly AI Messages</span>
+                                        <div class="usage-numbers">
+                                            <span class="used-val" id="valMessagesUsed">0</span>
+                                            <span class="limit-val" id="valMessagesLimit">/ 500</span>
+                                        </div>
+                                    </div>
+                                    <div class="usage-icon-box messages-icon">
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar-fill" id="barMessages" style="width: 0%;"></div>
+                                </div>
+                                <div class="usage-card-footer">
+                                    <span class="usage-percent" id="pctMessages">0% used</span>
+                                    <span class="usage-hint" id="hintMessages">Resets at period renewal</span>
+                                </div>
+                            </div>
+
+                            <!-- Quota 2: Active AI Agents -->
+                            <div class="usage-card" id="cardQuotaAgents">
+                                <div class="usage-card-top">
+                                    <div class="usage-info">
+                                        <span class="usage-label">Active AI Agents</span>
+                                        <div class="usage-numbers">
+                                            <span class="used-val" id="valAgentsUsed">0</span>
+                                            <span class="limit-val" id="valAgentsLimit">/ 1</span>
+                                        </div>
+                                    </div>
+                                    <div class="usage-icon-box agents-icon">
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M12 2l1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2z"></path>
+                                            <path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16z"></path>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar-fill" id="barAgents" style="width: 0%;"></div>
+                                </div>
+                                <div class="usage-card-footer">
+                                    <span class="usage-percent" id="pctAgents">0% used</span>
+                                    <span class="usage-hint" id="hintAgents">Configured in AI Agents</span>
+                                </div>
+                            </div>
+
+                            <!-- Quota 3: Team Seats -->
+                            <div class="usage-card" id="cardQuotaTeam">
+                                <div class="usage-card-top">
+                                    <div class="usage-info">
+                                        <span class="usage-label">Team Members</span>
+                                        <div class="usage-numbers">
+                                            <span class="used-val" id="valTeamUsed">0</span>
+                                            <span class="limit-val" id="valTeamLimit">/ 2</span>
+                                        </div>
+                                    </div>
+                                    <div class="usage-icon-box team-icon">
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                            <circle cx="9" cy="7" r="4"></circle>
+                                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar-fill" id="barTeam" style="width: 0%;"></div>
+                                </div>
+                                <div class="usage-card-footer">
+                                    <span class="usage-percent" id="pctTeam">0% used</span>
+                                    <span class="usage-hint" id="hintTeam">Managed in Team module</span>
+                                </div>
+                            </div>
+
+                            <!-- Quota 4: Knowledge Base Storage -->
+                            <div class="usage-card" id="cardQuotaStorage">
+                                <div class="usage-card-top">
+                                    <div class="usage-info">
+                                        <span class="usage-label">Knowledge Base Storage</span>
+                                        <div class="usage-numbers">
+                                            <span class="used-val" id="valStorageUsed">0 MB</span>
+                                            <span class="limit-val" id="valStorageLimit">/ 10 MB</span>
+                                        </div>
+                                    </div>
+                                    <div class="usage-icon-box storage-icon">
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5v-17z"></path>
+                                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar-fill" id="barStorage" style="width: 0%;"></div>
+                                </div>
+                                <div class="usage-card-footer">
+                                    <span class="usage-percent" id="pctStorage">0% used</span>
+                                    <span class="usage-hint" id="hintStorage">Indexed in Qdrant & Disk</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Available Subscription Plans Section -->
+                    <div class="billing-section" id="plansSection">
+                        <div class="plans-header-row">
+                            <div class="section-title-wrap">
+                                <h3 class="section-title">Available Subscription Plans</h3>
+                                <span class="section-subtitle">Scale your AI chatbot capacity as your team and audience grow.</span>
+                            </div>
+
+                            <!-- Billing Cycle Selector (Monthly / Yearly) -->
+                            <div class="cycle-switch-container">
+                                <span class="cycle-label" id="labelMonthly">Monthly</span>
+                                <label class="switch-toggle" aria-label="Toggle Monthly / Yearly Billing">
+                                    <input type="checkbox" id="cycleToggle">
+                                    <span class="slider round"></span>
+                                </label>
+                                <span class="cycle-label" id="labelYearly">
+                                    Yearly
+                                    <span class="discount-pill">Save ~17%</span>
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Pricing Cards Grid -->
+                        <div class="pricing-grid" id="pricingGrid">
+                            <div class="plans-loading">Loading subscription plans...</div>
+                        </div>
+                    </div>
+
+                    <!-- Payment & Billing History Section -->
+                    <div class="billing-section">
+                        <div class="section-title-wrap">
+                            <h3 class="section-title">Billing & Payment History</h3>
+                            <span class="section-subtitle">Official records and tax invoices for all past transactions.</span>
+                        </div>
+
+                        <div class="table-card">
+                            <div class="table-responsive">
+                                <table class="billing-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Description</th>
+                                            <th>Amount</th>
+                                            <th>Order / Reference</th>
+                                            <th>Status</th>
+                                            <th style="text-align: right;">Invoice</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="paymentHistoryBody">
+                                        <tr>
+                                            <td colspan="6" class="table-empty">Loading payment history...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal: Checkout Confirmation -->
+    <div id="checkoutModal" class="modal-backdrop" style="display: none;">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 class="modal-title" id="checkoutModalTitle">Upgrade Plan Confirmation</h3>
+                <button type="button" class="modal-close-btn" id="btnCloseCheckoutModal" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="checkout-summary-box">
+                    <div class="checkout-plan-info">
+                        <h4 id="checkoutPlanName">Pro Plan</h4>
+                        <p id="checkoutPlanDesc">Advanced AI workflows, automation, and deep analytics.</p>
+                    </div>
+
+                    <div class="checkout-line-items">
+                        <div class="checkout-line">
+                            <span id="checkoutCycleLabel">Billing Cycle:</span>
+                            <strong id="checkoutCycleVal">Monthly</strong>
+                        </div>
+                        <div class="checkout-line">
+                            <span>Base Amount:</span>
+                            <strong id="checkoutAmountVal">₹2,499.00</strong>
+                        </div>
+                        <div class="checkout-line">
+                            <span>Applicable Taxes (18% GST incl.):</span>
+                            <span id="checkoutTaxVal">₹381.20</span>
+                        </div>
+                        <div class="checkout-line total-line">
+                            <span>Total Payable Amount:</span>
+                            <span class="total-price" id="checkoutTotalVal">₹2,499.00</span>
+                        </div>
+                    </div>
+
+                    <div class="checkout-security-badge">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        <span>256-bit encrypted checkout powered by Razorpay Gateway</span>
+                    </div>
+                </div>
+                <div id="checkoutModalError" style="display: none; margin-top: 12px; padding: 10px 14px; border-radius: 6px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btnCancelCheckout">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnProceedRazorpay">
+                    <span id="btnProceedText">Proceed to Razorpay Checkout</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Cancel Subscription -->
+    <div id="cancelSubModal" class="modal-backdrop" style="display: none;">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 class="modal-title">Cancel Subscription</h3>
+                <button type="button" class="modal-close-btn" id="btnCloseCancelModal" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="color: #475569; font-size: 14px; line-height: 1.6;">
+                    Are you sure you want to cancel auto-renewal for your subscription?
+                </p>
+                <div class="alert-box-warning" style="margin-top: 16px;">
+                    Your subscription will remain active with paid benefits until <strong><span id="cancelPeriodEndDate">—</span></strong>. After this date, your organization will automatically transition to the Free tier.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btnKeepSubscription">Keep Subscription</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmCancelSub">Confirm Cancellation</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Mandatory Billing Expiry Lock (Non-Dismissible) -->
+    <div id="mandatoryBillingModal" class="modal-backdrop mandatory-billing-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="mandatoryModalHeading">
+        <div class="modal-dialog mandatory-modal-dialog">
+            <div class="mandatory-modal-header">
+                <div class="mandatory-lock-badge">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <span>Subscription Required</span>
+                </div>
+                <h2 class="mandatory-modal-heading" id="mandatoryModalHeading">Your Workspace Subscription Has Expired</h2>
+                <p class="mandatory-modal-desc" id="mandatoryModalDesc">
+                    Your dashboard access is currently locked. Select a plan and complete payment to restore access to your workspace.
+                </p>
+
+                <!-- Billing Cycle Switch inside Mandatory Modal -->
+                <div class="mandatory-cycle-switch">
+                    <span class="cycle-label active" id="mandatoryLabelMonthly">Monthly</span>
+                    <label class="switch-toggle" aria-label="Toggle Monthly / Yearly Billing">
+                        <input type="checkbox" id="mandatoryCycleToggle">
+                        <span class="slider round"></span>
+                    </label>
+                    <span class="cycle-label" id="mandatoryLabelYearly">
+                        Yearly
+                        <span class="discount-pill">Save ~17%</span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="mandatory-modal-body">
+                <!-- Modal Alert (payment failure, cancellation notice, etc.) -->
+                <div id="mandatoryModalAlert" style="display: none; margin-bottom: 16px; padding: 12px 16px; border-radius: 8px; font-size: 13px; line-height: 1.5;"></div>
+
+                <!-- Plans Grid -->
+                <div class="mandatory-plans-grid" id="mandatoryPlansGrid">
+                    <div class="plans-loading">Loading subscription plans...</div>
+                </div>
+
+                <!-- History Section Inside Modal (Allows viewing invoices without dismissing lock) -->
+                <div id="mandatoryInvoicesSection" style="display: none; margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h4 style="margin: 0; font-size: 15px; font-weight: 700; color: #1e293b;">Billing & Invoices History</h4>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnBackToMandatoryPlans">Back to Plans</button>
+                    </div>
+                    <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+                        <table class="billing-table" style="font-size: 13px;">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Description</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th style="text-align: right;">Invoice</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mandatoryInvoicesBody">
+                                <tr>
+                                    <td colspan="5" class="table-empty">Loading history...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mandatory-modal-footer">
+                <div class="mandatory-security-note">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span>256-bit encrypted checkout powered by Razorpay. Access unlocks immediately upon verified payment.</span>
+                </div>
+                <div class="mandatory-footer-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnMandatoryViewInvoices">View Invoices</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- Scripts -->
+    <script src="/dashboard/components/sidebar.js"></script>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script src="/dashboard/billing/js/billing.js"></script>
+</body>
+</html>
