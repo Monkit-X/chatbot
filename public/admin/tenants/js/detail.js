@@ -461,10 +461,7 @@ async function confirmStatusToggle() {
         const res = await fetch('/api/admin/tenants/detail.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'update_status',
                 organization_id: currentOrgId,
@@ -525,10 +522,7 @@ async function saveTenantProfile() {
         const res = await fetch('/api/admin/tenants/detail.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'update_profile',
                 organization_id: currentOrgId,
@@ -558,32 +552,159 @@ async function saveTenantProfile() {
 // -------------------------------------------------------------
 // CHANGE PLAN MODAL
 // -------------------------------------------------------------
+function isValidGstRate(raw) {
+    if (raw === undefined || raw === null || raw === '') return false;
+    const str = String(raw).trim();
+    if (str === '' || isNaN(Number(str))) return false;
+    const num = Number(str);
+    return Number.isFinite(num) && num >= 0 && num <= 100;
+}
+
+function updateDetailPlanBreakdown() {
+    const select = document.getElementById('modalPlanSelect');
+    const cycleSelect = document.getElementById('modalBillingCycle');
+    const box = document.getElementById('modalPlanBreakdown');
+    const content = document.getElementById('modalPlanBreakdownContent');
+    const badge = document.getElementById('modalCycleBadge');
+    const btnSave = document.getElementById('btnSavePlanChange');
+    if (!select || !box || !content) return;
+
+    const planId = parseInt(select.value, 10);
+    const p = (currentAvailablePlans || []).find(x => parseInt(x.id, 10) === planId);
+    if (!p) {
+        box.style.display = 'none';
+        if (btnSave) btnSave.disabled = true;
+        return;
+    }
+
+    const cycle = (cycleSelect?.value || 'monthly').toLowerCase();
+    const isYearly = cycle === 'yearly';
+    if (badge) {
+        badge.textContent = isYearly ? 'Yearly' : 'Monthly';
+        badge.style.background = isYearly ? '#ecfdf5' : '#e0e7ff';
+        badge.style.color = isYearly ? '#065f46' : '#3730a3';
+    }
+
+    if (!isValidGstRate(p.gst_rate_percent)) {
+        content.innerHTML = `
+            <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                <span>Target Plan:</span>
+                <strong>${escapeHtml(p.name)}</strong>
+            </div>
+            <div style="color:#dc2626; padding:8px 0; font-size:13px; font-weight:500;">
+                Tax configuration unavailable or invalid for ${escapeHtml(p.name)}. Cannot change plan.
+            </div>
+        `;
+        box.style.display = 'block';
+        if (btnSave) btnSave.disabled = true;
+        return;
+    }
+
+    if (btnSave) btnSave.disabled = false;
+
+    const baseAmount = isYearly
+        ? (p.yearly_price_inr !== undefined && p.yearly_price_inr !== null ? parseFloat(p.yearly_price_inr) : (p.price_inr ? parseFloat(p.price_inr) * 10 : 0))
+        : parseFloat(p.price_inr || 0);
+    const rawRate = Number(p.gst_rate_percent);
+    const rate = +(Math.round(rawRate + 'e+2') + 'e-2');
+    const basePaise = Math.round(baseAmount * 100);
+    const taxPaise = rate > 0 ? Math.round(basePaise * (rate / 100.0)) : 0;
+    const totalPaise = basePaise + taxPaise;
+    const base = basePaise / 100;
+    const tax = taxPaise / 100;
+    const total = totalPaise / 100;
+    const periodLabel = isYearly ? '/year' : '/month';
+
+    content.innerHTML = `
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+            <span>Target Plan:</span>
+            <strong>${escapeHtml(p.name)}</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+            <span>Billing Cycle:</span>
+            <span style="font-weight:600; text-transform:capitalize;">${cycle}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+            <span>Base Amount:</span>
+            <span>₹${base.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+            <span>GST Rate (%):</span>
+            <span>${rate > 0 ? rate + '%' : '0% (Exempt)'}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+            <span>GST Amount:</span>
+            <span>₹${tax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-top:6px; padding-top:6px; border-top:1px solid #e2e8f0; font-weight:700; color:#0f172a;">
+            <span>Total Plan Value:</span>
+            <span style="color:#2563eb;">₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <small style="font-weight:normal; color:#64748b;">${periodLabel}</small></span>
+        </div>
+    `;
+    box.style.display = 'block';
+}
+
 function openPlanModal() {
     if (!currentTenant) return;
     document.getElementById('modalOrgName').value = currentTenant.name;
 
-    const select = document.getElementById('modalPlanSelect');
-    select.innerHTML = '';
-    currentAvailablePlans.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = `${p.name} — ₹${Math.round(p.price_inr).toLocaleString('en-IN')}/mo`;
-        if (currentTenant.plan_id && parseInt(currentTenant.plan_id, 10) === parseInt(p.id, 10)) {
-            opt.selected = true;
+    const cycleSelect = document.getElementById('modalBillingCycle');
+    const initialCycle = (currentTenant.subscription_billing_cycle || currentTenant.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
+    if (cycleSelect) {
+        cycleSelect.value = initialCycle;
+        cycleSelect.onchange = () => {
+            renderDetailPlanOptions();
+            updateDetailPlanBreakdown();
+        };
+    }
+
+    function renderDetailPlanOptions() {
+        const select = document.getElementById('modalPlanSelect');
+        const currentSelected = select.value;
+        const cycle = cycleSelect ? cycleSelect.value : 'monthly';
+        select.innerHTML = '';
+        (currentAvailablePlans || []).filter(p => p.slug !== 'free' && parseFloat(p.price_inr || 0) > 0).forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            const price = (cycle === 'yearly')
+                ? (p.yearly_price_inr ? Math.round(p.yearly_price_inr) : Math.round(p.price_inr * 10))
+                : Math.round(p.price_inr || 0);
+            const suffix = (cycle === 'yearly') ? '/yr' : '/mo';
+            opt.textContent = `${p.name} — ₹${price.toLocaleString('en-IN')}${suffix}`;
+            select.appendChild(opt);
+        });
+        if (currentSelected && [...select.options].some(o => o.value == currentSelected)) {
+            select.value = currentSelected;
+        } else if (currentTenant.plan_id && [...select.options].some(o => o.value == currentTenant.plan_id)) {
+            select.value = currentTenant.plan_id;
         }
-        select.appendChild(opt);
-    });
+    }
+
+    const planSelect = document.getElementById('modalPlanSelect');
+    planSelect.onchange = () => updateDetailPlanBreakdown();
+
+    renderDetailPlanOptions();
+    updateDetailPlanBreakdown();
 
     document.getElementById('planModal').style.display = 'flex';
 }
 
 function closePlanModal() {
+    const box = document.getElementById('modalPlanBreakdown');
+    if (box) box.style.display = 'none';
     document.getElementById('planModal').style.display = 'none';
 }
 
 async function savePlanChange() {
     const planId = parseInt(document.getElementById('modalPlanSelect').value, 10);
+    const cycle = (document.getElementById('modalBillingCycle')?.value || 'monthly').toLowerCase();
     const btn = document.getElementById('btnSavePlanChange');
+
+    const p = (currentAvailablePlans || []).find(x => parseInt(x.id, 10) === planId);
+    if (!p || !isValidGstRate(p.gst_rate_percent)) {
+        AdminShell.showToast('Tax configuration is invalid or unavailable for this plan.', 'error');
+        return;
+    }
 
     btn.disabled = true;
     btn.textContent = 'Saving...';
@@ -592,14 +713,12 @@ async function savePlanChange() {
         const res = await fetch('/api/admin/tenants/detail.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'change_plan',
                 organization_id: currentOrgId,
-                plan_id: planId
+                plan_id: planId,
+                billing_cycle: cycle
             })
         });
         const data = await res.json();

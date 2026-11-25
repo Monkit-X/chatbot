@@ -193,11 +193,20 @@
                 userAvatarEl.setAttribute('title', displayName);
             }
 
-            // Render Workspace Setup & Readiness bar cleanly right after hero
-            renderWorkspaceReadinessSkeleton(data.organization || {});
+            // Safely evaluate onboarding completion across boolean representations (true, 1, "1", "true")
+            const org = data.organization || {};
+            const isCompleted = isOnboardingComplete(org);
 
-            // Prompt banner if onboarding has not been completed
-            if (data.organization && data.organization.onboarding_completed === false) {
+            if (isCompleted) {
+                // Ensure no setup block or prompt banner appears for completed organizations
+                const existingBar = document.getElementById('workspaceReadinessBar');
+                if (existingBar) existingBar.remove();
+                const existingBanner = document.getElementById('onboardingPromptBanner');
+                if (existingBanner) existingBanner.remove();
+            } else {
+                // Incomplete onboarding: render readiness skeleton and prompt banner
+                renderWorkspaceReadinessSkeleton(org);
+
                 const heroEl = document.querySelector('.dashboard-hero');
                 if (heroEl && !document.getElementById('onboardingPromptBanner')) {
                     const banner = document.createElement('div');
@@ -1002,6 +1011,19 @@
     }
 
     /**
+     * Safely determines whether organization onboarding has been completed.
+     * Accurately handles true, 1, "1", "true" as completed,
+     * and false, 0, "0", "false", null, undefined as incomplete.
+     */
+    function isOnboardingComplete(org) {
+        if (!org || typeof org !== 'object') return false;
+        const val = (org.onboarding_completed !== undefined)
+            ? org.onboarding_completed
+            : org.is_completed;
+        return val === true || val === 1 || val === '1' || val === 'true';
+    }
+
+    /**
      * Render and hydrate Workspace Setup & Readiness summary bar
      */
     function escReadinessText(str) {
@@ -1015,6 +1037,14 @@
     }
 
     function renderWorkspaceReadinessSkeleton(org) {
+        if (isOnboardingComplete(org)) {
+            const existingBar = document.getElementById('workspaceReadinessBar');
+            if (existingBar) existingBar.remove();
+            const existingBanner = document.getElementById('onboardingPromptBanner');
+            if (existingBanner) existingBanner.remove();
+            return;
+        }
+
         const heroEl = document.querySelector('.dashboard-hero');
         if (!heroEl || document.getElementById('workspaceReadinessBar')) return;
 
@@ -1023,13 +1053,12 @@
         bar.style.cssText = 'margin: 14px 0 20px; padding: 14px 18px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.04);';
 
         const orgName = (org && org.name) ? escReadinessText(org.name) : '—';
-        const isOnboarded = !!(org && org.onboarding_completed);
 
         bar.innerHTML = `
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                 <span style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#64748b;">Workspace Readiness</span>
-                <span id="readinessOnboardingBadge" style="font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; background:${isOnboarded ? '#dcfce7' : '#fef3c7'}; color:${isOnboarded ? '#166534' : '#92400e'};">
-                    Onboarding: ${isOnboarded ? 'Completed' : 'In Progress'}
+                <span id="readinessOnboardingBadge" style="font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#92400e;">
+                    Onboarding: In Progress
                 </span>
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px;">
@@ -1055,7 +1084,14 @@
         heroEl.insertAdjacentElement('afterend', bar);
     }
 
-    async function loadWorkspaceReadiness() {
+    async function loadWorkspaceReadiness(org) {
+        const sessionOrg = org || (window.__saasSession && window.__saasSession.organization) || null;
+        if (isOnboardingComplete(sessionOrg)) {
+            const existingBar = document.getElementById('workspaceReadinessBar');
+            if (existingBar) existingBar.remove();
+            return;
+        }
+
         const agentEl = document.getElementById('readinessAgentName');
         const knowledgeEl = document.getElementById('readinessKnowledgeStatus');
         const widgetEl = document.getElementById('readinessWidgetStatus');
@@ -1152,9 +1188,33 @@
             setupDateRangeListeners();
             refreshDashboard('30d');
             loadRecentConversations();
-            loadWorkspaceReadiness();
+            loadWorkspaceReadiness(authenticated);
         }
     }
+
+    // Auto-refresh when returning to tab if onboarding was previously incomplete
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            const currentOrg = (window.__saasSession && window.__saasSession.organization) || null;
+            if (currentOrg && !isOnboardingComplete(currentOrg)) {
+                if (typeof window.__getSaasSession === 'function') {
+                    window.__getSaasSession(true).then(freshData => {
+                        if (freshData && freshData.organization && isOnboardingComplete(freshData.organization)) {
+                            const bar = document.getElementById('workspaceReadinessBar');
+                            if (bar) bar.remove();
+                            const banner = document.getElementById('onboardingPromptBanner');
+                            if (banner) banner.remove();
+                        }
+                    }).catch(() => {});
+                }
+            }
+        }
+    });
+
+    // Expose helpers globally for testing and verification
+    window.isOnboardingComplete = isOnboardingComplete;
+    window.renderWorkspaceReadinessSkeleton = renderWorkspaceReadinessSkeleton;
+    window.loadWorkspaceReadiness = loadWorkspaceReadiness;
 
     init();
 })();

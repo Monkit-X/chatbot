@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Services\AdminSubscriptionService;
 
 AdminAuth::requireLogin();
 
@@ -27,10 +28,21 @@ try {
         $where = ' WHERE 1=1 ';
         $params = [];
 
-        if ($status !== '' && in_array($status, ['active', 'suspended', 'trial', 'deleted'], true)) {
-            $where .= ' AND o.status = ?';
-            $params[] = $status;
+        if ($status === 'trial') {
+            // Active Trial: trialing status or trial organization, trial not expired, not suspended, not deleted
+            $where .= " AND o.status != 'deleted' AND o.status != 'suspended' AND (sub.status != 'suspended' OR sub.status IS NULL) AND (sub.status = 'trialing' OR o.status = 'trial') AND (sub.trial_ends_at IS NULL OR sub.trial_ends_at > NOW())";
+        } elseif ($status === 'active') {
+            // Active: organization must be active, not suspended, not deleted.
+            // Excludes expired subscriptions/trials, excludes active trials (filtered under 'trial'), excludes suspended.
+            $where .= " AND o.status = 'active' AND (sub.status IS NULL OR sub.status = 'active') AND (sub.status != 'suspended' OR sub.status IS NULL) AND (sub.status != 'expired' OR sub.status IS NULL) AND (sub.current_period_end IS NULL OR sub.current_period_end >= NOW() OR p.price_paise = 0 OR p.price_paise IS NULL)";
+        } elseif ($status === 'suspended') {
+            // Suspended: either organization is suspended or subscription is suspended, not deleted
+            $where .= " AND o.status != 'deleted' AND (o.status = 'suspended' OR sub.status = 'suspended')";
+        } elseif ($status === 'deleted') {
+            // Deleted: deleted organizations only
+            $where .= " AND o.status = 'deleted'";
         } else {
+            // All: all non-deleted organizations
             $where .= " AND o.status != 'deleted'";
         }
 
@@ -40,9 +52,12 @@ try {
         }
 
         if ($search !== '') {
-            $where .= ' AND (o.name LIKE ? OR o.slug LIKE ?)';
-            $params[] = "%{$search}%";
-            $params[] = "%{$search}%";
+            $like = "%{$search}%";
+            $where .= ' AND (o.name LIKE ? OR o.slug LIKE ? OR EXISTS (SELECT 1 FROM organization_settings os WHERE os.organization_id = o.id AND os.support_email LIKE ?) OR EXISTS (SELECT 1 FROM organization_members om JOIN users u ON u.id = om.user_id WHERE om.organization_id = o.id AND u.email LIKE ?))';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
         }
 
         // Count total for pagination
@@ -80,6 +95,9 @@ try {
                 p.price_inr as plan_price,
                 COALESCE(p.monthly_messages_quota, 1000) as monthly_messages_quota,
                 sub.status as subscription_status,
+                sub.billing_cycle as subscription_billing_cycle,
+                sub.trial_ends_at,
+                sub.current_period_end,
                 (SELECT COUNT(*) FROM organization_members om WHERE om.organization_id = o.id) as users_count,
                 (SELECT COUNT(*) FROM bots b WHERE b.organization_id = o.id) as bots_count,
                 (SELECT COUNT(*) FROM conversations c 
@@ -110,14 +128,49 @@ try {
                 $t['plan_slug'] = 'starter';
             }
 
+            // Derive authoritative status labels and classes
+            $subStatus = strtolower((string) ($t['subscription_status'] ?? ''));
+            $trialEndsAt = !empty($t['trial_ends_at']) ? strtotime($t['trial_ends_at']) : null;
+            $periodEnd = !empty($t['current_period_end']) ? strtotime($t['current_period_end']) : null;
+            $planPrice = (float) ($t['plan_price'] ?? 0.0);
+
+            $isDeleted = ($t['status'] === 'deleted');
+            $isSuspended = ($t['status'] === 'suspended' || $subStatus === 'suspended');
+            $isTrialActive = !$isDeleted && !$isSuspended && ($subStatus === 'trialing' || $t['status'] === 'trial') && ($trialEndsAt === null || $trialEndsAt > time());
+            $isTrialExpired = !$isDeleted && !$isSuspended && (($subStatus === 'trialing' && $trialEndsAt !== null && $trialEndsAt <= time()) || ($subStatus === 'expired' && $planPrice <= 0));
+            $isPaidExpired = !$isDeleted && !$isSuspended && (($subStatus === 'expired' && $planPrice > 0) || ($subStatus === 'past_due') || ($subStatus === 'active' && $periodEnd !== null && $periodEnd < time() && $planPrice > 0));
+
+            if ($isDeleted) {
+                $t['display_status'] = 'deleted';
+                $t['status_label'] = 'Deleted';
+                $t['status_class'] = 'status-inactive';
+            } elseif ($isSuspended) {
+                $t['display_status'] = 'suspended';
+                $t['status_label'] = 'Suspended';
+                $t['status_class'] = 'status-suspended';
+            } elseif ($isTrialActive) {
+                $t['display_status'] = 'trial';
+                $t['status_label'] = 'Trial';
+                $t['status_class'] = 'status-trial';
+            } elseif ($isTrialExpired || $isPaidExpired) {
+                $t['display_status'] = 'expired';
+                $t['status_label'] = 'Expired';
+                $t['status_class'] = 'status-expired';
+            } else {
+                $t['display_status'] = 'active';
+                $t['status_label'] = 'Active';
+                $t['status_class'] = 'status-active';
+            }
+
             // Generate deterministic avatar initial and background hue
             $initial = mb_strtoupper(mb_substr(trim((string) $t['name']), 0, 1));
             $t['avatar_initial'] = $initial !== '' ? $initial : 'O';
             $t['avatar_hue'] = abs(crc32((string) $t['name'])) % 360;
         }
+        unset($t);
 
         // Fetch all available plans for the filter and modals
-        $plans = $pdo->query('SELECT id, name, slug, price_inr FROM plans WHERE is_active = 1 ORDER BY price_inr ASC')->fetchAll();
+        $plans = $pdo->query('SELECT id, name, slug, price_inr, yearly_price_inr, price_paise, yearly_price_paise, gst_rate_percent FROM plans WHERE is_active = 1 ORDER BY price_inr ASC')->fetchAll();
 
         echo json_encode([
             'success' => true,
@@ -343,36 +396,21 @@ try {
         if ($action === 'change_plan') {
             AdminAuth::requireSuperAdmin();
             $planId = (int) ($input['plan_id'] ?? 0);
-            $stmtPlan = $pdo->prepare('SELECT id, name FROM plans WHERE id = ? LIMIT 1');
-            $stmtPlan->execute([$planId]);
-            $plan = $stmtPlan->fetch();
-            if (!$plan) {
-                http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'Invalid plan ID']);
-                exit;
-            }
+            $billingCycle = (string) ($input['billing_cycle'] ?? 'monthly');
+            $reactivateSuspended = !empty($input['reactivate_suspended']);
+            $reactivationReason = (string) ($input['reactivation_reason'] ?? '');
 
-            $stmtCheck = $pdo->prepare('SELECT id FROM organization_subscriptions WHERE organization_id = ? LIMIT 1');
-            $stmtCheck->execute([$orgId]);
-            if ($stmtCheck->fetch()) {
-                $stmtSub = $pdo->prepare('
-                    UPDATE organization_subscriptions 
-                    SET plan_id = ?, status = "active", updated_at = NOW() 
-                    WHERE organization_id = ?
-                ');
-                $stmtSub->execute([$planId, $orgId]);
-            } else {
-                $stmtSub = $pdo->prepare('
-                    INSERT INTO organization_subscriptions (organization_id, plan_id, status, current_period_start, current_period_end, created_at, updated_at)
-                    VALUES (?, ?, "active", NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR), NOW(), NOW())
-                ');
-                $stmtSub->execute([$orgId, $planId]);
-            }
+            $res = AdminSubscriptionService::changeTenantPlan(
+                $pdo,
+                AdminAuth::adminId(),
+                $orgId,
+                $planId,
+                $billingCycle,
+                $reactivateSuspended,
+                $reactivationReason
+            );
 
-            echo json_encode([
-                'success' => true,
-                'message' => "Tenant plan changed to {$plan['name']}"
-            ]);
+            echo json_encode($res);
             exit;
         }
 
@@ -479,6 +517,19 @@ try {
 
     http_response_code(405);
     echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+} catch (\InvalidArgumentException $e) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+} catch (\RuntimeException $e) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    $code = $e->getCode() === 404 ? 404 : 400;
+    http_response_code($code);
+    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
 } catch (\Throwable $e) {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();

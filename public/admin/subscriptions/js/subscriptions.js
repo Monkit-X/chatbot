@@ -31,6 +31,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 function getHeaders() {
+    if (window.AdminShell && typeof AdminShell.getCsrfHeaders === 'function') {
+        return AdminShell.getCsrfHeaders();
+    }
     const h = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
     if (window.AdminShell && AdminShell.csrfToken) {
         h['X-CSRF-Token'] = AdminShell.csrfToken;
@@ -210,6 +213,10 @@ function renderPlansTable(plans) {
             ['Analytics', p.allow_advanced_analytics]
         ].map(([label, on]) => `<span class="sub-flag-pill ${on ? 'sub-flag-on' : 'sub-flag-off'}">${escapeHtml(label)}</span>`).join('');
 
+        const gstLabel = (p.gst_rate_percent !== undefined && p.gst_rate_percent !== null && p.gst_rate_percent !== '' && !isNaN(Number(p.gst_rate_percent)))
+            ? `${Number(p.gst_rate_percent)}% GST`
+            : '<span style="color:#dc2626; font-weight:600;">Tax Rate Unavailable</span>';
+
         return `
             <tr>
                 <td>
@@ -218,12 +225,12 @@ function renderPlansTable(plans) {
                 </td>
                 <td>
                     <strong>₹${Math.round(p.price_inr).toLocaleString('en-IN')}/mo</strong>
-                    <div style="font-size:0.78rem; color:var(--admin-text-muted);">₹${Math.round(p.yearly_price_inr).toLocaleString('en-IN')}/yr</div>
+                    <div style="font-size:0.78rem; color:var(--admin-text-muted);">₹${Math.round(p.yearly_price_inr).toLocaleString('en-IN')}/yr • ${gstLabel}</div>
                 </td>
                 <td style="font-size:0.8rem;">
                     Agents: <strong>${p.max_agents < 0 ? 'Unlimited' : p.max_agents}</strong><br>
                     Msgs: <strong>${p.monthly_messages_quota < 0 ? 'Unlimited' : Number(p.monthly_messages_quota).toLocaleString()}</strong><br>
-                    Team: <strong>${p.max_team_members < 0 ? 'Unlimited' : p.max_team_members}</strong> • KB: <strong>${p.kb_storage_limit_mb < 0 ? 'Unlimited' : p.kb_storage_limit_mb + ' MB'}</strong>
+                    Team: <strong>${p.max_team_members < 0 ? 'Unlimited' : p.max_team_members}</strong> • KB: <strong>${p.kb_storage_limit_mb < 0 ? 'Unlimited' : (p.kb_storage_limit_mb >= 1024 ? (p.kb_storage_limit_mb / 1024) + ' GB' : p.kb_storage_limit_mb + ' MB')}</strong>
                 </td>
                 <td>${flags}</td>
                 <td><strong>${p.operational_subscribers}</strong> orgs</td>
@@ -378,6 +385,7 @@ window.openPlanConfigModal = function(planId) {
     document.getElementById('cfgPlanName').value = p.name;
     document.getElementById('cfgPlanMonthly').value = p.price_inr;
     document.getElementById('cfgPlanYearly').value = p.yearly_price_inr;
+    document.getElementById('cfgPlanGstRate').value = (p.gst_rate_percent !== undefined && p.gst_rate_percent !== null) ? p.gst_rate_percent : '';
     document.getElementById('cfgPlanAgents').value = p.max_agents;
     document.getElementById('cfgPlanMsgs').value = p.monthly_messages_quota;
     document.getElementById('cfgPlanTeam').value = p.max_team_members;
@@ -400,11 +408,19 @@ window.savePlanConfiguration = async function() {
     const btn = document.getElementById('btnSavePlanConfig');
     alertEl.style.display = 'none';
 
+    const gstRateRaw = parseFloat(document.getElementById('cfgPlanGstRate').value);
+    if (isNaN(gstRateRaw) || gstRateRaw < 0 || gstRateRaw > 100) {
+        alertEl.textContent = 'GST Rate must be a valid number between 0% and 100%.';
+        alertEl.style.display = 'block';
+        return;
+    }
+
     const payload = {
         plan_id: parseInt(document.getElementById('cfgPlanId').value, 10),
         name: document.getElementById('cfgPlanName').value.trim(),
         price_inr: parseFloat(document.getElementById('cfgPlanMonthly').value),
         yearly_price_inr: parseFloat(document.getElementById('cfgPlanYearly').value),
+        gst_rate_percent: parseFloat(gstRateRaw.toFixed(2)),
         max_agents: parseInt(document.getElementById('cfgPlanAgents').value, 10),
         monthly_messages_quota: parseInt(document.getElementById('cfgPlanMsgs').value, 10),
         max_team_members: parseInt(document.getElementById('cfgPlanTeam').value, 10),

@@ -362,7 +362,7 @@ async function runPhase4Tests() {
         subject: 'Phase 4 Administrative Notice',
         message: 'This is a automated verification ticket for platform support desk compliance.',
         priority: 'high'
-    }, { 'Cookie': adminCookie });
+    }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     assert(createTicketRes.status === 200, 'Create support ticket returns HTTP 200');
     assert(createTicketRes.json?.success === true, 'Create support ticket returns success: true');
     const createdTicketId = createTicketRes.json?.ticket_id;
@@ -373,7 +373,7 @@ async function runPhase4Tests() {
         action: 'reply',
         ticket_id: createdTicketId,
         message: 'Support staff has acknowledged this inquiry.'
-    }, { 'Cookie': adminCookie });
+    }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     assert(replyRes.status === 200, 'Reply to ticket returns HTTP 200');
 
     // Update ticket status
@@ -381,7 +381,7 @@ async function runPhase4Tests() {
         action: 'update_status',
         ticket_id: createdTicketId,
         status: 'resolved'
-    }, { 'Cookie': adminCookie });
+    }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     assert(updateTicketStatusRes.status === 200, 'Update ticket status to resolved returns HTTP 200');
 
     // =========================================================================
@@ -447,7 +447,7 @@ async function runPhase4Tests() {
             action: 'toggle_status',
             bot_id: testAgent.id,
             status: testAgent.status === 'active' ? 'paused' : 'active'
-        }, { 'Cookie': adminCookie });
+        }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
         assert(pauseRes.status === 200, `Toggle agent status for bot #${testAgent.id} returns HTTP 200`);
 
         // Restore original status
@@ -455,7 +455,7 @@ async function runPhase4Tests() {
             action: 'toggle_status',
             bot_id: testAgent.id,
             status: testAgent.status
-        }, { 'Cookie': adminCookie });
+        }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     }
 
     // =========================================================================
@@ -576,7 +576,7 @@ async function runPhase4Tests() {
         user_name: 'Deletion Tester',
         user_email: `deltest_${Date.now()}@example.com`,
         user_password: 'TestPassword123!'
-    }, { 'Cookie': adminCookie });
+    }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     assert(createOrgRes.status === 200, 'Created temporary organization for deletion queue testing');
     const testDelOrgId = createOrgRes.json?.organization_id;
     assert(typeof testDelOrgId === 'number', 'Test organization ID is valid integer');
@@ -587,7 +587,7 @@ async function runPhase4Tests() {
         organization_id: testDelOrgId,
         status: 'suspended',
         reason: 'Testing deletion queue cooling-off period'
-    }, { 'Cookie': adminCookie });
+    }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     assert(suspendOrgRes.status === 200, 'Marked test organization as suspended');
 
     // 4. Verify organization appears in deletion queue with cooling-off period (< 3 days)
@@ -602,7 +602,7 @@ async function runPhase4Tests() {
         organization_id: testDelOrgId,
         confirm: true,
         reason: 'Premature attempt'
-    }, { 'Cookie': adminCookie });
+    }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     assert(prematureApprovalRes.status === 400, 'Premature deletion approval (< 3 days) is strictly rejected with HTTP 400');
     assert(prematureApprovalRes.json?.error.includes('3 days'), 'Error message explicitly explains 3-day (72h) requirement');
 
@@ -621,7 +621,7 @@ async function runPhase4Tests() {
         organization_id: testDelOrgId,
         confirm: true,
         reason: 'Super Admin approved workspace purging after verified 3+ day suspension'
-    }, { 'Cookie': adminCookie });
+    }, { 'Cookie': adminCookie, 'X-CSRF-Token': csrfToken });
     assert(approveDelRes.status === 200, 'Super Admin deletion approval returns HTTP 200');
     assert(approveDelRes.json?.success === true, 'Deletion approval returns success: true');
 

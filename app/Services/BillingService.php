@@ -10,11 +10,30 @@ use DateTime;
 use Exception;
 use InvalidArgumentException;
 use PDO;
+use PDOException;
 use RuntimeException;
 use Throwable;
 
 class BillingService
 {
+    private static ?bool $hasSnapshotColumns = null;
+
+    /**
+     * Determine if Migration 037 snapshot columns exist on billing_payments
+     */
+    public static function hasSnapshotColumns(PDO $pdo): bool
+    {
+        if (self::$hasSnapshotColumns !== null) {
+            return self::$hasSnapshotColumns;
+        }
+        try {
+            $stmt = $pdo->query("SHOW COLUMNS FROM billing_payments LIKE 'financial_snapshot_version'");
+            self::$hasSnapshotColumns = (bool) $stmt->fetch();
+        } catch (Throwable $e) {
+            self::$hasSnapshotColumns = false;
+        }
+        return self::$hasSnapshotColumns;
+    }
     /**
      * Get all active subscription plans ordered by sort_order
      */
@@ -44,6 +63,7 @@ class BillingService
                 allow_support_tickets,
                 allow_chat_translation,
                 allow_advanced_analytics,
+                gst_rate_percent,
                 is_active,
                 sort_order
             FROM plans
@@ -71,6 +91,9 @@ class BillingService
             $plan['allow_support_tickets'] = (bool) ($plan['allow_support_tickets'] ?? false);
             $plan['allow_chat_translation'] = (bool) ($plan['allow_chat_translation'] ?? false);
             $plan['allow_advanced_analytics'] = (bool) ($plan['allow_advanced_analytics'] ?? false);
+            $plan['gst_rate_percent'] = ($plan['gst_rate_percent'] !== null && is_numeric($plan['gst_rate_percent']))
+                ? (float) $plan['gst_rate_percent']
+                : null;
             $plan['is_active'] = (bool) $plan['is_active'];
             $plan['sort_order'] = (int) $plan['sort_order'];
 
@@ -120,6 +143,9 @@ class BillingService
         $plan['allow_support_tickets'] = (bool) ($plan['allow_support_tickets'] ?? false);
         $plan['allow_chat_translation'] = (bool) ($plan['allow_chat_translation'] ?? false);
         $plan['allow_advanced_analytics'] = (bool) ($plan['allow_advanced_analytics'] ?? false);
+        $plan['gst_rate_percent'] = (isset($plan['gst_rate_percent']) && $plan['gst_rate_percent'] !== null && is_numeric($plan['gst_rate_percent']))
+            ? (float) $plan['gst_rate_percent']
+            : null;
 
         if (!empty($plan['features']) && is_string($plan['features'])) {
             $decoded = json_decode($plan['features'], true);
@@ -187,11 +213,11 @@ class BillingService
         $sub = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$sub) {
-            // Check organization trial_used flag
-            $orgStmt = $pdo->prepare('SELECT trial_used, created_at FROM organizations WHERE id = :org_id LIMIT 1');
+            // Check organization persistent trial history
+            $orgStmt = $pdo->prepare('SELECT trial_used, trial_activated_at, created_at FROM organizations WHERE id = :org_id LIMIT 1');
             $orgStmt->execute([':org_id' => $organizationId]);
             $org = $orgStmt->fetch(PDO::FETCH_ASSOC);
-            $trialUsed = $org ? (bool) $org['trial_used'] : false;
+            $trialUsed = $org ? ((bool) $org['trial_used'] || !empty($org['trial_activated_at'])) : false;
 
             return [
                 'subscription_id' => null,
@@ -299,8 +325,17 @@ class BillingService
         $sub['price_paise'] = (int) $sub['price_paise'];
         $sub['yearly_price_paise'] = (int) ($sub['yearly_price_paise'] ?? 0);
         $sub['trial_days'] = (int) ($sub['trial_days'] ?? 0);
-        $sub['trial_used'] = (bool) ($sub['trial_used'] ?? false);
-        $sub['trial_eligible'] = (bool) ($sub['trial_eligible'] ?? false) && !$sub['trial_used'];
+        $trialUsed = (bool) ($sub['trial_used'] ?? false)
+            || !empty($sub['org_trial_activated_at'])
+            || !empty($sub['trial_activated_at'])
+            || !empty($sub['trial_ends_at'])
+            || (($sub['plan_slug'] ?? '') === 'free' && in_array(strtolower((string) ($sub['status'] ?? '')), ['trialing', 'expired', 'canceled', 'suspended'], true));
+        $sub['trial_used'] = $trialUsed;
+        $hasActivePaidSub = (int) ($sub['price_paise'] ?? 0) > 0 && (
+            $sub['status'] === 'active'
+            || ($sub['status'] === 'canceled' && !empty($sub['cancel_at_period_end']) && !empty($sub['current_period_end']) && strtotime((string) $sub['current_period_end']) > time())
+        );
+        $sub['trial_eligible'] = !$trialUsed && $sub['status'] !== 'trialing' && !$hasActivePaidSub;
         $sub['max_agents'] = (int) $sub['max_agents'];
         $sub['monthly_messages_quota'] = (int) $sub['monthly_messages_quota'];
         $sub['max_team_members'] = (int) $sub['max_team_members'];
@@ -312,7 +347,6 @@ class BillingService
         $sub['allow_chat_translation'] = (bool) ($sub['allow_chat_translation'] ?? false);
         $sub['allow_advanced_analytics'] = (bool) ($sub['allow_advanced_analytics'] ?? false);
         $sub['cancel_at_period_end'] = (bool) $sub['cancel_at_period_end'];
-        $sub['trial_used'] = (bool) ($sub['trial_used'] ?? false);
 
         $isTrial = ($sub['status'] === 'trialing');
         $trialHoursRemaining = 0.0;
@@ -331,13 +365,216 @@ class BillingService
         }
 
         // Check if subscription has expired and mark as past_due if end date is in the past
-        if (strtotime($sub['current_period_end']) < time() && $sub['status'] === 'active' && $sub['price_paise'] > 0) {
+        if (!empty($sub['current_period_end']) && strtotime((string) $sub['current_period_end']) < time() && $sub['status'] === 'active' && $sub['price_paise'] > 0) {
             $sub['status'] = 'past_due';
         }
 
         $sub['is_operational'] = SubscriptionEntitlementService::isSubscriptionOperational($sub);
 
         return $sub;
+    }
+
+    /**
+     * Authoritatively determine the pricing CTA button state for a plan and billing cycle.
+     */
+    public static function computePlanCtaState(
+        array $plan,
+        ?array $sub,
+        bool $isAuthenticated,
+        string $selectedCycle = 'monthly'
+    ): array {
+        $planId = (int) ($plan['id'] ?? 0);
+        $planSlug = strtolower((string) ($plan['slug'] ?? ''));
+        $planName = (string) ($plan['name'] ?? 'Plan');
+        $planPricePaise = (int) ($plan['price_paise'] ?? 0);
+        $yearlyPaise = (int) ($plan['yearly_price_paise'] ?? 0);
+        $hasValidYearlyPrice = $yearlyPaise > 0 || (float) ($plan['yearly_price_inr'] ?? 0) > 0.0;
+        $isFree = ($planSlug === 'free' || $planPricePaise === 0);
+        $effectiveCycle = ($selectedCycle === 'yearly' && $hasValidYearlyPrice) ? 'yearly' : 'monthly';
+
+        if (!$isAuthenticated || $sub === null) {
+            if ($isFree) {
+                return [
+                    'state' => 'start_trial',
+                    'label' => 'Start 3-Day Free Trial',
+                    'disabled' => false,
+                    'is_current' => false,
+                    'trial_used' => false,
+                    'cycle' => 'monthly'
+                ];
+            }
+            $label = ($selectedCycle === 'yearly' && !$hasValidYearlyPrice)
+                ? "Purchase {$planName} (Monthly)"
+                : "Purchase {$planName}";
+            return [
+                'state' => 'purchase',
+                'label' => $label,
+                'disabled' => false,
+                'is_current' => false,
+                'trial_used' => false,
+                'cycle' => $effectiveCycle
+            ];
+        }
+
+        $subStatus = strtolower((string) ($sub['status'] ?? 'no_plan'));
+        $subPlanId = (int) ($sub['plan_id'] ?? 0);
+        $subPlanSlug = strtolower((string) ($sub['plan_slug'] ?? ''));
+        $subCycle = strtolower((string) ($sub['billing_cycle'] ?? 'monthly'));
+        $subPricePaise = (int) ($sub['price_paise'] ?? 0);
+        $isOperational = (bool) ($sub['is_operational'] ?? SubscriptionEntitlementService::isSubscriptionOperational($sub));
+        $hasActivePlan = $subPlanId > 0 && $subStatus !== 'no_plan' && $isOperational;
+        $trialUsed = (bool) ($sub['trial_used'] ?? false);
+
+        if ($isFree) {
+            if ($hasActivePlan && $subStatus === 'trialing' && ($subPlanId === $planId || $subPlanSlug === 'free')) {
+                return [
+                    'state' => 'current_plan',
+                    'label' => 'Current Plan',
+                    'disabled' => true,
+                    'is_current' => true,
+                    'trial_used' => true,
+                    'cycle' => 'monthly'
+                ];
+            }
+
+            if ($trialUsed || ($subStatus === 'expired' && $subPlanSlug === 'free')) {
+                return [
+                    'state' => 'already_used',
+                    'label' => 'Already Used',
+                    'disabled' => true,
+                    'is_current' => false,
+                    'trial_used' => true,
+                    'cycle' => 'monthly'
+                ];
+            }
+
+            if ($hasActivePlan && $subPricePaise > 0) {
+                return [
+                    'state' => 'paid_plan_active',
+                    'label' => 'Paid Plan Active',
+                    'disabled' => true,
+                    'is_current' => false,
+                    'trial_used' => false,
+                    'cycle' => 'monthly'
+                ];
+            }
+
+            if (!((bool) ($plan['trial_eligible'] ?? true))) {
+                return [
+                    'state' => 'unavailable',
+                    'label' => 'Unavailable',
+                    'disabled' => true,
+                    'is_current' => false,
+                    'trial_used' => false,
+                    'cycle' => 'monthly'
+                ];
+            }
+
+            return [
+                'state' => 'start_trial',
+                'label' => 'Start 3-Day Free Trial',
+                'disabled' => false,
+                'is_current' => false,
+                'trial_used' => false,
+                'cycle' => 'monthly'
+            ];
+        }
+
+        $matchesOwnedPlan = ($subPlanId === $planId || ($subPlanSlug !== '' && $subPlanSlug === $planSlug));
+
+        if ($hasActivePlan && $subPricePaise > 0) {
+            if ($matchesOwnedPlan) {
+                if ($subCycle === $effectiveCycle || $subCycle === 'yearly') {
+                    return [
+                        'state' => 'current_plan',
+                        'label' => 'Current Plan',
+                        'disabled' => true,
+                        'is_current' => true,
+                        'trial_used' => $trialUsed,
+                        'cycle' => $subCycle
+                    ];
+                }
+                return [
+                    'state' => 'upgrade',
+                    'label' => "Upgrade to {$planName} Annual",
+                    'disabled' => false,
+                    'is_current' => false,
+                    'trial_used' => $trialUsed,
+                    'cycle' => $effectiveCycle
+                ];
+            }
+
+            if ($planPricePaise > $subPricePaise) {
+                $label = ($selectedCycle === 'yearly' && !$hasValidYearlyPrice)
+                    ? "Upgrade to {$planName} (Monthly)"
+                    : "Upgrade to {$planName}";
+                return [
+                    'state' => 'upgrade',
+                    'label' => $label,
+                    'disabled' => false,
+                    'is_current' => false,
+                    'trial_used' => $trialUsed,
+                    'cycle' => $effectiveCycle
+                ];
+            }
+
+            $label = ($selectedCycle === 'yearly' && !$hasValidYearlyPrice)
+                ? "Switch to {$planName} (Monthly)"
+                : "Switch to {$planName}";
+            return [
+                'state' => 'switch_plan',
+                'label' => $label,
+                'disabled' => false,
+                'is_current' => false,
+                'trial_used' => $trialUsed,
+                'cycle' => $effectiveCycle
+            ];
+        }
+
+        if ($hasActivePlan && $subStatus === 'trialing') {
+            $label = ($selectedCycle === 'yearly' && !$hasValidYearlyPrice)
+                ? "Upgrade to {$planName} (Monthly)"
+                : "Upgrade to {$planName}";
+            return [
+                'state' => 'upgrade',
+                'label' => $label,
+                'disabled' => false,
+                'is_current' => false,
+                'trial_used' => true,
+                'cycle' => $effectiveCycle
+            ];
+        }
+
+        if (
+            !$hasActivePlan &&
+            $subPricePaise > 0 &&
+            $matchesOwnedPlan &&
+            in_array($subStatus, ['expired', 'past_due', 'canceled', 'suspended'], true)
+        ) {
+            $label = ($selectedCycle === 'yearly' && !$hasValidYearlyPrice)
+                ? "Renew {$planName} (Monthly)"
+                : "Renew {$planName}";
+            return [
+                'state' => 'renew',
+                'label' => $label,
+                'disabled' => false,
+                'is_current' => false,
+                'trial_used' => $trialUsed,
+                'cycle' => $effectiveCycle
+            ];
+        }
+
+        $label = ($selectedCycle === 'yearly' && !$hasValidYearlyPrice)
+            ? "Purchase {$planName} (Monthly)"
+            : "Purchase {$planName}";
+        return [
+            'state' => 'purchase',
+            'label' => $label,
+            'disabled' => false,
+            'is_current' => false,
+            'trial_used' => $trialUsed,
+            'cycle' => $effectiveCycle
+        ];
     }
 
     /**
@@ -510,15 +747,16 @@ class BillingService
         // 4. Prevent silent reset/duplicate purchase of identical already-active paid plan + cycle
         $currentSub = self::getOrganizationSubscription($pdo, $organizationId);
         if (
+            SubscriptionEntitlementService::isSubscriptionOperational($currentSub) &&
             ($currentSub['status'] ?? '') === 'active' &&
             (int) ($currentSub['plan_id'] ?? 0) === $planId &&
             strtolower((string) ($currentSub['billing_cycle'] ?? 'monthly')) === $interval &&
-            !empty($currentSub['current_period_end']) &&
-            strtotime((string) $currentSub['current_period_end']) > time() &&
             (int) ($currentSub['price_paise'] ?? 0) > 0
         ) {
-            $validUntil = date('M j, Y', strtotime((string) $currentSub['current_period_end']));
-            throw new RuntimeException("Your organization already has an active {$plan['name']} ({$interval}) subscription valid until {$validUntil}.", 409);
+            $validUntil = !empty($currentSub['current_period_end'])
+                ? ' valid until ' . date('M j, Y', strtotime((string) $currentSub['current_period_end']))
+                : '';
+            throw new RuntimeException("Your organization already has an active {$plan['name']} ({$interval}) subscription{$validUntil}.", 409);
         }
 
         // 5. Paid plan check: verify gateway is configured
@@ -526,14 +764,37 @@ class BillingService
             throw new RuntimeException('Payment Gateway is not configured. Please contact the administrator to provide Razorpay API credentials.');
         }
 
-        // Calculate payable amount strictly from database pricing
-        $amountPaise = ($interval === 'yearly')
-            ? ((int) ($plan['yearly_price_paise'] ?? 0) > 0 ? (int) $plan['yearly_price_paise'] : (int) $plan['price_paise'] * 10)
-            : (int) $plan['price_paise'];
+        // Calculate base payable amount strictly from database pricing (GST-exclusive base)
+        if ($interval === 'yearly') {
+            $yearlyPaise = (int) ($plan['yearly_price_paise'] ?? 0);
+            if ($yearlyPaise <= 0 && (float) ($plan['yearly_price_inr'] ?? 0) > 0) {
+                $yearlyPaise = (int) round(((float) $plan['yearly_price_inr']) * 100);
+            }
+            if ($yearlyPaise <= 0) {
+                throw new InvalidArgumentException("Annual billing is not configured for the {$plan['name']} plan. Please select monthly billing.");
+            }
+            $baseAmountPaise = $yearlyPaise;
+        } else {
+            $baseAmountPaise = (int) $plan['price_paise'];
+        }
 
-        if ($amountPaise <= 0) {
+        if ($baseAmountPaise <= 0) {
             throw new RuntimeException('Invalid plan pricing configuration.');
         }
+
+        // Validate GST rate strictly from database plan configuration
+        // Missing, NULL, invalid, negative, or >100 GST configuration must fail safely. Never silently default to 18%.
+        if (!array_key_exists('gst_rate_percent', $plan) || $plan['gst_rate_percent'] === null) {
+            throw new RuntimeException("GST rate is not configured for plan '{$plan['name']}'. Cannot create checkout order.");
+        }
+        $gstRate = (float) $plan['gst_rate_percent'];
+        if ($gstRate < 0.0 || $gstRate > 100.0) {
+            throw new RuntimeException("Invalid GST rate ({$gstRate}%) configured for plan '{$plan['name']}'. Rate must be between 0% and 100%.");
+        }
+
+        // Strict integer paise arithmetic: taxPaise = round(basePaise * gstRate / 100)
+        $taxPaise = (int) round($baseAmountPaise * ($gstRate / 100.0));
+        $totalPayablePaise = $baseAmountPaise + $taxPaise;
 
         $currency = BillingConfig::getCurrency();
 
@@ -562,7 +823,7 @@ class BillingService
             ':org_id' => $organizationId,
             ':plan_id' => $planId,
             ':interval' => $interval,
-            ':amount' => $amountPaise,
+            ':amount' => $totalPayablePaise,
             ':currency' => $currency
         ]);
         $reusable = $reuseStmt->fetch(PDO::FETCH_ASSOC);
@@ -574,8 +835,13 @@ class BillingService
                 'reused_existing_order' => true,
                 'order_id' => $reusable['razorpay_order_id'],
                 'local_payment_id' => (int) $reusable['id'],
-                'amount_paise' => $amountPaise,
-                'amount_inr' => round($amountPaise / 100, 2),
+                'amount_paise' => $totalPayablePaise,
+                'amount_inr' => round($totalPayablePaise / 100, 2),
+                'base_amount_paise' => $baseAmountPaise,
+                'base_amount_inr' => round($baseAmountPaise / 100, 2),
+                'tax_paise' => $taxPaise,
+                'tax_inr' => round($taxPaise / 100, 2),
+                'gst_rate_percent' => $gstRate,
                 'currency' => $currency,
                 'key_id' => BillingConfig::getKeyId(),
                 'plan_id' => $planId,
@@ -591,29 +857,52 @@ class BillingService
 
         $receipt = 'rcpt_org' . $organizationId . '_p' . $planId . '_' . bin2hex(random_bytes(4));
 
-        // 7. Create local pending payment record
-        $stmtPayment = $pdo->prepare('
-            INSERT INTO billing_payments (
-                organization_id, plan_id, user_id, amount_paise, currency, status, billing_interval
-            ) VALUES (
-                :org_id, :plan_id, :user_id, :amount, :currency, "created", :interval
-            )
-        ');
-        $stmtPayment->execute([
-            ':org_id' => $organizationId,
-            ':plan_id' => $planId,
-            ':user_id' => $userId,
-            ':amount' => $amountPaise,
-            ':currency' => $currency,
-            ':interval' => $interval
-        ]);
+        // 7. Create local pending payment record with immutable financial snapshot
+        if (self::hasSnapshotColumns($pdo)) {
+            $stmtPayment = $pdo->prepare('
+                INSERT INTO billing_payments (
+                    organization_id, plan_id, user_id, amount_paise, currency, status, billing_interval,
+                    base_amount_paise, tax_paise, gst_rate_percent, financial_snapshot_version
+                ) VALUES (
+                    :org_id, :plan_id, :user_id, :amount, :currency, "created", :interval,
+                    :base_amount, :tax, :gst_rate, "v2_exclusive"
+                )
+            ');
+            $stmtPayment->execute([
+                ':org_id' => $organizationId,
+                ':plan_id' => $planId,
+                ':user_id' => $userId,
+                ':amount' => $totalPayablePaise,
+                ':currency' => $currency,
+                ':interval' => $interval,
+                ':base_amount' => $baseAmountPaise,
+                ':tax' => $taxPaise,
+                ':gst_rate' => $gstRate
+            ]);
+        } else {
+            $stmtPayment = $pdo->prepare('
+                INSERT INTO billing_payments (
+                    organization_id, plan_id, user_id, amount_paise, currency, status, billing_interval
+                ) VALUES (
+                    :org_id, :plan_id, :user_id, :amount, :currency, "created", :interval
+                )
+            ');
+            $stmtPayment->execute([
+                ':org_id' => $organizationId,
+                ':plan_id' => $planId,
+                ':user_id' => $userId,
+                ':amount' => $totalPayablePaise,
+                ':currency' => $currency,
+                ':interval' => $interval
+            ]);
+        }
         $localPaymentId = (int) $pdo->lastInsertId();
 
-        // 8. Call Razorpay API to create official order
+        // 8. Call Razorpay API to create official order with total payable amount
         try {
             $client = new RazorpayClient();
             $rzpOrder = $client->createOrder([
-                'amount' => $amountPaise,
+                'amount' => $totalPayablePaise,
                 'currency' => $currency,
                 'receipt' => $receipt,
                 'notes' => [
@@ -622,7 +911,10 @@ class BillingService
                     'plan_slug' => $plan['slug'],
                     'user_id' => (string) $userId,
                     'local_payment_id' => (string) $localPaymentId,
-                    'interval' => $interval
+                    'interval' => $interval,
+                    'base_amount_paise' => (string) $baseAmountPaise,
+                    'tax_paise' => (string) $taxPaise,
+                    'gst_rate_percent' => (string) $gstRate
                 ]
             ]);
 
@@ -644,7 +936,10 @@ class BillingService
                 'plan_id' => $planId,
                 'plan_slug' => $plan['slug'],
                 'interval' => $interval,
-                'amount_paise' => $amountPaise,
+                'amount_paise' => $totalPayablePaise,
+                'base_amount_paise' => $baseAmountPaise,
+                'tax_paise' => $taxPaise,
+                'gst_rate_percent' => $gstRate,
                 'currency' => $currency
             ]);
 
@@ -654,8 +949,13 @@ class BillingService
                 'reused_existing_order' => false,
                 'order_id' => $rzpOrderId,
                 'local_payment_id' => $localPaymentId,
-                'amount_paise' => $amountPaise,
-                'amount_inr' => round($amountPaise / 100, 2),
+                'amount_paise' => $totalPayablePaise,
+                'amount_inr' => round($totalPayablePaise / 100, 2),
+                'base_amount_paise' => $baseAmountPaise,
+                'base_amount_inr' => round($baseAmountPaise / 100, 2),
+                'tax_paise' => $taxPaise,
+                'tax_inr' => round($taxPaise / 100, 2),
+                'gst_rate_percent' => $gstRate,
                 'currency' => $currency,
                 'key_id' => BillingConfig::getKeyId(),
                 'plan_id' => $planId,
@@ -912,7 +1212,12 @@ class BillingService
         }
 
         // 1. Locate local payment record strictly scoped to organization and Razorpay order ID
-        $stmt = $pdo->prepare('
+        $hasSnapshot = self::hasSnapshotColumns($pdo);
+        $snapshotFields = $hasSnapshot
+            ? ', p.financial_snapshot_version, p.base_amount_paise, p.tax_paise, p.gst_rate_percent'
+            : '';
+
+        $stmt = $pdo->prepare("
             SELECT
                 p.id AS payment_id,
                 p.organization_id,
@@ -923,11 +1228,12 @@ class BillingService
                 p.billing_interval,
                 pl.name AS plan_name,
                 pl.slug AS plan_slug
+                {$snapshotFields}
             FROM billing_payments p
             JOIN plans pl ON pl.id = p.plan_id
             WHERE p.organization_id = :org_id AND p.razorpay_order_id = :order_id
             LIMIT 1
-        ');
+        ");
         $stmt->execute([
             ':org_id' => $organizationId,
             ':order_id' => $razorpayOrderId
@@ -942,22 +1248,42 @@ class BillingService
             throw new RuntimeException('Invalid payment amount or non-paid plan.');
         }
 
-        // 2. Idempotency check: if already captured, return success + redirect without duplicate activation
+        // 1.2 Pre-flight snapshot guard (closes verify-payment early return bypass)
+        if ($hasSnapshot) {
+            $snapshotVersion = (string) ($payment['financial_snapshot_version'] ?? 'legacy_unconfirmed');
+
+            if ($snapshotVersion === 'legacy_captured_needs_reconciliation') {
+                throw new RuntimeException("Payment {$payment['payment_id']} is quarantined pending administrative reconciliation.");
+            }
+
+            if ($snapshotVersion === 'v1_untracked_pre_migration') {
+                throw new RuntimeException("Payment {$payment['payment_id']} is from an expired pre-migration checkout session. Please initiate a new checkout.");
+            }
+
+            if (!in_array($snapshotVersion, ['v1_inclusive_invoiced', 'v2_exclusive', 'reconciled_admin_authorized'], true)) {
+                throw new RuntimeException("Payment {$payment['payment_id']} has unrecognized financial snapshot version '{$snapshotVersion}'.");
+            }
+        }
+
+        // 2. Idempotency check: if already captured, return truthful live status without duplicate activation
         if ($payment['status'] === 'captured') {
             $existingInvoice = self::getInvoiceByPaymentId($pdo, (int) $payment['payment_id']);
             $orgStmt = $pdo->prepare('SELECT onboarding_completed FROM organizations WHERE id = :id LIMIT 1');
             $orgStmt->execute([':id' => $organizationId]);
             $onboardingCompleted = (bool) ($orgStmt->fetchColumn() ?: false);
 
+            $liveSub = SubscriptionEntitlementService::getSubscription($pdo, $organizationId);
+            $isOperational = SubscriptionEntitlementService::isSubscriptionOperational($liveSub);
+
             return [
                 'success' => true,
                 'already_verified' => true,
-                'message' => 'Payment already verified and subscription is active.',
+                'message' => 'Payment already verified.',
                 'payment_id' => (int) $payment['payment_id'],
                 'plan_name' => $payment['plan_name'],
                 'billing_cycle' => $payment['billing_interval'] ?: 'monthly',
-                'subscription_status' => 'active',
-                'is_operational' => true,
+                'subscription_status' => $liveSub['status'] ?? 'active',
+                'is_operational' => $isOperational,
                 'onboarding_completed' => $onboardingCompleted,
                 'redirect' => $onboardingCompleted ? '/dashboard/' : '/onboarding/',
                 'invoice' => $existingInvoice
@@ -1100,7 +1426,12 @@ class BillingService
         $pdo->beginTransaction();
         try {
             // Lock payment row for concurrency & idempotency across checkout + webhook races
-            $lockStmt = $pdo->prepare('
+            $hasSnapshot = self::hasSnapshotColumns($pdo);
+            $snapshotFields = $hasSnapshot
+                ? ', p.financial_snapshot_version, p.base_amount_paise, p.tax_paise, p.gst_rate_percent AS payment_gst_rate_percent'
+                : '';
+
+            $lockStmt = $pdo->prepare("
                 SELECT
                     p.id AS payment_id,
                     p.organization_id,
@@ -1112,18 +1443,34 @@ class BillingService
                     p.billing_interval,
                     pl.name AS plan_name,
                     pl.slug AS plan_slug,
-                    pl.max_agents
+                    pl.max_agents,
+                    pl.gst_rate_percent
+                    {$snapshotFields}
                 FROM billing_payments p
                 JOIN plans pl ON pl.id = p.plan_id
                 WHERE p.id = :id AND p.organization_id = :org_id
                 LIMIT 1
                 FOR UPDATE
-            ');
+            ");
             $lockStmt->execute([':id' => $localPaymentId, ':org_id' => $organizationId]);
             $payment = $lockStmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$payment) {
                 throw new RuntimeException('Payment order record locked or not found.');
+            }
+
+            if ($hasSnapshot) {
+                $snapshotVersion = (string) ($payment['financial_snapshot_version'] ?? 'legacy_unconfirmed');
+
+                // Hard quarantine guard: block quarantined payments from all finalization
+                if ($snapshotVersion === 'legacy_captured_needs_reconciliation') {
+                    throw new RuntimeException("Payment {$localPaymentId} is quarantined pending administrative reconciliation.");
+                }
+
+                // Pre-migration checkout guard: block expired v1 checkout sessions
+                if ($snapshotVersion === 'v1_untracked_pre_migration') {
+                    throw new RuntimeException("Payment {$localPaymentId} is from an expired pre-migration checkout session. Please initiate a new checkout.");
+                }
             }
 
             // Lock organization row
@@ -1138,21 +1485,36 @@ class BillingService
             // Idempotent return if another worker/webhook already captured this order
             if ($payment['status'] === 'captured') {
                 $existingInvoice = self::getInvoiceByPaymentId($pdo, (int) $payment['payment_id']);
-                $pdo->commit();
-                return [
-                    'success' => true,
-                    'already_verified' => true,
-                    'message' => 'Payment already verified and subscription is active.',
-                    'payment_id' => (int) $payment['payment_id'],
-                    'plan_name' => $payment['plan_name'],
-                    'billing_cycle' => $payment['billing_interval'] ?: 'monthly',
-                    'invoice_number' => $existingInvoice['invoice_number'] ?? null,
-                    'subscription_status' => 'active',
-                    'is_operational' => true,
-                    'onboarding_completed' => $onboardingCompleted,
-                    'redirect' => $onboardingCompleted ? '/dashboard/' : '/onboarding/',
-                    'invoice' => $existingInvoice
-                ];
+                if ($existingInvoice) {
+                    $pdo->commit();
+                    $liveSub = SubscriptionEntitlementService::getSubscription($pdo, $organizationId);
+                    $isOperational = SubscriptionEntitlementService::isSubscriptionOperational($liveSub);
+
+                    return [
+                        'success' => true,
+                        'already_verified' => true,
+                        'message' => 'Payment already verified.',
+                        'payment_id' => (int) $payment['payment_id'],
+                        'plan_name' => $payment['plan_name'],
+                        'billing_cycle' => $payment['billing_interval'] ?: 'monthly',
+                        'invoice_number' => $existingInvoice['invoice_number'] ?? null,
+                        'subscription_status' => $liveSub['status'] ?? 'active',
+                        'is_operational' => $isOperational,
+                        'onboarding_completed' => $onboardingCompleted,
+                        'redirect' => $onboardingCompleted ? '/dashboard/' : '/onboarding/',
+                        'invoice' => $existingInvoice
+                    ];
+                }
+
+                // If captured but invoice missing, historical legacy records must never create a new invoice
+                if ($hasSnapshot && ($payment['financial_snapshot_version'] ?? '') !== 'v2_exclusive') {
+                    throw new RuntimeException("Historical captured payment {$localPaymentId} is missing an invoice. Manual reconciliation required.");
+                }
+            }
+
+            // Strict mutation gate: only modern v2_exclusive payments may activate subscriptions or mutate bots
+            if ($hasSnapshot && ($payment['financial_snapshot_version'] ?? '') !== 'v2_exclusive') {
+                throw new RuntimeException("Payment {$localPaymentId} with snapshot version '{$payment['financial_snapshot_version']}' is not authorized for subscription activation.");
             }
 
             $now = date('Y-m-d H:i:s');
@@ -1222,22 +1584,43 @@ class BillingService
             }
 
             // d. Create invoice record idempotently (never duplicate invoice per payment)
-            $amountInr = round((int) $payment['amount_paise'] / 100, 2);
             $existingInv = self::getInvoiceByPaymentId($pdo, (int) $payment['payment_id']);
             if ($existingInv) {
                 $invoiceNumber = $existingInv['invoice_number'];
+                $grossInr = round((int) $payment['amount_paise'] / 100, 2);
+                $amountInr = $grossInr;
             } else {
-                $taxInr = round($amountInr * 0.18, 2);
+                if ($hasSnapshot && ($payment['financial_snapshot_version'] ?? '') === 'v2_exclusive' && isset($payment['base_amount_paise'], $payment['tax_paise'])) {
+                    $baseInr = round((int) $payment['base_amount_paise'] / 100, 2);
+                    $taxInr = round((int) $payment['tax_paise'] / 100, 2);
+                    $grossInr = round((int) $payment['amount_paise'] / 100, 2);
+                    $gstRate = (isset($payment['payment_gst_rate_percent']) && $payment['payment_gst_rate_percent'] !== null && $payment['payment_gst_rate_percent'] !== '')
+                        ? (float) $payment['payment_gst_rate_percent']
+                        : ((isset($payment['gst_rate_percent']) && $payment['gst_rate_percent'] !== null && $payment['gst_rate_percent'] !== '') ? (float) $payment['gst_rate_percent'] : null);
+                } else {
+                    $grossInr = round((int) $payment['amount_paise'] / 100, 2);
+                    $gstRate = (isset($payment['gst_rate_percent']) && $payment['gst_rate_percent'] !== null && $payment['gst_rate_percent'] !== '')
+                        ? (float) $payment['gst_rate_percent']
+                        : null;
+                    if ($gstRate !== null) {
+                        $baseInr = $gstRate > 0 ? round($grossInr / (1 + ($gstRate / 100)), 2) : $grossInr;
+                        $taxInr = round($grossInr - $baseInr, 2);
+                    } else {
+                        $baseInr = $grossInr;
+                        $taxInr = 0.0;
+                    }
+                }
+                $amountInr = $grossInr;
                 $invoiceNumber = 'INV-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(3)));
 
                 $stmtInv = $pdo->prepare('
                     INSERT INTO billing_invoices (
                         organization_id, payment_id, invoice_number, plan_name,
-                        amount_inr, tax_inr, total_inr, currency, status,
+                        amount_inr, tax_rate_percent, tax_inr, total_inr, currency, status,
                         billing_period_start, billing_period_end
                     ) VALUES (
                         :org_id, :payment_id, :inv_num, :plan_name,
-                        :amt, :tax, :tot, :curr, "paid",
+                        :amt, :tax_rate, :tax, :tot, :curr, "paid",
                         :p_start, :p_end
                     )
                 ');
@@ -1246,9 +1629,10 @@ class BillingService
                     ':payment_id' => $payment['payment_id'],
                     ':inv_num' => $invoiceNumber,
                     ':plan_name' => $payment['plan_name'] . ' (' . ucfirst($billingCycle) . ')',
-                    ':amt' => $amountInr,
+                    ':amt' => $baseInr,
+                    ':tax_rate' => $gstRate,
                     ':tax' => $taxInr,
-                    ':tot' => $amountInr,
+                    ':tot' => $grossInr,
                     ':curr' => $payment['currency'] ?? 'INR',
                     ':p_start' => $now,
                     ':p_end' => $periodEnd
@@ -1259,7 +1643,9 @@ class BillingService
             self::logAudit($pdo, $organizationId, $userId, 'billing.subscription_activated', 'organization_subscriptions', (int) $payment['plan_id'], array_merge([
                 'plan_name' => $payment['plan_name'],
                 'billing_cycle' => $billingCycle,
-                'amount_inr' => $amountInr,
+                'amount_inr' => $grossInr,
+                'tax_rate_percent' => isset($gstRate) ? $gstRate : null,
+                'tax_inr' => isset($taxInr) ? $taxInr : null,
                 'razorpay_order_id' => $razorpayOrderId,
                 'razorpay_payment_id' => $razorpayPaymentId,
                 'invoice_number' => $invoiceNumber
@@ -1395,9 +1781,14 @@ class BillingService
                     break;
             }
         } catch (Throwable $e) {
-            $outcomeStatus = 'failed';
+            $isQuarantined = str_contains($e->getMessage(), 'quarantined');
+            $outcomeStatus = $isQuarantined ? 'ignored' : 'failed';
             $errorMessage = $e->getMessage();
-            error_log('Razorpay webhook processing error: ' . $e->getMessage());
+            if ($isQuarantined) {
+                error_log("[BillingWebhook] Quarantine event ignored: {$e->getMessage()}");
+            } else {
+                error_log('Razorpay webhook processing error: ' . $e->getMessage());
+            }
         }
 
         // 4. Log event idempotently in billing_webhook_logs
@@ -1414,16 +1805,36 @@ class BillingService
                 ':event_type' => $eventType,
                 ':payload' => $rawBody,
                 ':sig' => $signatureHeader,
-                ':status' => $outcomeStatus,
+                ':status' => in_array($outcomeStatus, ['processed', 'ignored', 'failed'], true) ? $outcomeStatus : 'ignored',
                 ':err' => $errorMessage
             ]);
-        } catch (Throwable $logEx) {
-            // Concurrent duplicate event_id hit UNIQUE constraint
+        } catch (PDOException $pdoEx) {
+            $driverCode = (int) ($pdoEx->errorInfo[1] ?? 0);
+            $driverMsg = (string) ($pdoEx->errorInfo[2] ?? $pdoEx->getMessage());
+
+            // Only MySQL error 1062 on event_id represents genuine concurrent duplicate delivery
+            if ($driverCode === 1062 && stripos($driverMsg, 'event_id') !== false) {
+                return [
+                    'status' => 200,
+                    'success' => true,
+                    'idempotent' => true,
+                    'message' => 'Webhook already received and processed (idempotent duplicate).'
+                ];
+            }
+
+            // All other database failures MUST emit retryable HTTP 500
+            error_log("[BillingWebhook] Durable logging failed: {$pdoEx->getMessage()} (Code: {$driverCode})");
             return [
-                'status' => 200,
-                'success' => true,
-                'idempotent' => true,
-                'message' => 'Webhook already received and processed (idempotent duplicate).'
+                'status' => 500,
+                'success' => false,
+                'message' => 'Database error recording webhook audit log.'
+            ];
+        } catch (Throwable $genEx) {
+            error_log("[BillingWebhook] Fatal error during webhook logging: {$genEx->getMessage()}");
+            return [
+                'status' => 500,
+                'success' => false,
+                'message' => 'Internal server error recording webhook audit log.'
             ];
         }
 
@@ -1476,17 +1887,31 @@ class BillingService
         }
 
         // Find local order record
-        $stmt = $pdo->prepare('
+        $hasSnapshot = self::hasSnapshotColumns($pdo);
+        $snapshotCol = $hasSnapshot ? ', financial_snapshot_version' : '';
+
+        $stmt = $pdo->prepare("
             SELECT id, organization_id, user_id, plan_id, amount_paise, currency, status, billing_interval
+                   {$snapshotCol}
             FROM billing_payments
             WHERE razorpay_order_id = :order_id
             LIMIT 1
-        ');
+        ");
         $stmt->execute([':order_id' => $orderId]);
         $payment = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$payment) {
             return;
+        }
+
+        // Quarantined payment check before status check or early exit
+        if ($hasSnapshot && ($payment['financial_snapshot_version'] ?? '') === 'legacy_captured_needs_reconciliation') {
+            self::logAudit($pdo, (int) $payment['organization_id'], (int) ($payment['user_id'] ?? 0), 'billing.webhook_quarantined_payment_blocked', 'billing_payments', (int) $payment['id'], [
+                'order_id' => $orderId,
+                'payment_id' => $paymentId,
+                'financial_snapshot_version' => $payment['financial_snapshot_version']
+            ]);
+            throw new RuntimeException("Payment {$payment['id']} is quarantined pending administrative reconciliation.");
         }
 
         if ($payment['status'] === 'captured') {
@@ -1648,7 +2073,10 @@ class BillingService
      */
     public static function getPaymentHistory(PDO $pdo, int $organizationId): array
     {
-        $stmt = $pdo->prepare('
+        $hasSnapshot = self::hasSnapshotColumns($pdo);
+        $snapshotCol = $hasSnapshot ? ', p.financial_snapshot_version' : '';
+
+        $stmt = $pdo->prepare("
             SELECT
                 p.id AS payment_id,
                 p.razorpay_order_id,
@@ -1664,18 +2092,19 @@ class BillingService
                 i.id AS invoice_id,
                 i.invoice_number,
                 i.amount_inr,
+                i.tax_rate_percent,
                 i.tax_inr,
                 i.total_inr,
                 i.status AS invoice_status,
                 i.billing_period_start,
-                i.billing_period_end
+                i.billing_period_end{$snapshotCol}
             FROM billing_payments p
             JOIN plans pl ON pl.id = p.plan_id
             LEFT JOIN billing_invoices i ON i.payment_id = p.id
             WHERE p.organization_id = :org_id
             ORDER BY p.created_at DESC
             LIMIT 50
-        ');
+        ");
         $stmt->execute([':org_id' => $organizationId]);
         $history = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -1683,6 +2112,9 @@ class BillingService
             $row['payment_id'] = (int) $row['payment_id'];
             $row['amount_inr'] = round((int)$row['amount_paise'] / 100, 2);
             $row['invoice_id'] = $row['invoice_id'] ? (int) $row['invoice_id'] : null;
+            $row['financial_snapshot_version'] = (isset($row['financial_snapshot_version']) && $row['financial_snapshot_version'] !== null && $row['financial_snapshot_version'] !== '')
+                ? (string) $row['financial_snapshot_version']
+                : null;
         }
 
         return $history;
@@ -1710,7 +2142,12 @@ class BillingService
      */
     public static function getInvoiceDetails(PDO $pdo, int $organizationId, int $invoiceId): ?array
     {
-        $stmt = $pdo->prepare('
+        $hasSnapshot = self::hasSnapshotColumns($pdo);
+        $snapshotCol = $hasSnapshot
+            ? ', p.financial_snapshot_version, p.base_amount_paise, p.tax_paise, p.gst_rate_percent AS payment_gst_rate_percent'
+            : '';
+
+        $stmt = $pdo->prepare("
             SELECT
                 i.*,
                 o.name AS organization_name,
@@ -1718,12 +2155,13 @@ class BillingService
                 p.razorpay_order_id,
                 p.razorpay_payment_id,
                 p.billing_interval
+                {$snapshotCol}
             FROM billing_invoices i
             JOIN organizations o ON o.id = i.organization_id
             LEFT JOIN billing_payments p ON p.id = i.payment_id
             WHERE i.id = :id AND i.organization_id = :org_id
             LIMIT 1
-        ');
+        ");
         $stmt->execute([':id' => $invoiceId, ':org_id' => $organizationId]);
         $invoice = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -1734,6 +2172,9 @@ class BillingService
         $invoice['id'] = (int) $invoice['id'];
         $invoice['organization_id'] = (int) $invoice['organization_id'];
         $invoice['amount_inr'] = (float) $invoice['amount_inr'];
+        $invoice['tax_rate_percent'] = (isset($invoice['tax_rate_percent']) && $invoice['tax_rate_percent'] !== null && $invoice['tax_rate_percent'] !== '')
+            ? (float) $invoice['tax_rate_percent']
+            : null;
         $invoice['tax_inr'] = (float) $invoice['tax_inr'];
         $invoice['total_inr'] = (float) $invoice['total_inr'];
 

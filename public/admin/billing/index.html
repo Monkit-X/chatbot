@@ -102,6 +102,128 @@
             gap: 12px;
             margin-bottom: 20px;
         }
+        .billing-financial-card {
+            background: #ffffff;
+            border: 1px solid var(--admin-card-border, #e2e8f0);
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
+        }
+        .billing-financial-title {
+            font-size: 0.76rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--admin-text-muted, #64748b);
+            margin-bottom: 10px;
+        }
+        .billing-financial-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 10px;
+        }
+        .billing-financial-cell {
+            background: #f8fafc;
+            border: 1px solid var(--admin-card-border, #e2e8f0);
+            border-radius: 6px;
+            padding: 8px 12px;
+        }
+        .billing-financial-cell span {
+            display: block;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--admin-text-muted, #64748b);
+            margin-bottom: 3px;
+        }
+        .billing-financial-cell strong {
+            font-size: 0.95rem;
+            color: var(--admin-text-primary, #0f172a);
+        }
+        .billing-quarantine-banner {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 16px;
+            color: #92400e;
+        }
+        .billing-quarantine-icon {
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+        .billing-quarantine-text strong {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+        .billing-quarantine-text p {
+            margin: 0;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            color: #b45309;
+        }
+        .billing-unverified-banner {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 16px;
+            color: #475569;
+        }
+        .billing-badge-reconciliation {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fde68a;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .billing-badge-unverified {
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .billing-invoice-locked-notice {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 16px;
+            color: #1e40af;
+        }
+        .billing-invoice-locked-notice strong {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 700;
+            margin-bottom: 2px;
+            color: #1e3a8a;
+        }
+        .billing-invoice-locked-notice p {
+            margin: 0;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            color: #2563eb;
+        }
+        @media (max-width: 640px) {
+            .billing-financial-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .billing-detail-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 <body class="admin-body">
@@ -496,7 +618,7 @@
                         <textarea id="editPlanFeaturesText" class="admin-form-input" rows="4" style="resize:vertical; font-family:inherit;" placeholder="Embeddable Web Widget&#10;Lead Capture CRM&#10;Automation Engine&#10;Priority Support"></textarea>
                     </div>
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
                         <div class="admin-form-group">
                             <label class="admin-form-label">Monthly Price (₹ INR) *</label>
                             <input type="number" id="editPlanPriceInr" class="admin-form-input" min="0" step="1" required>
@@ -504,6 +626,10 @@
                         <div class="admin-form-group">
                             <label class="admin-form-label">Yearly Price (₹ INR) *</label>
                             <input type="number" id="editPlanYearlyPriceInr" class="admin-form-input" min="0" step="1" required placeholder="Annual discount price">
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">GST Rate (%) *</label>
+                            <input type="number" id="editPlanGstRate" class="admin-form-input" min="0" max="100" step="0.01" required placeholder="e.g. 18.00 or 0.00">
                         </div>
                     </div>
 
@@ -641,6 +767,16 @@
                 </button>
             </div>
             <div class="admin-modal-body">
+                <div id="editInvoiceLockedNotice" class="billing-invoice-locked-notice">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; margin-top:2px;" aria-hidden="true">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <div>
+                        <strong>Invoice Status Locked (Immutable Accounting Record)</strong>
+                        <p>Under statutory accounting rules and platform policy, paid and finalized tax invoices are immutable and cannot be administratively transitioned or voided. This interface is read-only.</p>
+                    </div>
+                </div>
                 <form id="editInvoiceForm" onsubmit="return false;">
                     <input type="hidden" id="editInvoiceId">
                     <div class="admin-form-group">
@@ -651,8 +787,8 @@
                     </div>
 
                     <div class="admin-form-group">
-                        <label class="admin-form-label">Invoice Status *</label>
-                        <select id="editInvoiceStatusSelect" class="admin-select" style="width:100%;">
+                        <label class="admin-form-label">Invoice Status (Read-Only)</label>
+                        <select id="editInvoiceStatusSelect" class="admin-select" style="width:100%;" disabled>
                             <option value="paid">Paid (Payment Received)</option>
                             <option value="pending">Pending (Unpaid / Awaiting Settlement)</option>
                             <option value="void">Void (Canceled / Nullified)</option>
@@ -661,8 +797,8 @@
                 </form>
             </div>
             <div class="admin-modal-footer">
-                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeEditInvoiceModal()">Cancel</button>
-                <button type="button" class="btn-admin btn-admin-primary" id="btnSaveInvoice" onclick="saveInvoiceChanges()">Save Status</button>
+                <button type="button" class="btn-admin btn-admin-secondary" onclick="closeEditInvoiceModal()">Close</button>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSaveInvoice" onclick="saveInvoiceChanges()" style="display:none;" disabled>Save Status</button>
             </div>
         </div>
     </div>

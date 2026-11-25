@@ -224,8 +224,14 @@
 
     /**
      * Fetch authenticated session once and cache it in window.__saasSession
+     * Pass forceRefresh = true to bypass in-memory cache and fetch fresh session data
      */
-    window.__getSaasSession = function() {
+    window.__getSaasSession = function(forceRefresh = false) {
+        if (forceRefresh) {
+            window.__saasSession = null;
+            window.__saasSessionPromise = null;
+        }
+
         if (window.__saasSession) {
             return Promise.resolve(window.__saasSession);
         }
@@ -236,7 +242,10 @@
         window.__saasSessionPromise = fetch('/api/auth/session.php', {
             method: 'GET',
             credentials: 'same-origin',
-            headers: { 'Accept': 'application/json' }
+            headers: { 
+                'Accept': 'application/json',
+                'Cache-Control': 'no-cache'
+            }
         })
         .then(res => {
             if (!res.ok) {
@@ -266,6 +275,14 @@
         });
 
         return window.__saasSessionPromise;
+    };
+
+    /**
+     * Clear cached in-memory session so next call fetches fresh data
+     */
+    window.__clearSaasSession = function() {
+        window.__saasSession = null;
+        window.__saasSessionPromise = null;
     };
 
     window.getCsrfToken = function() {

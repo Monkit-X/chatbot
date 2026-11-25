@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reset Password | Monk IT X</title>
-    <meta name="description" content="Set a new secure password for your Monk IT X account.">
+    <meta name="description" content="Set a new secure password for your Monk IT X account after OTP verification.">
     <link rel="stylesheet" href="/login/css/login.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,7 @@
         <div class="bg-ambient-shape-2" aria-hidden="true"></div>
 
         <div class="auth-card-centered auth-card">
-            
+
             <!-- Brand Header -->
             <div class="card-brand-header">
                 <a href="/login/" style="text-decoration: none; display: flex; align-items: center; gap: 10px;">
@@ -36,32 +36,32 @@
                 </a>
             </div>
 
-            <!-- Loading Spinner State -->
+            <!-- Loading State -->
             <div id="validatingState" style="text-align: center; padding: 32px 0; color: var(--text-muted); font-size: 14.5px;">
-                <p>Validating secure reset link...</p>
+                <p>Checking verification session...</p>
             </div>
 
-            <!-- Invalid / Expired Token View -->
-            <div id="invalidTokenView" style="display: none; text-align: center;">
+            <!-- Unverified / Expired Session View -->
+            <div id="unverifiedStateView" style="display: none; text-align: center;">
                 <div style="padding: 16px; background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 12px; color: #b91c1c; font-size: 14px; margin-bottom: 24px; line-height: 1.5;">
-                    This password reset link is invalid or has expired. Please request a new link.
+                    OTP verification is required before resetting your password. Please verify your email using a 6-digit OTP.
                 </div>
                 <a href="/forgot-password/" class="btn-primary-gradient" style="text-decoration: none;">
-                    <span>Request New Reset Link</span>
+                    <span>Verify Email with OTP</span>
                 </a>
             </div>
 
-            <!-- VIEW 1: Reset New Password Form (Image 2 - Step 4) -->
+            <!-- Reset New Password Form (Shown strictly when server-side OTP verification session is valid) -->
             <div id="resetFormView" style="display: none;">
                 <div class="card-header-block">
                     <h2 class="card-title">Reset your password</h2>
                     <p class="card-subtitle">Enter your new password below.</p>
                 </div>
 
-                <form id="resetPasswordForm" novalidate>
+                <form id="resetPasswordForm" method="POST" novalidate>
                     <!-- New Password Field -->
                     <div class="form-group">
-                        <label for="newPassword">New Password</label>
+                        <label for="newPassword">New Password <span aria-hidden="true">*</span></label>
                         <div class="input-wrap">
                             <span class="input-icon-left" aria-hidden="true">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -77,9 +77,11 @@
                                 placeholder="Enter new password"
                                 autocomplete="new-password"
                                 minlength="8"
+                                aria-describedby="pwdChecklist"
+                                aria-invalid="false"
                                 required
                             >
-                            <button type="button" id="togglePasswordBtn1" class="password-toggle-btn" aria-label="Show password" title="Show password">
+                            <button type="button" id="togglePasswordBtn1" class="password-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show password">
                                 <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                     <circle cx="12" cy="12" r="3"></circle>
@@ -93,27 +95,27 @@
                     </div>
 
                     <!-- Password Policy Checklist -->
-                    <ul class="pwd-checklist" aria-label="Password Requirements">
+                    <ul id="pwdChecklist" class="pwd-checklist" aria-label="Password Requirements">
                         <li id="reqLength" class="pwd-checklist-item">
-                            <span class="check-icon-circle">
+                            <span class="check-icon-circle" aria-hidden="true">
                                 <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
                             </span>
                             <span>Minimum 8 characters</span>
                         </li>
                         <li id="reqLetter" class="pwd-checklist-item">
-                            <span class="check-icon-circle">
+                            <span class="check-icon-circle" aria-hidden="true">
                                 <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
                             </span>
                             <span>At least one letter</span>
                         </li>
                         <li id="reqNumber" class="pwd-checklist-item">
-                            <span class="check-icon-circle">
+                            <span class="check-icon-circle" aria-hidden="true">
                                 <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
                             </span>
                             <span>At least one number</span>
                         </li>
                         <li id="reqSpecial" class="pwd-checklist-item">
-                            <span class="check-icon-circle">
+                            <span class="check-icon-circle" aria-hidden="true">
                                 <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
                             </span>
                             <span>At least one special character</span>
@@ -122,7 +124,7 @@
 
                     <!-- Confirm Password Field -->
                     <div class="form-group">
-                        <label for="confirmPassword">Confirm New Password</label>
+                        <label for="confirmPassword">Confirm New Password <span aria-hidden="true">*</span></label>
                         <div class="input-wrap">
                             <span class="input-icon-left" aria-hidden="true">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -138,9 +140,10 @@
                                 placeholder="Confirm new password"
                                 autocomplete="new-password"
                                 minlength="8"
+                                aria-invalid="false"
                                 required
                             >
-                            <button type="button" id="togglePasswordBtn2" class="password-toggle-btn" aria-label="Show password" title="Show password">
+                            <button type="button" id="togglePasswordBtn2" class="password-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show password">
                                 <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                     <circle cx="12" cy="12" r="3"></circle>
@@ -155,33 +158,33 @@
 
                     <button type="submit" id="updatePasswordBtn" class="btn-primary-gradient" style="margin-top: 24px;">
                         <span>Update Password</span>
-                        <svg class="btn-arrow-icon" viewBox="0 0 24 24">
+                        <svg class="btn-arrow-icon" viewBox="0 0 24 24" aria-hidden="true">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                             <polyline points="12 5 19 12 12 19"></polyline>
                         </svg>
                     </button>
 
-                    <div id="statusMsg" class="auth-status-msg" hidden></div>
+                    <div id="statusMsg" class="auth-status-msg" role="status" aria-live="polite" hidden></div>
                 </form>
             </div>
 
-            <!-- VIEW 2: Password Reset Success View (Image 2 - Step 5) -->
+            <!-- Password Reset Success View -->
             <div id="resetSuccessView" style="display: none; text-align: center;">
                 <div class="illustration-circle-box green">
-                    <svg viewBox="0 0 48 48" fill="none">
+                    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
                         <circle cx="24" cy="24" r="20" fill="#ecfdf5" stroke="#10b981" stroke-width="2.5"/>
                         <path d="M14 24L21 31L34 17" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </div>
 
-                <h2 class="card-title">Password updated successfully!</h2>
-                <p class="card-subtitle" style="margin-top: 8px; margin-bottom: 28px;">
-                    You can now sign in to your account with your new password.
+                <h2 class="card-title">Password reset successfully!</h2>
+                <p id="successMsgText" class="card-subtitle" style="margin-top: 8px; margin-bottom: 28px;">
+                    Password reset successfully. Please log in with your new password.
                 </p>
 
                 <a href="/login/" class="btn-primary-gradient" style="text-decoration: none; height: 48px;">
                     <span>Go to Sign In</span>
-                    <svg class="btn-arrow-icon" viewBox="0 0 24 24">
+                    <svg class="btn-arrow-icon" viewBox="0 0 24 24" aria-hidden="true">
                         <line x1="5" y1="12" x2="19" y2="12"></line>
                         <polyline points="12 5 19 12 12 19"></polyline>
                     </svg>
@@ -194,11 +197,9 @@
     <script>
         (() => {
             'use strict';
-            const urlParams = new URLSearchParams(window.location.search);
-            const token = urlParams.get('token') || '';
 
             const validatingState = document.getElementById('validatingState');
-            const invalidTokenView = document.getElementById('invalidTokenView');
+            const unverifiedStateView = document.getElementById('unverifiedStateView');
             const resetFormView = document.getElementById('resetFormView');
             const resetSuccessView = document.getElementById('resetSuccessView');
             const resetForm = document.getElementById('resetPasswordForm');
@@ -206,8 +207,8 @@
             const confirmPasswordInput = document.getElementById('confirmPassword');
             const updatePasswordBtn = document.getElementById('updatePasswordBtn');
             const statusMsg = document.getElementById('statusMsg');
+            const successMsgText = document.getElementById('successMsgText');
 
-            // Checklist DOM Elements
             const reqLength = document.getElementById('reqLength');
             const reqLetter = document.getElementById('reqLetter');
             const reqNumber = document.getElementById('reqNumber');
@@ -219,7 +220,6 @@
                 statusMsg.className = 'auth-status-msg' + (type ? ` ${type}` : '');
             }
 
-            // Setup Password Eye Toggles
             function setupToggle(btnId, inputId) {
                 const btn = document.getElementById(btnId);
                 const input = document.getElementById(inputId);
@@ -228,6 +228,7 @@
                         e.preventDefault();
                         const isPassword = input.type === 'password';
                         input.type = isPassword ? 'text' : 'password';
+                        btn.setAttribute('aria-pressed', isPassword ? 'true' : 'false');
                         const eye = btn.querySelector('.eye-icon');
                         const eyeOff = btn.querySelector('.eye-off-icon');
                         if (eye && eyeOff) {
@@ -240,50 +241,42 @@
             setupToggle('togglePasswordBtn1', 'newPassword');
             setupToggle('togglePasswordBtn2', 'confirmPassword');
 
-            // Live Password Requirements Checker
             if (newPasswordInput) {
                 newPasswordInput.addEventListener('input', () => {
                     const val = newPasswordInput.value;
-                    
-                    const hasLen = val.length >= 8;
-                    const hasLetter = /[a-zA-Z]/.test(val);
-                    const hasNumber = /[0-9]/.test(val);
-                    const hasSpecial = /[^a-zA-Z0-9]/.test(val);
-
-                    reqLength.classList.toggle('met', hasLen);
-                    reqLetter.classList.toggle('met', hasLetter);
-                    reqNumber.classList.toggle('met', hasNumber);
-                    reqSpecial.classList.toggle('met', hasSpecial);
+                    reqLength.classList.toggle('met', val.length >= 8);
+                    reqLetter.classList.toggle('met', /[a-zA-Z]/.test(val));
+                    reqNumber.classList.toggle('met', /[0-9]/.test(val));
+                    reqSpecial.classList.toggle('met', /[^a-zA-Z0-9]/.test(val));
+                    newPasswordInput.setAttribute('aria-invalid', 'false');
+                    setStatus('');
                 });
             }
 
-            // Step 1: Validate Token on Page Load
-            async function validateToken() {
-                if (!token || token.length < 32) {
-                    validatingState.style.display = 'none';
-                    invalidTokenView.style.display = 'block';
-                    return;
-                }
-
+            // Strictly validate server-side OTP verification session (never accepts URL ?token= links)
+            async function validateOtpResetSession() {
                 try {
-                    const resp = await fetch(`/api/auth/reset-password.php?token=${encodeURIComponent(token)}`);
+                    const resp = await fetch('/api/auth/reset-password.php', {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' }
+                    });
                     const data = await resp.json();
 
                     validatingState.style.display = 'none';
                     if (resp.ok && data.valid) {
                         resetFormView.style.display = 'block';
                     } else {
-                        invalidTokenView.style.display = 'block';
+                        unverifiedStateView.style.display = 'block';
                     }
                 } catch (err) {
                     validatingState.style.display = 'none';
-                    invalidTokenView.style.display = 'block';
+                    unverifiedStateView.style.display = 'block';
                 }
             }
 
-            validateToken();
+            validateOtpResetSession();
 
-            // Step 2: Form Submit
             if (resetForm) {
                 resetForm.addEventListener('submit', async (e) => {
                     e.preventDefault();
@@ -291,17 +284,21 @@
                     const confirmPassword = confirmPasswordInput.value;
 
                     if (password.length < 8) {
+                        newPasswordInput.setAttribute('aria-invalid', 'true');
                         setStatus('Password must be at least 8 characters long.', 'error');
                         newPasswordInput.focus();
                         return;
                     }
 
                     if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password) || !/[^a-zA-Z0-9]/.test(password)) {
+                        newPasswordInput.setAttribute('aria-invalid', 'true');
                         setStatus('Password does not meet all policy requirements.', 'error');
+                        newPasswordInput.focus();
                         return;
                     }
 
                     if (password !== confirmPassword) {
+                        confirmPasswordInput.setAttribute('aria-invalid', 'true');
                         setStatus('Passwords do not match.', 'error');
                         confirmPasswordInput.focus();
                         return;
@@ -313,12 +310,12 @@
                     try {
                         const resp = await fetch('/api/auth/reset-password.php', {
                             method: 'POST',
+                            credentials: 'same-origin',
                             headers: {
                                 'Content-Type': 'application/json',
                                 'Accept': 'application/json'
                             },
                             body: JSON.stringify({
-                                token: token,
                                 password: password,
                                 confirm_password: confirmPassword
                             })
@@ -327,9 +324,14 @@
                         const data = await resp.json();
 
                         if (resp.ok && data.success) {
-                            // Transition to Success view (Image 2 - Step 5)
+                            if (successMsgText && data.message) {
+                                successMsgText.textContent = data.message;
+                            }
                             resetFormView.style.display = 'none';
                             resetSuccessView.style.display = 'block';
+                            setTimeout(() => {
+                                window.location.href = data.redirect || '/login/';
+                            }, 2000);
                         } else {
                             setStatus(data.error || 'Failed to update password.', 'error');
                             updatePasswordBtn.disabled = false;

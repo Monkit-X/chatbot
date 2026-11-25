@@ -19,7 +19,8 @@ class MailService
         string $toName,
         string $subject,
         string $htmlBody,
-        ?string $textBody = null
+        ?string $textBody = null,
+        bool $redactBodyInLog = false
     ): array {
         $toEmail = trim($toEmail);
         if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
@@ -38,7 +39,7 @@ class MailService
                 '[MOCK DISPATCH] (MAIL_ENABLED=false)',
                 $toEmail,
                 $subject,
-                $htmlBody
+                $redactBodyInLog ? '[Sensitive OTP content redacted from logs]' : $htmlBody
             );
 
             return [
@@ -130,36 +131,39 @@ HTML;
     }
 
     /**
-     * Send Password Reset Link Email
+     * Send Password Reset OTP Email (never includes reset links or logs OTP codes)
      */
-    public static function sendPasswordReset(
+    public static function sendPasswordResetOtp(
         string $toEmail,
         string $toName,
-        string $resetUrl,
-        int $expiryMinutes = 60
+        string $otpCode,
+        int $expiryMinutes = 5
     ): array {
-        $subject = "Reset Your Monk IT X Password";
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeOtp = htmlspecialchars($otpCode, ENT_QUOTES, 'UTF-8');
+        $subject = "Your Monk IT X Password Reset Verification Code";
         $content = <<<HTML
-            <h2 style="margin: 0 0 12px; color: #111827; font-size: 22px; font-weight: 700;">Password Reset Request</h2>
+            <h2 style="margin: 0 0 12px; color: #111827; font-size: 22px; font-weight: 700;">Password Reset Verification Code</h2>
             <p style="margin: 0 0 16px; color: #4b5563; font-size: 15px; line-height: 1.5;">
-                Hi <strong>{$toName}</strong>, we received a request to reset your password for your Monk IT X account. Click the button below to choose a new password:
+                Hi <strong>{$safeName}</strong>, we received a request to reset the password for your Monk IT X account. Enter the one-time verification code below to continue:
             </p>
-            <div style="text-align: center; margin: 30px 0;">
-                <a href="{$resetUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 600; padding: 14px 32px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.2);">
-                    Reset Password
-                </a>
+            <div style="text-align: center; margin: 28px 0;">
+                <div style="display: inline-block; background: #f3f4f6; border: 2px dashed #4f46e5; border-radius: 12px; padding: 16px 36px; font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #4f46e5; font-family: monospace;">
+                    {$safeOtp}
+                </div>
             </div>
-            <p style="margin: 0 0 12px; color: #6b7280; font-size: 13px; line-height: 1.5;">
-                This link will expire in <strong>{$expiryMinutes} minutes</strong> and can only be used once. If you did not request a password reset, please ignore this email or contact support if you have concerns.
+            <p style="margin: 0 0 8px; color: #6b7280; font-size: 13px; text-align: center;">
+                This code expires in <strong>{$expiryMinutes} minutes</strong> and can only be used once.
             </p>
-            <p style="margin: 16px 0 0; color: #9ca3af; font-size: 12px; word-break: break-all;">
-                Or copy and paste this URL into your browser:<br>
-                <a href="{$resetUrl}" style="color: #4f46e5;">{$resetUrl}</a>
+            <p style="margin: 12px 0 0; color: #9ca3af; font-size: 12px; text-align: center;">
+                Never share this code with anyone. If you did not request a password reset, you can safely ignore this email.
             </p>
 HTML;
 
+        $textBody = "Hi {$toName},\n\nYour Monk IT X password reset verification code is: {$otpCode}\n\nThis code expires in {$expiryMinutes} minutes and can only be used once. If you did not request a password reset, please ignore this email.";
+
         $html = self::wrapTemplate($subject, $content);
-        return self::sendRaw($toEmail, $toName, $subject, $html);
+        return self::sendRaw($toEmail, $toName, $subject, $html, $textBody, true);
     }
 
     /**

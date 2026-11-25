@@ -131,7 +131,7 @@ async function runTests() {
     assert(forgotIndexHtml.status === 301, '/forgot-password/index.html returns 301 Moved Permanently');
     assert(forgotIndexHtml.headers.location.endsWith('/forgot-password/'), '/forgot-password/index.html redirects to /forgot-password/');
 
-    // Reset Password Routes & Token Query Preservation
+    // Reset Password Routes (no token link accepted; canonical routes preserved)
     const resetCanonical = await requestRaw('GET', '/reset-password/');
     assert(resetCanonical.status === 200, 'Canonical /reset-password/ returns HTTP 200 OK');
 
@@ -139,9 +139,9 @@ async function runTests() {
     assert(resetNoSlash.status === 301, '/reset-password returns 301 Moved Permanently');
     assert(resetNoSlash.headers.location.endsWith('/reset-password/'), '/reset-password redirects to /reset-password/');
 
-    const resetWithToken = await requestRaw('GET', '/reset-password/index.html?token=sec_token_999888');
-    assert(resetWithToken.status === 301, '/reset-password/index.html?token=... returns 301 Moved Permanently');
-    assert(resetWithToken.headers.location.includes('/reset-password/?token=sec_token_999888'), 'Reset URL preserves security token query parameter during redirect');
+    const resetIndexHtml = await requestRaw('GET', '/reset-password/index.html');
+    assert(resetIndexHtml.status === 301, '/reset-password/index.html returns 301 Moved Permanently');
+    assert(resetIndexHtml.headers.location.endsWith('/reset-password/'), '/reset-password/index.html redirects to /reset-password/');
 
     // -----------------------------------------------------------------
     // 2. Visual Reference Elements in Sign In Page (Image 1)
@@ -162,39 +162,44 @@ async function runTests() {
     assert(loginHtml.includes('Continue with Google'), 'Contains Google Sign-In button');
 
     // -----------------------------------------------------------------
-    // 3. Visual Reference Elements in Forgot Password (Image 2 - Step 2 & 3)
+    // 3. Visual & Interactive Elements in Forgot Password (OTP Flow)
     // -----------------------------------------------------------------
-    console.log('\n--- 3. Verifying Forgot Password & Email Sent View (Image 2) ---');
+    console.log('\n--- 3. Verifying Forgot Password OTP UI Views ---');
     const forgotHtml = forgotCanonical.rawText;
     assert(forgotHtml.includes('Forgot your password?'), 'Contains heading: "Forgot your password?"');
-    assert(forgotHtml.includes('Send Reset Link'), 'Contains button: "Send Reset Link"');
+    assert(forgotHtml.includes('Send OTP'), 'Contains button: "Send OTP"');
+    assert(!forgotHtml.includes('Send Reset Link'), 'Reset link button removed from Forgot Password UI');
     assert(forgotHtml.includes('Back to Sign In'), 'Contains link: "← Back to Sign In"');
     assert(forgotHtml.includes('href="/login/"'), '"Back to Sign In" navigates to canonical /login/');
-    assert(forgotHtml.includes('Check your email'), 'Contains Step 3 view: "Check your email"');
-    assert(forgotHtml.includes('targetEmailDisplay'), 'Contains dynamic email confirmation element');
+    assert(forgotHtml.includes('Verify your OTP'), 'Contains Step 2 OTP Verification view');
+    assert(forgotHtml.includes('Resend OTP'), 'Contains Resend OTP button with cooldown');
+    assert(forgotHtml.includes('Set new password'), 'Contains Step 3 Set New Password view');
+    assert(forgotHtml.includes('Minimum 8 characters'), 'Contains password policy checklist');
+    assert(forgotHtml.includes('Password reset successfully. Please log in with your new password.'), 'Contains Step 4 success message');
 
     // -----------------------------------------------------------------
-    // 4. Visual Reference Elements in Reset Password (Image 2 - Step 4 & 5)
+    // 4. Visual Reference Elements in Reset Password (Session-Gated)
     // -----------------------------------------------------------------
-    console.log('\n--- 4. Verifying Reset Password & Success View (Image 2) ---');
+    console.log('\n--- 4. Verifying Reset Password & OTP-Gated View ---');
     const resetHtml = resetCanonical.rawText;
     assert(resetHtml.includes('Reset your password'), 'Contains heading: "Reset your password"');
+    assert(resetHtml.includes('OTP verification is required'), 'Contains OTP verification gate message');
     assert(resetHtml.includes('Minimum 8 characters'), 'Contains policy check: "Minimum 8 characters"');
     assert(resetHtml.includes('At least one letter'), 'Contains policy check: "At least one letter"');
     assert(resetHtml.includes('At least one number'), 'Contains policy check: "At least one number"');
     assert(resetHtml.includes('At least one special character'), 'Contains policy check: "At least one special character"');
     assert(resetHtml.includes('Update Password'), 'Contains button: "Update Password"');
-    assert(resetHtml.includes('Password updated successfully!'), 'Contains Step 5 view: "Password updated successfully!"');
+    assert(resetHtml.includes('Password reset successfully!'), 'Contains success view: "Password reset successfully!"');
     assert(resetHtml.includes('Go to Sign In'), 'Contains button: "Go to Sign In"');
 
     // -----------------------------------------------------------------
-    // 5. Functional End-to-End Authentication & Password Reset Test
+    // 5. Functional End-to-End Authentication & OTP Password Reset Test
     // -----------------------------------------------------------------
-    console.log('\n--- 5. End-to-End Functional Test: Password Policy & Reset ---');
+    console.log('\n--- 5. End-to-End Functional Test: OTP Verification, Policy & Reset ---');
     const testId = Date.now().toString().slice(-6);
     const testEmail = `reset_user_${testId}@monkitx.io`;
 
-    // 1. Create and verify a test user via signup and OTP verification
+    // Create and verify a test user via signup (or activate in DB if SMTP mock_otp is disabled)
     const signupRes = await requestRaw('POST', '/api/auth/signup.php', {
         name: 'Reset Tester',
         email: testEmail,
@@ -202,13 +207,16 @@ async function runTests() {
         organization_name: `Reset Corp ${testId}`
     });
     assert(signupRes.status === 201, 'Signup test user returned 201 Created');
-    const otpCode = signupRes.body.mock_otp;
-    const verifyRes = await requestRaw('POST', '/api/auth/verify-otp.php', {
-        email: testEmail,
-        otp_code: otpCode,
-        type: 'signup_otp'
-    });
-    assert(verifyRes.status === 200, 'Test user verified successfully via OTP');
+    if (signupRes.body && signupRes.body.mock_otp) {
+        const verifyRes = await requestRaw('POST', '/api/auth/verify-otp.php', {
+            email: testEmail,
+            otp_code: signupRes.body.mock_otp,
+            type: 'signup_otp'
+        });
+        assert(verifyRes.status === 200, 'Test user verified successfully via OTP');
+    } else {
+        execSync(`docker exec ai-chatbot-mysql-1 mysql -u chatbot_user -pchatbot_password chatbot -e "UPDATE users SET email_verified_at = NOW(), status = 'active' WHERE email = '${testEmail}';"`);
+    }
 
     // Verify initial login works with old password
     const initialLogin = await requestRaw('POST', '/api/auth/login.php', {
@@ -218,46 +226,59 @@ async function runTests() {
     });
     assert(initialLogin.status === 200, 'Initial login succeeds with OldPass!123');
 
-    // Request password reset
+    // Reject direct password reset before OTP verification
+    const unauthReset = await requestRaw('POST', '/api/auth/reset-password.php', {
+        password: 'N3wSecur3Password!2026',
+        confirm_password: 'N3wSecur3Password!2026'
+    });
+    assert(unauthReset.status === 401, 'Direct password reset without OTP verification is rejected (HTTP 401)');
+
+    // Request password reset OTP
     const forgotRes = await requestRaw('POST', '/api/auth/forgot-password.php', { email: testEmail });
     assert(forgotRes.status === 200, 'POST /api/auth/forgot-password.php returned 200');
-    assert(forgotRes.body.mock_reset_token !== undefined, 'Mock reset token returned');
+    assert(forgotRes.body.mock_reset_token === undefined && forgotRes.body.mock_otp === undefined, 'API response never exposes OTP or reset token');
 
-    const resetToken = forgotRes.body.mock_reset_token;
+    // Seed known bcrypt-hashed test OTP for deterministic HTTP E2E verification without logging/exposing live OTP
+    const knownOtp = '648291';
+    const bcryptHash = execSync(`docker exec ai-chatbot-php-1 php -r "echo password_hash('${knownOtp}', PASSWORD_BCRYPT);"`).toString().trim();
+    execSync(`docker exec ai-chatbot-mysql-1 mysql -u chatbot_user -pchatbot_password chatbot -e "UPDATE email_verifications SET token = '${bcryptHash}', otp_code = NULL, expires_at = DATE_ADD(NOW(), INTERVAL 5 MINUTE), used_at = NULL, attempts = 0 WHERE email = '${testEmail}' AND type = 'password_reset' ORDER BY id DESC LIMIT 1;"`);
 
-    // Test password policy validation on backend:
-    // a) Too short (< 8 chars)
+    // Verify OTP and capture session cookie
+    const otpVerifyRes = await requestRaw('POST', '/api/auth/verify-reset-otp.php', {
+        email: testEmail,
+        otp_code: knownOtp
+    });
+    assert(otpVerifyRes.status === 200 && otpVerifyRes.body.verified === true, 'Valid OTP accepted via POST /api/auth/verify-reset-otp.php (HTTP 200)');
+    const setCookies = otpVerifyRes.headers['set-cookie'] || [];
+    const sessionCookie = setCookies.map(c => c.split(';')[0]).join('; ');
+    assert(sessionCookie.includes('monkitx_saas_session='), 'Server-side OTP verification established session cookie');
+
+    // Test password policy validation on backend with verified session:
     const weakShort = await requestRaw('POST', '/api/auth/reset-password.php', {
-        token: resetToken,
         password: 'Pass!1',
         confirm_password: 'Pass!1'
-    });
+    }, { Cookie: sessionCookie });
     assert(weakShort.status === 400, 'Password under 8 characters is rejected by backend (HTTP 400)');
 
-    // b) Missing special character
     const noSpecial = await requestRaw('POST', '/api/auth/reset-password.php', {
-        token: resetToken,
         password: 'Password1234',
         confirm_password: 'Password1234'
-    });
+    }, { Cookie: sessionCookie });
     assert(noSpecial.status === 400, 'Password without special character is rejected by backend (HTTP 400)');
 
-    // c) Valid password meeting all criteria
     const validNewPass = 'N3wSecur3Password!2026';
     const validReset = await requestRaw('POST', '/api/auth/reset-password.php', {
-        token: resetToken,
         password: validNewPass,
         confirm_password: validNewPass
-    });
+    }, { Cookie: sessionCookie });
     assert(validReset.status === 200, 'Valid password meeting all 4 policy criteria succeeds (HTTP 200)');
 
-    // Verify single-use token: repeating must fail
+    // Verify single-use session/OTP: repeating must fail
     const replayAttempt = await requestRaw('POST', '/api/auth/reset-password.php', {
-        token: resetToken,
         password: validNewPass,
         confirm_password: validNewPass
-    });
-    assert(replayAttempt.status === 400, 'Re-using consumed reset token is rejected (Single-use token guarantee)');
+    }, { Cookie: sessionCookie });
+    assert(replayAttempt.status === 401, 'Re-using consumed password reset session is rejected (HTTP 401)');
 
     // Old password must now fail
     const oldLoginFail = await requestRaw('POST', '/api/auth/login.php', {
@@ -273,6 +294,9 @@ async function runTests() {
         remember: true
     });
     assert(newLoginSuccess.status === 200, 'Login with newly reset password succeeds (HTTP 200)');
+
+    // Cleanup synthetic test records
+    execSync(`docker exec ai-chatbot-mysql-1 mysql -u chatbot_user -pchatbot_password chatbot -e "DELETE FROM organizations WHERE name = 'Reset Corp ${testId}'; DELETE FROM users WHERE email = '${testEmail}';"`);
 
     // -----------------------------------------------------------------
     // 6. CSS & Responsive Design Integrity

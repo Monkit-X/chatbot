@@ -368,6 +368,10 @@ class AdminBillingService
                 pay.amount_paise,
                 ROUND(pay.amount_paise / 100, 2) AS amount,
                 pay.currency,
+                pay.base_amount_paise,
+                pay.tax_paise,
+                pay.gst_rate_percent,
+                pay.financial_snapshot_version,
                 pay.status,
                 pay.billing_interval,
                 pay.error_code,
@@ -427,6 +431,10 @@ class AdminBillingService
                 pay.amount_paise,
                 ROUND(pay.amount_paise / 100, 2) AS amount,
                 pay.currency,
+                pay.base_amount_paise,
+                pay.tax_paise,
+                pay.gst_rate_percent,
+                pay.financial_snapshot_version,
                 pay.status,
                 pay.billing_interval,
                 pay.error_code,
@@ -618,6 +626,7 @@ class AdminBillingService
                 i.plan_name,
                 i.amount_inr,
                 i.tax_inr,
+                i.tax_rate_percent,
                 i.total_inr,
                 i.currency,
                 i.status,
@@ -631,6 +640,10 @@ class AdminBillingService
                 pay.razorpay_order_id,
                 pay.razorpay_payment_id,
                 pay.status AS payment_status,
+                pay.financial_snapshot_version,
+                pay.base_amount_paise,
+                pay.tax_paise,
+                pay.gst_rate_percent AS payment_gst_rate_percent,
                 pay.billing_interval,
                 pay.amount_paise AS payment_amount_paise,
                 pay.verified_at AS payment_verified_at,
@@ -778,5 +791,57 @@ class AdminBillingService
             }
         }
         return $out;
+    }
+
+    /**
+     * Pure invoice status transition validator.
+     * Evaluates whether an administrative invoice status transition is permitted.
+     * Rejects all invalid, illegal, or unsupported transitions with HTTP-compatible codes.
+     *
+     * @param array|null $invoice Invoice row including linked payment details (or null if not found)
+     * @param string $newStatus The requested new invoice status
+     * @return array ['allowed' => bool, 'http_code' => int, 'error' => ?string]
+     */
+    public static function validateInvoiceStatusTransition(?array $invoice, string $newStatus): array
+    {
+        if ($invoice === null) {
+            return ['allowed' => false, 'http_code' => 404, 'error' => 'Invoice record not found.'];
+        }
+
+        $allowed = ['paid', 'pending', 'void'];
+        $newStatus = strtolower(trim($newStatus));
+        if (!in_array($newStatus, $allowed, true)) {
+            return ['allowed' => false, 'http_code' => 400, 'error' => 'Valid invoice status (paid, pending, void) are required.'];
+        }
+
+        $currentStatus = strtolower(trim((string) ($invoice['status'] ?? '')));
+        if ($newStatus === $currentStatus) {
+            return ['allowed' => false, 'http_code' => 400, 'error' => "Invoice is already {$currentStatus}."];
+        }
+
+        if ($currentStatus === 'paid') {
+            return ['allowed' => false, 'http_code' => 422, 'error' => 'Paid invoices are immutable accounting records and cannot be modified.'];
+        }
+
+        $paymentStatus = strtolower(trim((string) ($invoice['payment_status'] ?? '')));
+        if ($paymentStatus === 'captured') {
+            return ['allowed' => false, 'http_code' => 422, 'error' => 'Invoices linked to captured payments cannot be modified.'];
+        }
+
+        if ($currentStatus === 'void') {
+            return ['allowed' => false, 'http_code' => 422, 'error' => 'Voided invoices are terminal documents and cannot be modified.'];
+        }
+
+        // Explicit snapshot protection: reject quarantined and unconfirmed records independently
+        $snapshotVersion = strtolower(trim((string) ($invoice['financial_snapshot_version'] ?? '')));
+        if ($snapshotVersion === 'legacy_captured_needs_reconciliation') {
+            return ['allowed' => false, 'http_code' => 422, 'error' => 'Invoices linked to quarantined payments requiring reconciliation cannot be modified.'];
+        }
+        if ($snapshotVersion === 'legacy_unconfirmed') {
+            return ['allowed' => false, 'http_code' => 422, 'error' => 'Invoices linked to unconfirmed payments cannot be modified.'];
+        }
+
+        // Generic fail-closed fallback
+        return ['allowed' => false, 'http_code' => 422, 'error' => 'Administrative status transitions are not permitted for this invoice.'];
     }
 }

@@ -331,7 +331,7 @@ function setupUserActionDropdown() {
             const res = await fetch('/api/admin/users/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'resend_invitation', user_id: user.id })
             });
             const data = await res.json();
@@ -379,7 +379,7 @@ function setupUserActionDropdown() {
             const res = await fetch('/api/admin/users/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'update_status', user_id: user.id, status: newStatus })
             });
             const data = await res.json();
@@ -406,7 +406,7 @@ function setupUserActionDropdown() {
             const res = await fetch('/api/admin/users/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'revoke_sessions', user_id: user.id })
             });
             const data = await res.json();
@@ -432,7 +432,7 @@ function setupUserActionDropdown() {
             const res = await fetch('/api/admin/users/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'delete', user_id: user.id })
             });
             const data = await res.json();
@@ -500,7 +500,7 @@ async function submitCreateUser() {
         const res = await fetch('/api/admin/users/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'create',
                 name,
@@ -604,7 +604,7 @@ async function submitEditUser() {
         const res = await fetch('/api/admin/users/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'update_user', user_id: userId, name, email })
         });
         const data = await res.json();
@@ -657,7 +657,7 @@ async function submitChangeRole() {
         const res = await fetch('/api/admin/users/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'change_role', user_id: userId, organization_id: orgId, role_id: roleId })
         });
         const data = await res.json();
@@ -712,7 +712,7 @@ async function submitResetPassword() {
         const res = await fetch('/api/admin/users/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'reset_password', user_id: userId, password: pass })
         });
         const data = await res.json();
@@ -761,7 +761,7 @@ async function submitChangeTenant() {
         const res = await fetch('/api/admin/users/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'change_tenant', user_id: userId, organization_id: targetOrgId })
         });
         const data = await res.json();
@@ -788,7 +788,7 @@ async function openLoginHistoryModal(user) {
         const res = await fetch('/api/admin/users/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'get_login_history', user_id: user.id })
         });
         const data = await res.json();

@@ -369,7 +369,7 @@
                         <label class="admin-form-label">Plan Name *</label>
                         <input type="text" id="cfgPlanName" class="admin-form-input" required>
                     </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px;">
                         <div class="admin-form-group">
                             <label class="admin-form-label">Monthly Price (₹ INR) *</label>
                             <input type="number" id="cfgPlanMonthly" class="admin-form-input" min="0" step="1" required>
@@ -377,6 +377,10 @@
                         <div class="admin-form-group">
                             <label class="admin-form-label">Yearly Price (₹ INR) *</label>
                             <input type="number" id="cfgPlanYearly" class="admin-form-input" min="0" step="1" required>
+                        </div>
+                        <div class="admin-form-group">
+                            <label class="admin-form-label">GST Rate (%) *</label>
+                            <input type="number" id="cfgPlanGstRate" class="admin-form-input" min="0" max="100" step="0.01" placeholder="18.00" required>
                         </div>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">

@@ -59,6 +59,9 @@ function formatCurrency(amount, currency = 'INR') {
 }
 
 function getCsrfHeaders() {
+    if (window.AdminShell && typeof AdminShell.getCsrfHeaders === 'function') {
+        return AdminShell.getCsrfHeaders();
+    }
     const h = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
     if (window.AdminShell && AdminShell.csrfToken) {
         h['X-CSRF-Token'] = AdminShell.csrfToken;
@@ -208,6 +211,74 @@ function buildPaymentQueryParams() {
     return p.toString();
 }
 
+function formatPaymentStatus(status, snapshotVersion) {
+    const s = String(status || '').toLowerCase().trim();
+    const ver = snapshotVersion ? String(snapshotVersion).trim() : '';
+
+    if (s === 'captured') {
+        if (ver === 'v1_inclusive_invoiced' || ver === 'v2_exclusive') {
+            return {
+                label: 'Paid',
+                badgeClass: 'badge-success',
+                isQuarantined: false,
+                isUnverified: false
+            };
+        }
+        if (ver === 'legacy_captured_needs_reconciliation') {
+            return {
+                label: 'Under Reconciliation',
+                badgeClass: 'billing-badge-reconciliation',
+                isQuarantined: true,
+                isUnverified: false
+            };
+        }
+        return {
+            label: 'Unverified',
+            badgeClass: 'billing-badge-unverified',
+            isQuarantined: false,
+            isUnverified: true
+        };
+    }
+
+    const badgeMap = {
+        failed: 'badge-danger',
+        cancelled: 'badge-neutral',
+        created: 'badge-warning',
+        authorized: 'badge-warning',
+        refunded: 'badge-neutral'
+    };
+
+    const label = s ? (s.charAt(0).toUpperCase() + s.slice(1)) : 'Unknown';
+    return {
+        label: label,
+        badgeClass: badgeMap[s] || 'badge-neutral',
+        isQuarantined: false,
+        isUnverified: false
+    };
+}
+
+function hasValidFinancialSnapshot(p) {
+    if (!p) return false;
+    const base = p.base_amount_paise;
+    const tax = p.tax_paise;
+    const rate = p.gst_rate_percent;
+
+    if (base === null || base === undefined || base === '' || isNaN(Number(base))) return false;
+    if (tax === null || tax === undefined || tax === '' || isNaN(Number(tax))) return false;
+    if (rate === null || rate === undefined || rate === '' || isNaN(Number(rate))) return false;
+
+    const numBase = Number(base);
+    const numTax = Number(tax);
+    const numRate = Number(rate);
+
+    if (numBase < 0 || numTax < 0 || numRate < 0 || numRate > 100) return false;
+
+    return true;
+}
+
+window.formatPaymentStatus = formatPaymentStatus;
+window.hasValidFinancialSnapshot = hasValidFinancialSnapshot;
+
 async function loadPayments() {
     const payBody = document.getElementById('billingPaymentsTableBody');
     if (payBody) {
@@ -233,9 +304,7 @@ async function loadPayments() {
                 payBody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--admin-text-muted); padding:24px;">No payment records match the current filters.</td></tr>';
             } else {
                 payBody.innerHTML = rows.map(p => {
-                    const badge = p.status === 'captured' ? 'success'
-                        : (p.status === 'failed' ? 'danger'
-                        : (p.status === 'created' || p.status === 'authorized' ? 'warning' : 'neutral'));
+                    const st = formatPaymentStatus(p.status, p.financial_snapshot_version);
                     return `
                         <tr>
                             <td><strong>#${p.id}</strong></td>
@@ -252,7 +321,7 @@ async function loadPayments() {
                                 <div style="font-size:0.75rem; color:var(--admin-text-muted); text-transform:capitalize; margin-top:2px;">${escapeHtml(p.billing_interval || 'monthly')}</div>
                             </td>
                             <td><strong>${formatCurrency(p.amount, p.currency)}</strong> <span style="font-size:0.72rem; color:var(--admin-text-muted);">${escapeHtml(p.currency || 'INR')}</span></td>
-                            <td><span class="badge badge-${badge}">${escapeHtml(p.status)}</span></td>
+                            <td><span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span></td>
                             <td style="font-size:0.78rem; color:var(--admin-text-muted);">
                                 <div>${p.created_at ? escapeHtml(p.created_at.substring(0, 16)) : '—'}</div>
                                 ${p.verified_at ? `<div style="color:#059669;">Verified: ${escapeHtml(p.verified_at.substring(0, 16))}</div>` : ''}
@@ -346,14 +415,90 @@ window.openPaymentDetail = async function(paymentId) {
             return;
         }
         const p = data.payment;
+        const st = formatPaymentStatus(p.status, p.financial_snapshot_version);
         const auditsHtml = (p.audit_events || []).length > 0
             ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:0.8rem; color:var(--admin-text-muted);">${p.audit_events.map(a => `<li><strong>${escapeHtml(a.action)}</strong> — ${escapeHtml(a.created_at)}</li>`).join('')}</ul>`
             : '<div style="font-size:0.8rem; color:var(--admin-text-muted);">No audit entries recorded for this payment.</div>';
 
+        let quarantineBannerHtml = '';
+        if (st.isQuarantined) {
+            quarantineBannerHtml = `
+                <div class="billing-quarantine-banner">
+                    <div class="billing-quarantine-icon">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    </div>
+                    <div class="billing-quarantine-text">
+                        <strong>Under Reconciliation Notice</strong>
+                        <p>This payment was captured under historical billing logic and requires manual reconciliation before its tax breakdown can be verified.</p>
+                    </div>
+                </div>
+            `;
+        } else if (st.isUnverified) {
+            quarantineBannerHtml = `
+                <div class="billing-unverified-banner">
+                    <div style="flex-shrink:0; margin-top:2px;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    </div>
+                    <div>
+                        <strong style="display:block; font-size:0.875rem; font-weight:700; margin-bottom:2px; color:#334155;">Unverified Snapshot Notice</strong>
+                        <p style="margin:0; font-size:0.8rem; line-height:1.4; color:#64748b;">This captured payment has an unverified financial snapshot. Tax details cannot be confirmed.</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        let financialBreakdownHtml = '';
+        if (hasValidFinancialSnapshot(p)) {
+            const baseInr = Number(p.base_amount_paise) / 100;
+            const taxInr = Number(p.tax_paise) / 100;
+            const rateNum = Number(p.gst_rate_percent);
+            const rateFormatted = (rateNum % 1 === 0 ? rateNum.toFixed(0) : rateNum.toFixed(2)) + '%';
+            const totalInr = (p.amount_paise !== null && p.amount_paise !== undefined && !isNaN(Number(p.amount_paise)))
+                ? Number(p.amount_paise) / 100
+                : Number(p.amount || 0);
+
+            financialBreakdownHtml = `
+                <div class="billing-financial-card">
+                    <div class="billing-financial-title">Financial Breakdown (Captured Snapshot)</div>
+                    <div class="billing-financial-grid">
+                        <div class="billing-financial-cell">
+                            <span>Base Amount</span>
+                            <strong>${formatCurrency(baseInr, p.currency)}</strong>
+                        </div>
+                        <div class="billing-financial-cell">
+                            <span>GST Rate</span>
+                            <strong>${rateFormatted}</strong>
+                        </div>
+                        <div class="billing-financial-cell">
+                            <span>Tax Amount</span>
+                            <strong>${formatCurrency(taxInr, p.currency)}</strong>
+                        </div>
+                        <div class="billing-financial-cell">
+                            <span>Total Amount</span>
+                            <strong style="color:var(--admin-primary);">${formatCurrency(totalInr, p.currency)}</strong>
+                        </div>
+                    </div>
+                </div>
+            `;
+        } else {
+            financialBreakdownHtml = `
+                <div class="billing-financial-card" style="background:#f8fafc;">
+                    <div class="billing-financial-title" style="color:var(--admin-text-muted);">Financial Breakdown</div>
+                    <div style="font-size:0.875rem; color:#64748b; padding:4px 0;">
+                        <strong>Financial Breakdown: Not Available</strong>
+                        <div style="font-size:0.78rem; color:var(--admin-text-muted); margin-top:2px;">Snapshot data is incomplete or unavailable for this record.</div>
+                    </div>
+                </div>
+            `;
+        }
+
         body.innerHTML = `
+            ${quarantineBannerHtml}
+            ${financialBreakdownHtml}
             <div class="billing-detail-grid">
                 <div class="billing-detail-item"><span>Payment ID</span><strong>#${p.id}</strong></div>
-                <div class="billing-detail-item"><span>Status</span><strong>${escapeHtml(p.status)}</strong></div>
+                <div class="billing-detail-item"><span>Status</span><div><span class="badge ${st.badgeClass}">${escapeHtml(st.label)}</span></div></div>
+                <div class="billing-detail-item"><span>Snapshot Version</span><strong style="font-family:monospace; font-size:0.82rem;">${escapeHtml(p.financial_snapshot_version || 'None')}</strong></div>
                 <div class="billing-detail-item"><span>Amount &amp; Currency</span><strong>${formatCurrency(p.amount, p.currency)} (${escapeHtml(p.currency || 'INR')})</strong></div>
                 <div class="billing-detail-item"><span>Plan &amp; Interval</span><strong>${escapeHtml(p.plan_name || '—')} (${escapeHtml(p.billing_interval || 'monthly')})</strong></div>
                 <div class="billing-detail-item"><span>Organization</span><strong>${escapeHtml(p.organization_name)} (${escapeHtml(p.organization_slug)})</strong></div>
@@ -365,7 +510,7 @@ window.openPaymentDetail = async function(paymentId) {
                 <div class="billing-detail-item"><span>Associated Invoice</span><strong>${p.invoice_number ? `${escapeHtml(p.invoice_number)} (${escapeHtml(p.invoice_status)})` : 'None'}</strong></div>
                 <div class="billing-detail-item"><span>Error Info</span><strong>${p.error_code ? `${escapeHtml(p.error_code)}: ${escapeHtml(p.error_description || '')}` : 'None'}</strong></div>
             </div>
-            <div style="background:#f8fafc; border:1px solid var(--admin-card-border,#e2e8f0); border-radius:8px; padding:12px;">
+            <div style="background:#f8fafc; border:1px solid var(--admin-card-border,#e2e8f0); border-radius:8px; padding:12px; margin-top:16px;">
                 <strong style="font-size:0.8rem; text-transform:uppercase; color:var(--admin-text-muted);">Related Billing Audit Events</strong>
                 ${auditsHtml}
             </div>
@@ -430,7 +575,6 @@ async function loadInvoices() {
                             <td style="font-size:0.8rem; color:var(--admin-text-muted);">${i.invoice_date ? escapeHtml(i.invoice_date.substring(0, 10)) : '-'}</td>
                             <td style="text-align:right; white-space:nowrap;">
                                 <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="openInvoiceDetail(${i.id})">Details</button>
-                                <button type="button" class="btn-admin btn-admin-secondary btn-admin-sm" onclick="openEditInvoiceModal(${i.id})">Update</button>
                             </td>
                         </tr>
                     `;
@@ -497,6 +641,9 @@ window.openInvoiceDetail = async function(invoiceId) {
             return;
         }
         const inv = data.invoice;
+        const taxRateDisplay = (inv.tax_rate_percent !== undefined && inv.tax_rate_percent !== null && inv.tax_rate_percent !== '')
+            ? `${Number(inv.tax_rate_percent)}%`
+            : 'Unavailable';
         body.innerHTML = `
             <div class="billing-detail-grid">
                 <div class="billing-detail-item"><span>Invoice Number</span><strong>${escapeHtml(inv.invoice_number)}</strong></div>
@@ -504,6 +651,7 @@ window.openInvoiceDetail = async function(invoiceId) {
                 <div class="billing-detail-item"><span>Organization</span><strong>${escapeHtml(inv.organization_name)}</strong></div>
                 <div class="billing-detail-item"><span>Plan</span><strong>${escapeHtml(inv.plan_name)} (${escapeHtml(inv.billing_interval || '—')})</strong></div>
                 <div class="billing-detail-item"><span>Subtotal (Recorded)</span><strong>${formatCurrency(inv.amount_inr, inv.currency)}</strong></div>
+                <div class="billing-detail-item"><span>Tax Rate (%)</span><strong>${taxRateDisplay}</strong></div>
                 <div class="billing-detail-item"><span>Tax (Recorded)</span><strong>${formatCurrency(inv.tax_inr, inv.currency)}</strong></div>
                 <div class="billing-detail-item"><span>Total Amount</span><strong>${formatCurrency(inv.total_inr, inv.currency)} ${escapeHtml(inv.currency || 'INR')}</strong></div>
                 <div class="billing-detail-item"><span>Issue Date</span><strong>${escapeHtml(inv.created_at || '—')}</strong></div>
@@ -661,8 +809,9 @@ window.openCreatePlanModal = function() {
     document.getElementById('editPlanName').value = '';
     document.getElementById('editPlanDescription').value = '';
     document.getElementById('editPlanFeaturesText').value = 'Embeddable Web Widget\nLead Capture CRM\nMulti-channel support';
-    document.getElementById('editPlanPriceInr').value = '999';
-    document.getElementById('editPlanYearlyPriceInr').value = '9990';
+    document.getElementById('editPlanPriceInr').value = '1999';
+    document.getElementById('editPlanYearlyPriceInr').value = '19990';
+    document.getElementById('editPlanGstRate').value = '';
     document.getElementById('editPlanTrialDays').value = '0';
     document.getElementById('editPlanTrialEligible').value = '0';
     document.getElementById('editPlanMaxAgents').value = '2';
@@ -693,6 +842,7 @@ window.openEditPlanModal = function(planId) {
     document.getElementById('editPlanFeaturesText').value = Array.isArray(feats) ? feats.join('\n') : '';
     document.getElementById('editPlanPriceInr').value = parseFloat(plan.price_inr);
     document.getElementById('editPlanYearlyPriceInr').value = parseFloat(plan.yearly_price_inr || (plan.price_inr * 10));
+    document.getElementById('editPlanGstRate').value = (plan.gst_rate_percent !== undefined && plan.gst_rate_percent !== null) ? plan.gst_rate_percent : '';
     document.getElementById('editPlanTrialDays').value = parseInt(plan.trial_days || 0, 10);
     document.getElementById('editPlanTrialEligible').value = String(plan.trial_eligible || 0);
     document.getElementById('editPlanMaxAgents').value = parseInt(plan.max_agents, 10);
@@ -722,6 +872,13 @@ window.previewPlanChanges = async function() {
     const trialEligible = parseInt(document.getElementById('editPlanTrialEligible').value, 10) || 0;
     const previewBox = document.getElementById('planPreviewBox');
 
+    const rawGst = document.getElementById('editPlanGstRate') ? document.getElementById('editPlanGstRate').value.trim() : '';
+    if (rawGst === '' || isNaN(Number(rawGst)) || !Number.isFinite(Number(rawGst)) || Number(rawGst) < 0 || Number(rawGst) > 100) {
+        AdminShell.showToast('Please enter a valid GST rate between 0% and 100%', 'warning');
+        return;
+    }
+    const gstRate = +(Math.round(Number(rawGst) + 'e+2') + 'e-2');
+
     try {
         const res = await fetch('/api/admin/billing/index.php', {
             method: 'POST',
@@ -732,6 +889,7 @@ window.previewPlanChanges = async function() {
                 name: document.getElementById('editPlanName').value.trim(),
                 price_inr: priceInr,
                 yearly_price_inr: yearlyPriceInr,
+                gst_rate_percent: gstRate,
                 trial_days: trialDays,
                 trial_eligible: trialEligible,
                 max_agents: parseInt(document.getElementById('editPlanMaxAgents').value, 10),
@@ -743,12 +901,16 @@ window.previewPlanChanges = async function() {
         const data = await res.json();
         if (data.success && data.preview && previewBox) {
             const p = data.preview;
+            const previewTaxRate = (p.gst_rate_percent !== undefined && p.gst_rate_percent !== null) ? Number(p.gst_rate_percent) : gstRate;
             previewBox.style.display = 'block';
             previewBox.innerHTML = `
-                <div style="font-weight:700; margin-bottom:4px;">Plan Preview: ${escapeHtml(p.name)}</div>
+                <div style="font-weight:700; margin-bottom:4px;">Plan Preview: ${escapeHtml(p.name)} (${previewTaxRate}% GST)</div>
                 <div>Monthly: ₹${p.price_inr.toLocaleString()} /mo • Yearly: ₹${p.yearly_price_inr.toLocaleString()} /yr (Saves ₹${p.yearly_savings_inr.toLocaleString()} / ${p.yearly_discount_percent}% off)</div>
                 <div style="margin-top:4px;">Trial: ${p.trial_eligible ? `Eligible (${p.trial_days} days)` : 'No free trial (Direct paid checkout)'}</div>
             `;
+        } else if (!data.success && previewBox) {
+            previewBox.style.display = 'block';
+            previewBox.innerHTML = `<div style="color:#b91c1c;">${escapeHtml(data.error || 'Preview failed')}</div>`;
         }
     } catch (_) {
         AdminShell.showToast('Failed to generate preview', 'error');
@@ -772,6 +934,13 @@ window.savePlanChanges = async function() {
     const kbStorageMb = parseInt(document.getElementById('editPlanKbStorage').value, 10);
     const isActive = parseInt(document.getElementById('editPlanActive').value, 10);
 
+    const rawGst = document.getElementById('editPlanGstRate') ? document.getElementById('editPlanGstRate').value.trim() : '';
+    if (rawGst === '' || isNaN(Number(rawGst)) || !Number.isFinite(Number(rawGst)) || Number(rawGst) < 0 || Number(rawGst) > 100) {
+        AdminShell.showToast('Please enter a valid GST rate between 0% and 100%', 'warning');
+        return;
+    }
+    const gstRate = +(Math.round(Number(rawGst) + 'e+2') + 'e-2');
+
     if (!name || isNaN(priceInr) || priceInr < 0 || isNaN(maxAgents) || isNaN(monthlyMessages) || maxTeamMembers < 1 || kbStorageMb < 0) {
         AdminShell.showToast('Please enter valid plan configuration values', 'warning');
         return;
@@ -793,6 +962,7 @@ window.savePlanChanges = async function() {
                 features: featuresList,
                 price_inr: priceInr,
                 yearly_price_inr: isNaN(yearlyPriceInr) ? priceInr * 10 : yearlyPriceInr,
+                gst_rate_percent: gstRate,
                 trial_days: isNaN(trialDays) ? 0 : trialDays,
                 trial_eligible: trialEligible,
                 max_agents: maxAgents,
@@ -883,7 +1053,7 @@ window.saveSubChanges = async function() {
 };
 
 // ==========================================
-// Modal 3: Update Invoice Status (Preserved + CSRF)
+// Modal 3: Update Invoice Status (Locked / Read-Only Guard)
 // ==========================================
 window.openEditInvoiceModal = function(invId) {
     const inv = cachedInvoices.find(i => parseInt(i.id, 10) === parseInt(invId, 10));
@@ -893,7 +1063,20 @@ window.openEditInvoiceModal = function(invId) {
         <strong>${escapeHtml(inv.invoice_number)}</strong> — ₹${Math.round(parseFloat(inv.amount || 0)).toLocaleString('en-IN')}<br>
         <span style="color:var(--admin-text-muted); font-size:0.8rem;">Tenant: ${escapeHtml(inv.organization_name)}</span>
     `;
-    document.getElementById('editInvoiceStatusSelect').value = inv.status || 'paid';
+    const statusSelect = document.getElementById('editInvoiceStatusSelect');
+    if (statusSelect) {
+        statusSelect.value = inv.status || 'paid';
+        statusSelect.disabled = true;
+    }
+    const saveBtn = document.getElementById('btnSaveInvoice');
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.style.display = 'none';
+    }
+    const lockedNotice = document.getElementById('editInvoiceLockedNotice');
+    if (lockedNotice) {
+        lockedNotice.style.display = 'flex';
+    }
     document.getElementById('editInvoiceModal').style.display = 'flex';
 };
 
@@ -902,37 +1085,14 @@ window.closeEditInvoiceModal = function() {
 };
 
 window.saveInvoiceChanges = async function() {
-    const btn = document.getElementById('btnSaveInvoice');
-    const invId = parseInt(document.getElementById('editInvoiceId').value, 10);
-    const status = document.getElementById('editInvoiceStatusSelect').value;
-
-    try {
-        btn.disabled = true;
-        btn.textContent = 'Saving...';
-        const res = await fetch('/api/admin/billing/index.php', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: getCsrfHeaders(),
-            body: JSON.stringify({
-                action: 'update_invoice_status',
-                invoice_id: invId,
-                status: status
-            })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-            AdminShell.showToast(data.error || 'Failed to update invoice status', 'error');
-            return;
-        }
-        AdminShell.showToast(data.message || 'Invoice status updated successfully', 'success');
-        closeEditInvoiceModal();
-        refreshAllBilling();
-    } catch (err) {
-        AdminShell.showToast('Network error while saving invoice status', 'error');
-    } finally {
-        btn.disabled = false;
-        btn.textContent = 'Save Status';
+    // Defensive client-side guard: invoices are immutable legal documents. Abort without dispatching request.
+    AdminShell.showToast('Invoice status transitions are locked. Paid and legal invoices cannot be modified.', 'error');
+    const saveBtn = document.getElementById('btnSaveInvoice');
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.style.display = 'none';
     }
+    return false;
 };
 
 function escapeHtml(str) {

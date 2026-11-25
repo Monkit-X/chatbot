@@ -195,7 +195,7 @@
             <div class="section-header">
                 <span class="section-tag">Transparent Pricing</span>
                 <h2 class="section-title">Simple Plans That Grow With Your Business</h2>
-                <p class="section-desc">Try any plan free for 14 days. No credit card required to start.</p>
+                <p class="section-desc">Start with an explicitly activated 3-day (72-hour) trial on our Free Plan, or select a paid plan. Paid plans proceed directly to paid checkout without a trial.</p>
             </div>
 
             <div class="pricing-switch-wrap">
@@ -203,7 +203,7 @@
                     <button type="button" class="toggle-btn active" id="pricingMonthlyBtn">Monthly Billing</button>
                     <button type="button" class="toggle-btn" id="pricingAnnualBtn">Annual Billing</button>
                 </div>
-                <span class="discount-badge">Save 20%</span>
+                <span class="discount-badge">Save ~17% on Annual</span>
             </div>
 
             <div class="pricing-grid">
@@ -212,23 +212,24 @@
                     <div>
                         <div class="pricing-header">
                             <h3>Free</h3>
-                            <p>For exploring the platform and testing your first chatbot.</p>
+                            <p>3-day (72-hour) trial for exploring the platform and testing your first chatbot. Explicit activation required.</p>
                         </div>
                         <div class="price-tag">
                             <span class="price-currency">₹</span>
                             <span class="price-amount">0</span>
-                            <span class="price-period">/month</span>
+                            <span class="price-period">for 72 hours</span>
+                            <span class="price-gst-subtext" style="display:block; font-size:12px; color:var(--text-muted); margin-top:2px;">(0% GST)</span>
                         </div>
                         <ul class="pricing-features">
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 1 AI Agent</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 200 Messages / month</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 1 Team Member</li>
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 2 MB Knowledge Storage</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 1 MB Knowledge Storage</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Standard Website Widget</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Community Support</li>
                         </ul>
                     </div>
-                    <a href="/signup/?plan=free" class="btn btn-outline choose-plan-btn" data-plan="free">Get Started Free</a>
+                    <a href="/signup/?action=trial" class="btn btn-outline choose-plan-btn" data-plan="free">Start 3-Day Free Trial</a>
                 </div>
 
                 <!-- Starter Plan -->
@@ -236,24 +237,25 @@
                     <div>
                         <div class="pricing-header">
                             <h3>Starter</h3>
-                            <p>Essential tools for growing teams and startups</p>
+                            <p>Essential tools for growing teams and startups. Direct paid checkout, no trial.</p>
                         </div>
                         <div class="price-tag">
                             <span class="price-currency">₹</span>
-                            <span class="price-amount" id="priceStarter">999</span>
+                            <span class="price-amount" id="priceStarter">1,999</span>
                             <span class="price-period price-period-text">/month</span>
+                            <span class="price-gst-subtext" style="display:block; font-size:12px; color:var(--text-muted); margin-top:2px;">(incl. 18% GST)</span>
                         </div>
                         <ul class="pricing-features">
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 2 AI Agents</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 5,000 Messages / month</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 3 Team Members</li>
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 10 MB Knowledge Storage</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 25 MB Knowledge Storage</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Custom Branding & Widget</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Webhook Integrations</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Standard Support</li>
                         </ul>
                     </div>
-                    <a href="/signup/?plan=starter" class="btn btn-outline choose-plan-btn" data-plan="starter">Choose Starter</a>
+                    <a href="/signup/?plan=starter" class="btn btn-outline choose-plan-btn" data-plan="starter">Purchase Starter</a>
                 </div>
 
                 <!-- Pro Plan (Featured) -->
@@ -262,24 +264,25 @@
                     <div>
                         <div class="pricing-header">
                             <h3>Pro</h3>
-                            <p>Advanced AI workflows, automation, and deep analytics</p>
+                            <p>Advanced AI workflows, automation, and deep analytics. Direct paid checkout, no trial.</p>
                         </div>
                         <div class="price-tag">
                             <span class="price-currency">₹</span>
                             <span class="price-amount" id="pricePro">2,499</span>
                             <span class="price-period price-period-text">/month</span>
+                            <span class="price-gst-subtext" style="display:block; font-size:12px; color:var(--text-muted); margin-top:2px;">(incl. 18% GST)</span>
                         </div>
                         <ul class="pricing-features">
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 4 AI Agents</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 10 AI Agents</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 25,000 Messages / month</li>
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 5 Team Members</li>
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 50 MB Knowledge Storage</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 15 Team Members</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 250 MB Knowledge Storage</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Automation Engine & Triggers</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Advanced Analytics & Exports</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Priority Email Support</li>
                         </ul>
                     </div>
-                    <!-- <a href="/signup/?plan=pro" class="btn btn-primary choose-plan-btn" data-plan="pro">Choose Pro</a> -->
+                    <a href="/signup/?plan=pro" class="btn btn-primary choose-plan-btn" data-plan="pro">Purchase Pro</a>
                 </div>
 
                 <!-- Enterprise Plan -->
@@ -287,26 +290,28 @@
                     <div>
                         <div class="pricing-header">
                             <h3>Enterprise</h3>
-                            <p>Unlimited scale, custom security, and dedicated API capacity</p>
+                            <p>Unlimited scale, custom security, and dedicated API capacity. Direct paid checkout, no trial.</p>
                         </div>
                         <div class="price-tag">
                             <span class="price-currency">₹</span>
                             <span class="price-amount" id="priceEnterprise">7,999</span>
                             <span class="price-period price-period-text">/month</span>
+                            <span class="price-gst-subtext" style="display:block; font-size:12px; color:var(--text-muted); margin-top:2px;">(incl. 18% GST)</span>
                         </div>
                         <ul class="pricing-features">
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 5 AI Agents</li>
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 49,990 Messages / month</li>
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 5 Team Members</li>
-                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 50 MB Knowledge Storage</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 50 AI Agents</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 50,000 Messages / month</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Unlimited Team Members</li>
+                            <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 1 GB Knowledge Storage</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Custom Integrations & REST API</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> Business Hours Routing</li>
                             <li><span class="check-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span> 24/7 Priority SLA Support</li>
                         </ul>
                     </div>
-                    <a href="/signup/?plan=enterprise" class="btn btn-outline choose-plan-btn" data-plan="enterprise">Choose Enterprise</a>
+                    <a href="/signup/?plan=enterprise" class="btn btn-outline choose-plan-btn" data-plan="enterprise">Purchase Enterprise</a>
                 </div>
             </div>
+            <p class="pricing-tax-note" style="text-align:center; font-size:13px; color:var(--text-muted); margin-top:24px;">* All plan prices are in INR. Applicable GST is calculated at checkout based on the configured plan tax rate.</p>
         </div>
     </section>
 

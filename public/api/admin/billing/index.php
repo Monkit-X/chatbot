@@ -85,10 +85,39 @@ try {
 
         $action = (string) ($input['action'] ?? '');
 
+        if (!function_exists('validateGstRateInput')) {
+            function validateGstRateInput(mixed $rawInput, string $context = 'GST rate'): float {
+                if ($rawInput === null || (is_string($rawInput) && trim($rawInput) === '')) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => "{$context} cannot be null or empty."]);
+                    exit;
+                }
+                if (!is_numeric($rawInput)) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => "{$context} must be a numeric value between 0% and 100%."]);
+                    exit;
+                }
+                $num = (float) $rawInput;
+                if (!is_finite($num) || $num < 0.0 || $num > 100.0) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => "{$context} must be a finite number between 0% and 100%."]);
+                    exit;
+                }
+                return round($num, 2);
+            }
+        }
+
         // ---------------------------------------------------------------------
         // Action: Preview Plan (Dry Run without DB mutation)
         // ---------------------------------------------------------------------
         if ($action === 'preview_plan') {
+            if (!array_key_exists('gst_rate_percent', $input)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'GST rate percentage is required for plan preview.']);
+                exit;
+            }
+            $gstRate = validateGstRateInput($input['gst_rate_percent'], 'GST rate');
+
             $name = trim((string) ($input['name'] ?? 'Custom Plan'));
             $priceInr = max(0.0, (float) ($input['price_inr'] ?? 0.0));
             $yearlyPriceInr = max(0.0, (float) ($input['yearly_price_inr'] ?? 0.0));
@@ -106,6 +135,7 @@ try {
                     'name' => $name,
                     'price_inr' => $priceInr,
                     'yearly_price_inr' => $yearlyPriceInr,
+                    'gst_rate_percent' => $gstRate,
                     'yearly_savings_inr' => $yearlySavings,
                     'yearly_discount_percent' => $yearlyDiscountPct,
                     'trial_days' => $trialDays,
@@ -160,14 +190,34 @@ try {
                 exit;
             }
 
-            // Verify plan exists and inspect slug
-            $stmtSlug = $pdo->prepare('SELECT id, slug FROM plans WHERE id = ? LIMIT 1');
+            // Verify plan exists and inspect slug, name, gst_rate_percent
+            $stmtSlug = $pdo->prepare('SELECT id, slug, name, gst_rate_percent FROM plans WHERE id = ? LIMIT 1');
             $stmtSlug->execute([$planId]);
             $existingPlan = $stmtSlug->fetch();
             if (!$existingPlan) {
                 http_response_code(404);
                 echo json_encode(['success' => false, 'error' => 'Plan not found']);
                 exit;
+            }
+
+            // Strict GST validation for update_plan
+            if (array_key_exists('gst_rate_percent', $input)) {
+                $gstRate = validateGstRateInput($input['gst_rate_percent'], 'GST rate');
+            } else {
+                // Key omitted: validate and preserve existing stored rate
+                $storedRate = $existingPlan['gst_rate_percent'] ?? null;
+                if ($storedRate === null || (is_string($storedRate) && trim($storedRate) === '') || !is_numeric($storedRate)) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => "Plan '{$existingPlan['name']}' has no valid stored GST rate. An explicit valid GST rate between 0% and 100% is required."]);
+                    exit;
+                }
+                $numStored = (float) $storedRate;
+                if (!is_finite($numStored) || $numStored < 0.0 || $numStored > 100.0) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => "Stored GST rate for plan '{$existingPlan['name']}' is invalid. An explicit valid GST rate between 0% and 100% is required."]);
+                    exit;
+                }
+                $gstRate = round($numStored, 2);
             }
 
             $planSlug = strtolower((string) $existingPlan['slug']);
@@ -212,6 +262,7 @@ try {
                     yearly_price_inr = ?,
                     price_paise = ?,
                     yearly_price_paise = ?,
+                    gst_rate_percent = ?,
                     trial_days = ?,
                     trial_eligible = ?,
                     max_agents = ?,
@@ -236,6 +287,7 @@ try {
                 $yearlyPriceInr,
                 $pricePaise,
                 $yearlyPricePaise,
+                $gstRate,
                 $trialDays,
                 $trialEligible,
                 $maxAgents,
@@ -265,6 +317,7 @@ try {
                     'plan_name' => $name,
                     'price_inr' => $priceInr,
                     'yearly_price_inr' => $yearlyPriceInr,
+                    'gst_rate_percent' => $gstRate,
                     'trial_days' => $trialDays,
                     'trial_eligible' => $trialEligible,
                     'max_agents' => $maxAgents,
@@ -327,6 +380,13 @@ try {
         // Action: Create New Pricing Plan
         // ---------------------------------------------------------------------
         if ($action === 'create_plan') {
+            if (!array_key_exists('gst_rate_percent', $input)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'GST rate percentage is required to create a plan.']);
+                exit;
+            }
+            $gstRate = validateGstRateInput($input['gst_rate_percent'], 'GST rate');
+
             $name = trim((string) ($input['name'] ?? ''));
             $slug = trim((string) ($input['slug'] ?? ''));
             if ($slug === '' && $name !== '') {
@@ -394,14 +454,14 @@ try {
             $stmtInsert = $pdo->prepare('
                 INSERT INTO plans (
                     name, slug, description, price_inr, yearly_price_inr, price_paise, yearly_price_paise,
-                    billing_interval, trial_days, trial_eligible, max_agents, monthly_messages_quota,
+                    gst_rate_percent, billing_interval, trial_days, trial_eligible, max_agents, monthly_messages_quota,
                     max_team_members, kb_storage_limit_mb, features,
                     allow_widget_customization, allow_lead_capture, allow_human_handover,
                     allow_support_tickets, allow_chat_translation, allow_advanced_analytics,
                     is_active, sort_order, created_at, updated_at
                 ) VALUES (
                     ?, ?, ?, ?, ?, ?, ?,
-                    "monthly", ?, ?, ?, ?,
+                    ?, "monthly", ?, ?, ?, ?,
                     ?, ?, ?,
                     ?, ?, ?,
                     ?, ?, ?,
@@ -416,6 +476,7 @@ try {
                 $yearlyPriceInr,
                 $pricePaise,
                 $yearlyPricePaise,
+                $gstRate,
                 $trialDays,
                 $trialEligible,
                 $maxAgents,
@@ -446,7 +507,8 @@ try {
                     'plan_name' => $name,
                     'slug' => $slug,
                     'price_inr' => $priceInr,
-                    'yearly_price_inr' => $yearlyPriceInr
+                    'yearly_price_inr' => $yearlyPriceInr,
+                    'gst_rate_percent' => $gstRate
                 ]),
                 $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
             ]);
@@ -671,43 +733,42 @@ try {
         }
 
         // ---------------------------------------------------------------------
-        // Action: Override Invoice Status
+        // Action: Override Invoice Status (Strict Read-Only Fail-Closed Guard)
         // ---------------------------------------------------------------------
         if ($action === 'update_invoice_status') {
+            AdminAuth::requireSuperAdmin();
+            AdminAuth::requireCsrfToken();
+
             $invoiceId = (int) ($input['invoice_id'] ?? 0);
             $newStatus = (string) ($input['status'] ?? '');
 
-            $allowedInvoiceStatuses = ['paid', 'pending', 'void'];
-            if ($invoiceId <= 0 || !in_array($newStatus, $allowedInvoiceStatuses, true)) {
+            if ($invoiceId <= 0) {
                 http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'Valid invoice ID and status (paid, pending, void) are required']);
+                echo json_encode(['success' => false, 'error' => 'Valid invoice ID is required']);
                 exit;
             }
 
-            $stmtUpdateInv = $pdo->prepare('
-                UPDATE billing_invoices 
-                SET status = ?, updated_at = NOW()
-                WHERE id = ?
+            $stmtInv = $pdo->prepare('
+                SELECT i.*, p.status AS payment_status, p.financial_snapshot_version
+                FROM billing_invoices i
+                LEFT JOIN billing_payments p ON p.id = i.payment_id
+                WHERE i.id = ?
+                LIMIT 1
             ');
-            $stmtUpdateInv->execute([$newStatus, $invoiceId]);
+            $stmtInv->execute([$invoiceId]);
+            $invoice = $stmtInv->fetch(PDO::FETCH_ASSOC);
 
-            // Audit log
-            $stmtAudit = $pdo->prepare('
-                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
-                VALUES (NULL, NULL, "admin_override_invoice_status", "invoice", ?, ?, ?, NOW())
-            ');
-            $stmtAudit->execute([
-                $invoiceId,
-                json_encode([
-                    'admin_id' => AdminAuth::adminId(),
-                    'new_status' => $newStatus
-                ]),
-                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
-            ]);
+            if (!$invoice) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => 'Invoice record not found.']);
+                exit;
+            }
 
+            $decision = AdminBillingService::validateInvoiceStatusTransition($invoice, $newStatus);
+            http_response_code($decision['http_code'] ?? 422);
             echo json_encode([
-                'success' => true,
-                'message' => "Invoice status set to {$newStatus}"
+                'success' => false,
+                'error' => $decision['error'] ?? 'Administrative status transitions are not permitted for this invoice.'
             ]);
             exit;
         }

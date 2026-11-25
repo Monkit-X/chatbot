@@ -44,6 +44,9 @@ try {
         $esc = static fn($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
         $cur = strtoupper((string) ($inv['currency'] ?? 'INR'));
         $sym = $cur === 'INR' ? '₹' : ($cur . ' ');
+        $taxLabel = (isset($inv['tax_rate_percent']) && $inv['tax_rate_percent'] !== null && $inv['tax_rate_percent'] !== '')
+            ? ('Tax (' . (float) $inv['tax_rate_percent'] . '% GST)')
+            : 'Tax (Rate Unavailable)';
         echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Invoice ' . $esc($inv['invoice_number']) . '</title>'
             . '<style>body{font-family:Inter,system-ui,sans-serif;color:#0f172a;padding:36px;max-width:740px;margin:auto;background:#fff;}'
             . '.head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #e2e8f0;padding-bottom:18px;margin-bottom:24px;}'
@@ -58,7 +61,7 @@ try {
             . '<strong>Customer:</strong> ' . $esc($inv['customer_name'] ?: '—') . ($inv['customer_email'] ? ' &lt;' . $esc($inv['customer_email']) . '&gt;' : '') . '<br>'
             . '<strong>Issue Date:</strong> ' . $esc($inv['created_at']) . '<br>'
             . '<strong>Razorpay Order ID:</strong> ' . $esc($inv['razorpay_order_id'] ?: '—') . ' | <strong>Payment ID:</strong> ' . $esc($inv['razorpay_payment_id'] ?: '—') . '</div>'
-            . '<table><thead><tr><th>Plan / Item</th><th>Cycle</th><th class="right">Amount</th><th class="right">Tax (Recorded)</th><th class="right">Total</th></tr></thead>'
+            . '<table><thead><tr><th>Plan / Item</th><th>Cycle</th><th class="right">Amount</th><th class="right">' . $esc($taxLabel) . '</th><th class="right">Total</th></tr></thead>'
             . '<tbody><tr><td>' . $esc($inv['plan_name']) . '</td><td>' . $esc($inv['billing_interval'] ?: '—') . '</td>'
             . '<td class="right">' . $sym . number_format((float) $inv['amount_inr'], 2) . '</td>'
             . '<td class="right">' . $sym . number_format((float) $inv['tax_inr'], 2) . '</td>'

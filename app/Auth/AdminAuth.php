@@ -155,7 +155,9 @@ class AdminAuth
             return;
         }
 
-        $token = $token ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));
+        if ($token === null || $token === '') {
+            $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));
+        }
         if (!self::validateCsrfToken($token)) {
             http_response_code(403);
             header('Content-Type: application/json');

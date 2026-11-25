@@ -64,8 +64,8 @@ try {
             exit;
         }
 
-        // Enforce: Exactly one trial per customer/organization
-        if ((int) $org['trial_used'] === 1) {
+        // Enforce: Exactly one trial per customer/organization (persistent check)
+        if ((int) ($org['trial_used'] ?? 0) === 1 || !empty($org['trial_activated_at'])) {
             $pdo->rollBack();
             http_response_code(409);
             echo json_encode([
@@ -79,7 +79,7 @@ try {
 
         // Check current subscription status
         $stmtSub = $pdo->prepare('
-            SELECT os.id, os.plan_id, os.status, os.trial_ends_at, p.slug AS plan_slug, p.price_paise
+            SELECT os.id, os.plan_id, os.status, os.trial_activated_at, os.trial_ends_at, p.slug AS plan_slug, p.price_paise
             FROM organization_subscriptions os
             JOIN plans p ON p.id = os.plan_id
             WHERE os.organization_id = :org_id
@@ -88,6 +88,39 @@ try {
         ');
         $stmtSub->execute([':org_id' => $organizationId]);
         $sub = $stmtSub->fetch(PDO::FETCH_ASSOC);
+
+        // Enforce trial history even if subscription row retained prior trial timestamps without org flag
+        if (
+            $sub && (
+                !empty($sub['trial_activated_at']) ||
+                !empty($sub['trial_ends_at']) ||
+                ($sub['plan_slug'] === 'free' && in_array(strtolower((string) $sub['status']), ['expired', 'canceled', 'suspended'], true))
+            )
+        ) {
+            if ($sub['status'] === 'trialing' && !empty($sub['trial_ends_at']) && strtotime($sub['trial_ends_at']) > time()) {
+                $pdo->rollBack();
+                http_response_code(409);
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Your 72-hour free trial is already active.',
+                    'code' => 'TRIAL_ALREADY_ACTIVE',
+                    'trial_ends_at' => $sub['trial_ends_at']
+                ]);
+                exit;
+            }
+
+            $pdo->prepare('UPDATE organizations SET trial_used = 1, updated_at = NOW() WHERE id = :org_id AND trial_used = 0')
+                ->execute([':org_id' => $organizationId]);
+            $pdo->commit();
+            http_response_code(409);
+            echo json_encode([
+                'success' => false,
+                'error' => 'Your organization has already used its one-time 72-hour free trial. Please purchase a paid plan to continue.',
+                'code' => 'TRIAL_ALREADY_USED',
+                'trial_used' => true
+            ]);
+            exit;
+        }
 
         // Disallow trial activation if already on an active paid plan
         if ($sub && $sub['status'] === 'active' && (int)$sub['price_paise'] > 0) {

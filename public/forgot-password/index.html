@@ -4,10 +4,55 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Forgot Password | Monk IT X</title>
-    <meta name="description" content="Reset your Monk IT X password securely.">
+    <meta name="description" content="Reset your Monk IT X password securely using Email OTP verification.">
     <link rel="stylesheet" href="/login/css/login.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <style>
+        .step-view[hidden] {
+            display: none !important;
+        }
+        .step-progress {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        .step-pill {
+            height: 6px;
+            width: 36px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            transition: background-color 0.2s ease, width 0.2s ease;
+        }
+        .step-pill.active {
+            width: 48px;
+            background: var(--primary);
+        }
+        .step-pill.done {
+            background: #10b981;
+        }
+        .text-link-btn {
+            background: none;
+            border: none;
+            color: var(--primary);
+            font-family: inherit;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 6px 8px;
+            border-radius: 8px;
+        }
+        .text-link-btn:hover {
+            text-decoration: underline;
+            background: rgba(79, 70, 229, 0.06);
+        }
+        .auth-input:user-invalid,
+        .otp-input-code:user-invalid {
+            border-color: #dc2626;
+        }
+    </style>
 </head>
 <body>
 
@@ -17,7 +62,7 @@
         <div class="bg-ambient-shape-2" aria-hidden="true"></div>
 
         <div class="auth-card-centered auth-card">
-            
+
             <!-- Brand Header -->
             <div class="card-brand-header">
                 <a href="/login/" style="text-decoration: none; display: flex; align-items: center; gap: 10px;">
@@ -36,16 +81,23 @@
                 </a>
             </div>
 
-            <!-- VIEW 1: Forgot Password Request Form (Image 2 - Step 2) -->
-            <div id="forgotFormView">
+            <!-- Step Indicator -->
+            <div class="step-progress" aria-label="Password reset progress">
+                <span id="pillStep1" class="step-pill active" aria-current="step"></span>
+                <span id="pillStep2" class="step-pill"></span>
+                <span id="pillStep3" class="step-pill"></span>
+            </div>
+
+            <!-- STEP 1: Enter Registered Email -->
+            <section id="forgotFormView" class="step-view" aria-labelledby="step1Heading">
                 <div class="card-header-block">
-                    <h2 class="card-title">Forgot your password?</h2>
-                    <p class="card-subtitle">No worries! Enter your email and we'll send you a link to reset your password.</p>
+                    <h2 id="step1Heading" class="card-title" tabindex="-1">Forgot your password?</h2>
+                    <p class="card-subtitle">Enter your registered email address and we'll send you a 6-digit OTP to verify your identity.</p>
                 </div>
 
-                <form id="forgotForm" novalidate>
+                <form id="forgotForm" method="POST" novalidate>
                     <div class="form-group">
-                        <label for="email">Email</label>
+                        <label for="email">Registered Email <span aria-hidden="true">*</span></label>
                         <div class="input-wrap">
                             <span class="input-icon-left" aria-hidden="true">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -60,20 +112,25 @@
                                 class="auth-input"
                                 placeholder="Enter your registered email"
                                 autocomplete="email"
+                                autocorrect="off"
+                                autocapitalize="none"
+                                spellcheck="false"
+                                enterkeyhint="next"
+                                aria-invalid="false"
                                 required
                             >
                         </div>
                     </div>
 
-                    <button type="submit" id="sendResetBtn" class="btn-primary-gradient" style="margin-top: 24px;">
-                        <span>Send Reset Link</span>
-                        <svg class="btn-arrow-icon" viewBox="0 0 24 24">
+                    <button type="submit" id="sendOtpBtn" class="btn-primary-gradient" style="margin-top: 24px;">
+                        <span>Send OTP</span>
+                        <svg class="btn-arrow-icon" viewBox="0 0 24 24" aria-hidden="true">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                             <polyline points="12 5 19 12 12 19"></polyline>
                         </svg>
                     </button>
 
-                    <div id="statusMsg" class="auth-status-msg" hidden></div>
+                    <div id="statusMsg1" class="auth-status-msg" role="status" aria-live="polite" hidden></div>
                 </form>
 
                 <div style="margin-top: 24px; text-align: center;">
@@ -81,39 +138,219 @@
                         <span>← Back to Sign In</span>
                     </a>
                 </div>
-            </div>
+            </section>
 
-            <!-- VIEW 2: Email Sent Confirmation (Image 2 - Step 3) -->
-            <div id="emailSentView" style="display: none; text-align: center;">
-                <div class="illustration-circle-box blue">
-                    <svg viewBox="0 0 48 48" fill="none">
-                        <!-- Envelope -->
-                        <rect x="6" y="10" width="36" height="26" rx="4" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2.5"/>
-                        <path d="M6 14L24 26L42 14" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                        <!-- Badge Checkmark -->
-                        <circle cx="34" cy="32" r="9" fill="#4f46e5" stroke="#ffffff" stroke-width="2.5"/>
-                        <path d="M30 32L33 35L38 29" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <!-- STEP 2: Verify Email OTP -->
+            <section id="otpVerifyView" class="step-view" aria-labelledby="step2Heading" hidden>
+                <div style="text-align: center;">
+                    <div class="illustration-circle-box blue" style="width: 68px; height: 68px; margin-bottom: 14px;">
+                        <svg viewBox="0 0 48 48" fill="none" style="width: 36px; height: 36px;" aria-hidden="true">
+                            <rect x="6" y="10" width="36" height="26" rx="4" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2.5"/>
+                            <path d="M6 14L24 26L42 14" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+
+                    <h2 id="step2Heading" class="card-title" tabindex="-1">Verify your OTP</h2>
+                    <p id="otpSentBanner" class="card-subtitle" style="margin-top: 8px;">
+                        If an account exists with this email, an OTP has been sent.
+                    </p>
+                    <p style="margin: 6px 0 0; font-size: 13.5px;">
+                        <span id="targetEmailDisplay" class="highlighted-email-text"></span>
+                    </p>
+                </div>
+
+                <form id="otpVerifyForm" method="POST" novalidate style="margin-top: 18px;">
+                    <div class="otp-box" style="margin-top: 0;">
+                        <label for="otpInput" style="display: block; font-size: 13.5px; font-weight: 600; color: #0f172a; margin-bottom: 10px;">
+                            Enter 6-Digit Email OTP <span aria-hidden="true">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            id="otpInput"
+                            name="otp_code"
+                            class="otp-input-code"
+                            maxlength="6"
+                            minlength="6"
+                            pattern="\d{6}"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            autocorrect="off"
+                            autocapitalize="none"
+                            spellcheck="false"
+                            enterkeyhint="done"
+                            placeholder="------"
+                            aria-describedby="otpHelpText"
+                            aria-invalid="false"
+                            required
+                        >
+                        <p id="otpHelpText" style="margin: 0 0 14px; font-size: 12px; color: var(--text-muted);">
+                            Code expires in 5 minutes · Up to 3 attempts allowed
+                        </p>
+
+                        <button type="submit" id="verifyOtpBtn" class="btn-primary-gradient" style="height: 46px; font-size: 14.5px;">
+                            <span>Verify OTP</span>
+                            <svg class="btn-arrow-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                                <polyline points="12 5 19 12 12 19"></polyline>
+                            </svg>
+                        </button>
+
+                        <div class="resend-link-wrap">
+                            Didn't receive the code?
+                            <button type="button" id="resendOtpBtn">Resend OTP</button>
+                            <span id="cooldownTimer" style="display: none;"> (wait <span id="cooldownSeconds">60</span>s)</span>
+                        </div>
+                    </div>
+
+                    <div id="statusMsg2" class="auth-status-msg" role="status" aria-live="polite" hidden></div>
+                </form>
+
+                <div style="margin-top: 18px; text-align: center;">
+                    <button type="button" id="changeEmailBtn" class="text-link-btn">← Use a different email</button>
+                </div>
+            </section>
+
+            <!-- STEP 3: Set New Password (Shown strictly AFTER backend OTP verification) -->
+            <section id="resetPasswordView" class="step-view" aria-labelledby="step3Heading" hidden>
+                <div class="card-header-block">
+                    <h2 id="step3Heading" class="card-title" tabindex="-1">Set new password</h2>
+                    <p class="card-subtitle">OTP verified for <span id="verifiedEmailDisplay" class="highlighted-email-text"></span>. Enter your new password below.</p>
+                </div>
+
+                <form id="resetPasswordForm" method="POST" novalidate>
+                    <div class="form-group">
+                        <label for="newPassword">New Password <span aria-hidden="true">*</span></label>
+                        <div class="input-wrap">
+                            <span class="input-icon-left" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                            </span>
+                            <input
+                                type="password"
+                                id="newPassword"
+                                name="password"
+                                class="auth-input has-toggle"
+                                placeholder="Enter new password"
+                                autocomplete="new-password"
+                                minlength="8"
+                                aria-describedby="pwdChecklist"
+                                aria-invalid="false"
+                                enterkeyhint="next"
+                                required
+                            >
+                            <button type="button" id="togglePasswordBtn1" class="password-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show password">
+                                <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                                <svg class="eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" style="display:none;">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <ul id="pwdChecklist" class="pwd-checklist" aria-label="Password Requirements">
+                        <li id="reqLength" class="pwd-checklist-item">
+                            <span class="check-icon-circle" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            </span>
+                            <span>Minimum 8 characters</span>
+                        </li>
+                        <li id="reqLetter" class="pwd-checklist-item">
+                            <span class="check-icon-circle" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            </span>
+                            <span>At least one letter</span>
+                        </li>
+                        <li id="reqNumber" class="pwd-checklist-item">
+                            <span class="check-icon-circle" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            </span>
+                            <span>At least one number</span>
+                        </li>
+                        <li id="reqSpecial" class="pwd-checklist-item">
+                            <span class="check-icon-circle" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            </span>
+                            <span>At least one special character</span>
+                        </li>
+                    </ul>
+
+                    <div class="form-group">
+                        <label for="confirmPassword">Confirm New Password <span aria-hidden="true">*</span></label>
+                        <div class="input-wrap">
+                            <span class="input-icon-left" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                            </span>
+                            <input
+                                type="password"
+                                id="confirmPassword"
+                                name="confirm_password"
+                                class="auth-input has-toggle"
+                                placeholder="Confirm new password"
+                                autocomplete="new-password"
+                                minlength="8"
+                                aria-invalid="false"
+                                enterkeyhint="done"
+                                required
+                            >
+                            <button type="button" id="togglePasswordBtn2" class="password-toggle-btn" aria-label="Show password" aria-pressed="false" title="Show password">
+                                <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                                <svg class="eye-off-icon" viewBox="0 0 24 24" aria-hidden="true" style="display:none;">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="resetPasswordBtn" class="btn-primary-gradient" style="margin-top: 24px;">
+                        <span>Reset Password</span>
+                        <svg class="btn-arrow-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                    </button>
+
+                    <div id="statusMsg3" class="auth-status-msg" role="status" aria-live="polite" hidden></div>
+                </form>
+            </section>
+
+            <!-- STEP 4: Password Reset Success View -->
+            <section id="resetSuccessView" class="step-view" aria-labelledby="step4Heading" style="text-align: center;" hidden>
+                <div class="illustration-circle-box green">
+                    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                        <circle cx="24" cy="24" r="20" fill="#ecfdf5" stroke="#10b981" stroke-width="2.5"/>
+                        <path d="M14 24L21 31L34 17" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </div>
 
-                <h2 class="card-title">Check your email</h2>
-                <p class="card-subtitle" style="margin-top: 8px;">
-                    We've sent a password reset link to <br>
-                    <span id="targetEmailDisplay" class="highlighted-email-text">user@company.com</span>
+                <h2 id="step4Heading" class="card-title" tabindex="-1">Password reset successfully!</h2>
+                <p id="successMsgText" class="card-subtitle" style="margin-top: 8px; margin-bottom: 14px;">
+                    Password reset successfully. Please log in with your new password.
                 </p>
-
-                <p class="sent-footer-note">
-                    The link will expire in 30 minutes.<br>Please check your inbox (and spam folder).
+                <p class="sent-footer-note" style="margin-top: 0;">
+                    Redirecting to Sign In in <span id="redirectSeconds">3</span>s...
                 </p>
 
                 <a href="/login/" class="btn-primary-gradient" style="text-decoration: none; height: 48px;">
-                    <span>Back to Sign In</span>
-                    <svg class="btn-arrow-icon" viewBox="0 0 24 24">
+                    <span>Go to Sign In</span>
+                    <svg class="btn-arrow-icon" viewBox="0 0 24 24" aria-hidden="true">
                         <line x1="5" y1="12" x2="19" y2="12"></line>
                         <polyline points="12 5 19 12 12 19"></polyline>
                     </svg>
                 </a>
-            </div>
+            </section>
 
         </div>
     </div>
@@ -121,58 +358,397 @@
     <script>
         (() => {
             'use strict';
+
+            const forgotFormView = document.getElementById('forgotFormView');
+            const otpVerifyView = document.getElementById('otpVerifyView');
+            const resetPasswordView = document.getElementById('resetPasswordView');
+            const resetSuccessView = document.getElementById('resetSuccessView');
+
+            const pillStep1 = document.getElementById('pillStep1');
+            const pillStep2 = document.getElementById('pillStep2');
+            const pillStep3 = document.getElementById('pillStep3');
+
             const forgotForm = document.getElementById('forgotForm');
             const emailInput = document.getElementById('email');
-            const sendResetBtn = document.getElementById('sendResetBtn');
-            const statusMsg = document.getElementById('statusMsg');
-            const forgotFormView = document.getElementById('forgotFormView');
-            const emailSentView = document.getElementById('emailSentView');
-            const targetEmailDisplay = document.getElementById('targetEmailDisplay');
+            const sendOtpBtn = document.getElementById('sendOtpBtn');
+            const statusMsg1 = document.getElementById('statusMsg1');
 
-            function setStatus(text, type = '') {
-                statusMsg.hidden = !text;
-                statusMsg.textContent = text;
-                statusMsg.className = 'auth-status-msg' + (type ? ` ${type}` : '');
+            const otpVerifyForm = document.getElementById('otpVerifyForm');
+            const otpInput = document.getElementById('otpInput');
+            const verifyOtpBtn = document.getElementById('verifyOtpBtn');
+            const resendOtpBtn = document.getElementById('resendOtpBtn');
+            const cooldownTimer = document.getElementById('cooldownTimer');
+            const cooldownSecondsSpan = document.getElementById('cooldownSeconds');
+            const changeEmailBtn = document.getElementById('changeEmailBtn');
+            const targetEmailDisplay = document.getElementById('targetEmailDisplay');
+            const otpSentBanner = document.getElementById('otpSentBanner');
+            const statusMsg2 = document.getElementById('statusMsg2');
+
+            const resetPasswordForm = document.getElementById('resetPasswordForm');
+            const verifiedEmailDisplay = document.getElementById('verifiedEmailDisplay');
+            const newPasswordInput = document.getElementById('newPassword');
+            const confirmPasswordInput = document.getElementById('confirmPassword');
+            const resetPasswordBtn = document.getElementById('resetPasswordBtn');
+            const statusMsg3 = document.getElementById('statusMsg3');
+
+            const reqLength = document.getElementById('reqLength');
+            const reqLetter = document.getElementById('reqLetter');
+            const reqNumber = document.getElementById('reqNumber');
+            const reqSpecial = document.getElementById('reqSpecial');
+
+            const successMsgText = document.getElementById('successMsgText');
+            const redirectSecondsSpan = document.getElementById('redirectSeconds');
+
+            let activeEmail = '';
+            let cooldownInterval = null;
+            let redirectInterval = null;
+
+            function setStatus(el, text, type = '') {
+                if (!el) return;
+                el.hidden = !text;
+                el.textContent = text;
+                el.className = 'auth-status-msg' + (type ? ` ${type}` : '');
             }
 
+            function updateProgress(step) {
+                const pills = [pillStep1, pillStep2, pillStep3];
+                pills.forEach((pill, index) => {
+                    if (!pill) return;
+                    const pillNum = index + 1;
+                    pill.classList.remove('active', 'done');
+                    pill.removeAttribute('aria-current');
+                    if (step === 4 || pillNum < step) {
+                        pill.classList.add('done');
+                    } else if (pillNum === step) {
+                        pill.classList.add('active');
+                        pill.setAttribute('aria-current', 'step');
+                    }
+                });
+            }
+
+            function showView(step) {
+                forgotFormView.hidden = step !== 1;
+                otpVerifyView.hidden = step !== 2;
+                resetPasswordView.hidden = step !== 3;
+                resetSuccessView.hidden = step !== 4;
+                updateProgress(step);
+
+                if (step === 1 && emailInput) {
+                    emailInput.focus();
+                } else if (step === 2 && otpInput) {
+                    otpInput.focus();
+                } else if (step === 3 && newPasswordInput) {
+                    newPasswordInput.focus();
+                } else if (step === 4) {
+                    const heading = document.getElementById('step4Heading');
+                    if (heading) heading.focus();
+                }
+            }
+
+            function startCooldown(seconds) {
+                clearInterval(cooldownInterval);
+                let remaining = Math.max(1, parseInt(seconds, 10) || 60);
+                resendOtpBtn.disabled = true;
+                cooldownTimer.style.display = 'inline';
+                cooldownSecondsSpan.textContent = String(remaining);
+
+                cooldownInterval = setInterval(() => {
+                    remaining -= 1;
+                    if (remaining <= 0) {
+                        clearInterval(cooldownInterval);
+                        resendOtpBtn.disabled = false;
+                        cooldownTimer.style.display = 'none';
+                    } else {
+                        cooldownSecondsSpan.textContent = String(remaining);
+                    }
+                }, 1000);
+            }
+
+            function setupToggle(btnId, inputId) {
+                const btn = document.getElementById(btnId);
+                const input = document.getElementById(inputId);
+                if (!btn || !input) return;
+
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const isPassword = input.type === 'password';
+                    input.type = isPassword ? 'text' : 'password';
+                    btn.setAttribute('aria-pressed', isPassword ? 'true' : 'false');
+                    btn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+                    const eye = btn.querySelector('.eye-icon');
+                    const eyeOff = btn.querySelector('.eye-off-icon');
+                    if (eye && eyeOff) {
+                        eye.style.display = isPassword ? 'none' : 'block';
+                        eyeOff.style.display = isPassword ? 'block' : 'none';
+                    }
+                });
+            }
+
+            setupToggle('togglePasswordBtn1', 'newPassword');
+            setupToggle('togglePasswordBtn2', 'confirmPassword');
+
+            if (emailInput) {
+                emailInput.addEventListener('input', () => {
+                    emailInput.setAttribute('aria-invalid', 'false');
+                    setStatus(statusMsg1, '');
+                });
+            }
+
+            if (otpInput) {
+                otpInput.addEventListener('input', () => {
+                    const digitsOnly = otpInput.value.replace(/\D/g, '').slice(0, 6);
+                    if (otpInput.value !== digitsOnly) {
+                        otpInput.value = digitsOnly;
+                    }
+                    otpInput.setAttribute('aria-invalid', 'false');
+                    setStatus(statusMsg2, '');
+                });
+            }
+
+            if (newPasswordInput) {
+                newPasswordInput.addEventListener('input', () => {
+                    const val = newPasswordInput.value;
+                    reqLength.classList.toggle('met', val.length >= 8);
+                    reqLetter.classList.toggle('met', /[a-zA-Z]/.test(val));
+                    reqNumber.classList.toggle('met', /[0-9]/.test(val));
+                    reqSpecial.classList.toggle('met', /[^a-zA-Z0-9]/.test(val));
+                    newPasswordInput.setAttribute('aria-invalid', 'false');
+                    setStatus(statusMsg3, '');
+                });
+            }
+
+            if (confirmPasswordInput) {
+                confirmPasswordInput.addEventListener('input', () => {
+                    confirmPasswordInput.setAttribute('aria-invalid', 'false');
+                    setStatus(statusMsg3, '');
+                });
+            }
+
+            async function requestOtp(email) {
+                const resp = await fetch('/api/auth/forgot-password.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ email })
+                });
+                const data = await resp.json();
+                return { resp, data };
+            }
+
+            // Step 1: Request OTP
             if (forgotForm) {
                 forgotForm.addEventListener('submit', async (e) => {
                     e.preventDefault();
-                    const email = emailInput.value.trim();
+                    const email = emailInput.value.trim().toLowerCase();
 
-                    if (!email || !email.includes('@')) {
-                        setStatus('Please enter your valid registered email address.', 'error');
+                    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                        emailInput.setAttribute('aria-invalid', 'true');
+                        setStatus(statusMsg1, 'Please enter a valid registered email address.', 'error');
                         emailInput.focus();
                         return;
                     }
 
-                    sendResetBtn.disabled = true;
-                    setStatus('Sending reset instructions...');
+                    sendOtpBtn.disabled = true;
+                    setStatus(statusMsg1, 'Sending verification OTP...');
 
                     try {
-                        const resp = await fetch('/api/auth/forgot-password.php', {
+                        const { resp, data } = await requestOtp(email);
+                        if (resp.ok && data.success) {
+                            activeEmail = email;
+                            targetEmailDisplay.textContent = email;
+                            otpSentBanner.textContent = data.message || 'If an account exists with this email, an OTP has been sent.';
+                            otpInput.value = '';
+                            setStatus(statusMsg1, '');
+                            setStatus(statusMsg2, '');
+                            showView(2);
+                            startCooldown(data.cooldown_seconds || 60);
+                        } else {
+                            if (resp.status === 429 && data.cooldown_seconds) {
+                                activeEmail = email;
+                                targetEmailDisplay.textContent = email;
+                                showView(2);
+                                startCooldown(data.cooldown_seconds);
+                                setStatus(statusMsg2, data.error || 'Please wait before requesting a new OTP.', 'error');
+                            } else {
+                                setStatus(statusMsg1, data.error || 'Unable to send OTP. Please try again.', 'error');
+                            }
+                        }
+                    } catch (err) {
+                        setStatus(statusMsg1, 'A network error occurred. Please check your connection.', 'error');
+                    } finally {
+                        sendOtpBtn.disabled = false;
+                    }
+                });
+            }
+
+            // Resend OTP
+            if (resendOtpBtn) {
+                resendOtpBtn.addEventListener('click', async () => {
+                    if (!activeEmail) return;
+                    resendOtpBtn.disabled = true;
+                    setStatus(statusMsg2, 'Sending a new OTP...');
+
+                    try {
+                        const { resp, data } = await requestOtp(activeEmail);
+                        if (resp.ok && data.success) {
+                            otpInput.value = '';
+                            setStatus(statusMsg2, 'A new verification OTP has been sent if the account exists.', 'success');
+                            startCooldown(data.cooldown_seconds || 60);
+                            otpInput.focus();
+                        } else {
+                            setStatus(statusMsg2, data.error || 'Please wait before requesting another OTP.', 'error');
+                            if (data.cooldown_seconds) {
+                                startCooldown(data.cooldown_seconds);
+                            } else {
+                                resendOtpBtn.disabled = false;
+                            }
+                        }
+                    } catch (err) {
+                        setStatus(statusMsg2, 'Network error while resending OTP. Please try again.', 'error');
+                        resendOtpBtn.disabled = false;
+                    }
+                });
+            }
+
+            if (changeEmailBtn) {
+                changeEmailBtn.addEventListener('click', () => {
+                    clearInterval(cooldownInterval);
+                    setStatus(statusMsg2, '');
+                    showView(1);
+                });
+            }
+
+            // Step 2: Verify OTP
+            if (otpVerifyForm) {
+                otpVerifyForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const otpCode = otpInput.value.trim();
+
+                    if (!/^\d{6}$/.test(otpCode)) {
+                        otpInput.setAttribute('aria-invalid', 'true');
+                        setStatus(statusMsg2, 'Please enter the complete 6-digit verification code.', 'error');
+                        otpInput.focus();
+                        return;
+                    }
+
+                    verifyOtpBtn.disabled = true;
+                    setStatus(statusMsg2, 'Verifying OTP...');
+
+                    try {
+                        const resp = await fetch('/api/auth/verify-reset-otp.php', {
                             method: 'POST',
+                            credentials: 'same-origin',
                             headers: {
                                 'Content-Type': 'application/json',
                                 'Accept': 'application/json'
                             },
-                            body: JSON.stringify({ email })
+                            body: JSON.stringify({
+                                email: activeEmail,
+                                otp_code: otpCode
+                            })
                         });
+                        const data = await resp.json();
 
+                        if (resp.ok && data.success && data.verified) {
+                            clearInterval(cooldownInterval);
+                            verifiedEmailDisplay.textContent = activeEmail;
+                            newPasswordInput.value = '';
+                            confirmPasswordInput.value = '';
+                            [reqLength, reqLetter, reqNumber, reqSpecial].forEach((el) => el.classList.remove('met'));
+                            setStatus(statusMsg2, '');
+                            setStatus(statusMsg3, '');
+                            showView(3);
+                        } else {
+                            otpInput.setAttribute('aria-invalid', 'true');
+                            setStatus(statusMsg2, data.error || 'Invalid or expired OTP. Please try again.', 'error');
+                            otpInput.focus();
+                        }
+                    } catch (err) {
+                        setStatus(statusMsg2, 'A network error occurred during verification. Please try again.', 'error');
+                    } finally {
+                        verifyOtpBtn.disabled = false;
+                    }
+                });
+            }
+
+            // Step 3 & 4: Set New Password & Reset
+            if (resetPasswordForm) {
+                resetPasswordForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const password = newPasswordInput.value;
+                    const confirmPassword = confirmPasswordInput.value;
+
+                    if (password.length < 8) {
+                        newPasswordInput.setAttribute('aria-invalid', 'true');
+                        setStatus(statusMsg3, 'Password must be at least 8 characters long.', 'error');
+                        newPasswordInput.focus();
+                        return;
+                    }
+
+                    if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password) || !/[^a-zA-Z0-9]/.test(password)) {
+                        newPasswordInput.setAttribute('aria-invalid', 'true');
+                        setStatus(statusMsg3, 'Password must include a letter, a number, and a special character.', 'error');
+                        newPasswordInput.focus();
+                        return;
+                    }
+
+                    if (password !== confirmPassword) {
+                        confirmPasswordInput.setAttribute('aria-invalid', 'true');
+                        setStatus(statusMsg3, 'Passwords do not match.', 'error');
+                        confirmPasswordInput.focus();
+                        return;
+                    }
+
+                    resetPasswordBtn.disabled = true;
+                    setStatus(statusMsg3, 'Updating password...');
+
+                    try {
+                        const resp = await fetch('/api/auth/reset-password.php', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                password: password,
+                                confirm_password: confirmPassword
+                            })
+                        });
                         const data = await resp.json();
 
                         if (resp.ok && data.success) {
-                            // Transition to Email Sent view (Image 2 - Step 3)
-                            targetEmailDisplay.textContent = email;
-                            forgotFormView.style.display = 'none';
-                            emailSentView.style.display = 'block';
+                            if (successMsgText && data.message) {
+                                successMsgText.textContent = data.message;
+                            }
+                            showView(4);
+
+                            let redirectSec = 3;
+                            if (redirectSecondsSpan) redirectSecondsSpan.textContent = String(redirectSec);
+                            clearInterval(redirectInterval);
+                            redirectInterval = setInterval(() => {
+                                redirectSec -= 1;
+                                if (redirectSec <= 0) {
+                                    clearInterval(redirectInterval);
+                                    window.location.href = data.redirect || '/login/';
+                                } else if (redirectSecondsSpan) {
+                                    redirectSecondsSpan.textContent = String(redirectSec);
+                                }
+                            }, 1000);
                         } else {
-                            setStatus(data.error || 'Unable to send reset email. Please try again.', 'error');
-                            sendResetBtn.disabled = false;
+                            setStatus(statusMsg3, data.error || 'Failed to reset password.', 'error');
+                            if (resp.status === 401) {
+                                resetPasswordBtn.disabled = true;
+                            } else {
+                                resetPasswordBtn.disabled = false;
+                            }
                         }
                     } catch (err) {
-                        setStatus('A network error occurred. Please check your connection.', 'error');
-                        sendResetBtn.disabled = false;
+                        setStatus(statusMsg3, 'A network error occurred. Please try again.', 'error');
+                        resetPasswordBtn.disabled = false;
                     }
                 });
             }

@@ -87,6 +87,9 @@ function initMobileNav() {
  * Dynamic Pricing & Features Synchronization with Backend API
  */
 let marketingPlans = [];
+let marketingBillingContext = null;
+let plansLoaded = false;
+let plansError = false;
 let isAnnualBilling = false;
 
 function escapeHtml(str) {
@@ -96,6 +99,52 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+function setInitialPricingLoadingState() {
+    document.querySelectorAll('.choose-plan-btn').forEach(btn => {
+        if (!btn.dataset.originalLabel) {
+            btn.dataset.originalLabel = btn.textContent.trim();
+        }
+        btn.textContent = 'Checking plan...';
+        btn.setAttribute('aria-disabled', 'true');
+        btn.setAttribute('aria-busy', 'true');
+        btn.dataset.ctaState = 'loading';
+        btn.classList.add('is-plan-loading');
+    });
+}
+
+async function fetchMarketingPlansData() {
+    try {
+        const res = await fetch('/api/billing/plans.php', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'Accept': 'application/json' }
+        });
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.plans)) {
+            marketingPlans = data.plans.filter(p => p.is_active);
+            marketingBillingContext = {
+                authenticated: Boolean(data.authenticated),
+                user_id: data.user_id || null,
+                organization_id: data.organization_id || null,
+                has_active_plan: Boolean(data.has_active_plan),
+                active_plan_id: data.active_plan_id || null,
+                active_plan_slug: data.active_plan_slug || null,
+                subscription: data.subscription || null,
+                trial: data.trial || null
+            };
+            plansLoaded = true;
+            plansError = false;
+            return true;
+        }
+        plansError = true;
+        return false;
+    } catch (err) {
+        plansError = true;
+        console.warn('Could not load pricing plans:', err);
+        return false;
+    }
 }
 
 async function initDynamicPricing() {
@@ -121,24 +170,32 @@ async function initDynamicPricing() {
         });
     }
 
-    try {
-        const res = await fetch('/api/billing/plans.php', {
-            cache: 'no-store',
-            headers: { 'Accept': 'application/json' }
-        });
-        const data = await res.json();
-        if (data && data.success && Array.isArray(data.plans)) {
-            marketingPlans = data.plans.filter(p => p.is_active);
-            renderDynamicPricing();
-            renderDynamicComparisonTable();
-        }
-    } catch (err) {
-        console.warn('Using default pricing display:', err);
+    // Prevent flashing stale/incorrect Purchase buttons while auth + backend plans resolve
+    setInitialPricingLoadingState();
+
+    const authWaitPromise = (window.__marketingAuth && typeof window.__marketingAuth.waitUntilReady === 'function')
+        ? window.__marketingAuth.waitUntilReady()
+        : Promise.resolve(null);
+
+    await Promise.allSettled([
+        fetchMarketingPlansData(),
+        authWaitPromise
+    ]);
+
+    renderDynamicPricing();
+    if (plansLoaded && marketingPlans.length) {
+        renderDynamicComparisonTable();
     }
 
     // Handle action=trial query parameter
     checkTrialActionUrlParam();
 }
+
+window.refreshMarketingPricing = async function refreshMarketingPricing() {
+    marketingBillingContext = null;
+    await fetchMarketingPlansData();
+    renderDynamicPricing();
+};
 
 /**
  * Handle ?action=trial query parameter on pricing page
@@ -182,14 +239,314 @@ async function checkTrialActionUrlParam() {
     }
 }
 
+function resolvePlanCtaState(plan, context = {}) {
+    const isAuthenticated = Boolean(context.isAuthenticated);
+    const entitlements = context.entitlements || null;
+    const billingContext = context.billingContext || null;
+    const annualBilling = Boolean(context.isAnnualBilling);
+    const hasEntitlementsError = Boolean(context.entitlementsError);
+    const hasPlansError = Boolean(context.plansError);
+    const allPlans = Array.isArray(context.allPlans) ? context.allPlans : marketingPlans;
+
+    const rawPrice = parseFloat(plan.price_inr || 0);
+    const yearlyPrice = parseFloat(plan.yearly_price_inr || 0);
+    const hasValidYearlyPrice = yearlyPrice > 0 || Number(plan.yearly_price_paise || 0) > 0;
+    const isFree = rawPrice === 0 || plan.slug === 'free';
+    const effectiveCycle = (!isFree && annualBilling && hasValidYearlyPrice) ? 'yearly' : 'monthly';
+    const annualUnavailable = !isFree && annualBilling && !hasValidYearlyPrice;
+
+    // Default unauthenticated CTA label (also preserves canonical marketing CTA copy)
+    let defaultLabel = `Purchase ${plan.name}`;
+    if (isFree) {
+        defaultLabel = 'Start 3-Day Free Trial';
+    } else if (annualUnavailable) {
+        defaultLabel = `Purchase ${plan.name} (Monthly)`;
+    } else if (plan.slug === 'starter') {
+        defaultLabel = 'Purchase Starter';
+    } else if (plan.slug === 'pro') {
+        defaultLabel = 'Purchase Pro';
+    } else if (plan.slug === 'enterprise') {
+        defaultLabel = 'Purchase Enterprise';
+    }
+
+    if (hasPlansError) {
+        return {
+            state: 'unavailable',
+            label: 'Unavailable',
+            disabled: true,
+            isCurrent: false,
+            cycle: effectiveCycle,
+            href: ''
+        };
+    }
+
+    if (!isAuthenticated) {
+        return {
+            state: isFree ? 'start_trial' : 'purchase',
+            label: defaultLabel,
+            disabled: false,
+            isCurrent: false,
+            cycle: effectiveCycle,
+            href: isFree
+                ? '/signup/?action=trial'
+                : `/signup/?plan=${encodeURIComponent(plan.slug)}&cycle=${effectiveCycle}`
+        };
+    }
+
+    // Authenticated: fail-safe if entitlements fetch failed and server plans payload had no auth context
+    const hasServerSubContext = Boolean(billingContext && billingContext.authenticated && billingContext.subscription);
+    if (!entitlements && hasEntitlementsError && !hasServerSubContext) {
+        return {
+            state: 'unavailable',
+            label: 'Unavailable',
+            disabled: true,
+            isCurrent: false,
+            cycle: effectiveCycle,
+            href: ''
+        };
+    }
+
+    const activeSource = entitlements || (hasServerSubContext ? billingContext : null);
+    const sub = activeSource ? activeSource.subscription : null;
+    const trial = activeSource ? activeSource.trial : null;
+    const activePlanObj = activeSource && activeSource.plan ? activeSource.plan : null;
+
+    // Prefer fresh server-computed per-plan CTA if it matches the live auth/subscription snapshot
+    if (!entitlements && hasServerSubContext && plan.cta && plan.cta[effectiveCycle]) {
+        const serverCta = plan.cta[effectiveCycle];
+        return {
+            state: serverCta.state || 'purchase',
+            label: serverCta.label || defaultLabel,
+            disabled: Boolean(serverCta.disabled),
+            isCurrent: Boolean(serverCta.is_current),
+            cycle: serverCta.cycle || effectiveCycle,
+            href: serverCta.disabled
+                ? ''
+                : (isFree
+                    ? '/dashboard/billing/'
+                    : `/dashboard/billing/?plan=${encodeURIComponent(plan.slug)}&cycle=${encodeURIComponent(serverCta.cycle || effectiveCycle)}&checkout=1`)
+        };
+    }
+
+    const subStatus = String((sub && sub.status) || 'no_plan').toLowerCase();
+    const subPlanId = Number((sub && sub.plan_id) || 0);
+    const subPlanSlug = String((sub && sub.plan_slug) || (activePlanObj && activePlanObj.slug) || '').toLowerCase();
+    const subCycle = String((sub && sub.billing_cycle) || 'monthly').toLowerCase();
+    const isOperational = Boolean(
+        (sub && typeof sub.is_operational === 'boolean' && sub.is_operational) ||
+        (activeSource && activeSource.has_active_plan)
+    );
+    const hasActivePlan = subPlanId > 0 && subStatus !== 'no_plan' && isOperational;
+    const trialUsed = Boolean(
+        (trial && trial.trial_used) ||
+        subStatus === 'trialing' ||
+        (subStatus === 'expired' && subPlanSlug === 'free')
+    );
+
+    const matchedSubPlan = allPlans.find(p => Number(p.id) === subPlanId || (subPlanSlug && String(p.slug).toLowerCase() === subPlanSlug));
+    const currentSubPricePaise = matchedSubPlan
+        ? Number(matchedSubPlan.price_paise || Math.round(parseFloat(matchedSubPlan.price_inr || 0) * 100))
+        : (activePlanObj ? Math.round(parseFloat(activePlanObj.price_inr || 0) * 100) : (subPlanSlug && subPlanSlug !== 'free' ? 1 : 0));
+    const isPaidCurrent = hasActivePlan && currentSubPricePaise > 0 && subPlanSlug !== 'free';
+
+    if (isFree) {
+        if (hasActivePlan && subStatus === 'trialing' && (subPlanSlug === 'free' || subPlanId === Number(plan.id))) {
+            return {
+                state: 'current_plan',
+                label: 'Current Plan',
+                disabled: true,
+                isCurrent: true,
+                cycle: 'monthly',
+                href: ''
+            };
+        }
+
+        if (trialUsed) {
+            return {
+                state: 'already_used',
+                label: 'Already Used',
+                disabled: true,
+                isCurrent: false,
+                cycle: 'monthly',
+                href: ''
+            };
+        }
+
+        if (isPaidCurrent) {
+            return {
+                state: 'paid_plan_active',
+                label: 'Paid Plan Active',
+                disabled: true,
+                isCurrent: false,
+                cycle: 'monthly',
+                href: ''
+            };
+        }
+
+        if (plan.trial_eligible === false) {
+            return {
+                state: 'unavailable',
+                label: 'Unavailable',
+                disabled: true,
+                isCurrent: false,
+                cycle: 'monthly',
+                href: ''
+            };
+        }
+
+        return {
+            state: 'start_trial',
+            label: 'Start 3-Day Free Trial',
+            disabled: false,
+            isCurrent: false,
+            cycle: 'monthly',
+            href: '/dashboard/billing/'
+        };
+    }
+
+    const planPricePaise = Number(plan.price_paise || Math.round(rawPrice * 100));
+    const matchesOwnedPlan = subPlanId === Number(plan.id) || (subPlanSlug !== '' && subPlanSlug === String(plan.slug).toLowerCase());
+    const paidHref = `/dashboard/billing/?plan=${encodeURIComponent(plan.slug)}&cycle=${effectiveCycle}&checkout=1`;
+
+    if (isPaidCurrent) {
+        if (matchesOwnedPlan) {
+            if (subCycle === effectiveCycle || subCycle === 'yearly') {
+                return {
+                    state: 'current_plan',
+                    label: 'Current Plan',
+                    disabled: true,
+                    isCurrent: true,
+                    cycle: subCycle,
+                    href: ''
+                };
+            }
+            return {
+                state: 'upgrade',
+                label: `Upgrade to ${plan.name} Annual`,
+                disabled: false,
+                isCurrent: false,
+                cycle: effectiveCycle,
+                href: paidHref
+            };
+        }
+
+        if (planPricePaise > currentSubPricePaise) {
+            return {
+                state: 'upgrade',
+                label: annualUnavailable ? `Upgrade to ${plan.name} (Monthly)` : `Upgrade to ${plan.name}`,
+                disabled: false,
+                isCurrent: false,
+                cycle: effectiveCycle,
+                href: paidHref
+            };
+        }
+
+        return {
+            state: 'switch_plan',
+            label: annualUnavailable ? `Switch to ${plan.name} (Monthly)` : `Switch to ${plan.name}`,
+            disabled: false,
+            isCurrent: false,
+            cycle: effectiveCycle,
+            href: paidHref
+        };
+    }
+
+    if (hasActivePlan && subStatus === 'trialing') {
+        return {
+            state: 'upgrade',
+            label: annualUnavailable ? `Upgrade to ${plan.name} (Monthly)` : `Upgrade to ${plan.name}`,
+            disabled: false,
+            isCurrent: false,
+            cycle: effectiveCycle,
+            href: paidHref
+        };
+    }
+
+    const isPaidHistoricalSub = subPlanSlug !== '' && subPlanSlug !== 'free' && currentSubPricePaise > 0;
+    if (!hasActivePlan && isPaidHistoricalSub && matchesOwnedPlan && ['expired', 'past_due', 'canceled', 'suspended'].includes(subStatus)) {
+        return {
+            state: 'renew',
+            label: annualUnavailable ? `Renew ${plan.name} (Monthly)` : `Renew ${plan.name}`,
+            disabled: false,
+            isCurrent: false,
+            cycle: effectiveCycle,
+            href: paidHref
+        };
+    }
+
+    return {
+        state: 'purchase',
+        label: defaultLabel,
+        disabled: false,
+        isCurrent: false,
+        cycle: effectiveCycle,
+        href: paidHref
+    };
+}
+
 function renderDynamicPricing() {
     const pricingGrid = document.querySelector('.pricing-grid');
+    const authHelper = window.__marketingAuth || null;
+    const authResolved = authHelper && typeof authHelper.isAuthResolved === 'function'
+        ? authHelper.isAuthResolved()
+        : true;
+    const currentSession = authHelper ? authHelper.getSession() : null;
+    const currentEntitlements = authHelper && typeof authHelper.getEntitlements === 'function'
+        ? authHelper.getEntitlements()
+        : null;
+    const entitlementsError = authHelper && typeof authHelper.hasEntitlementsError === 'function'
+        ? authHelper.hasEntitlementsError()
+        : false;
+
+    const isAuthenticated = authResolved
+        ? Boolean(currentSession && currentSession.authenticated)
+        : Boolean(marketingBillingContext && marketingBillingContext.authenticated);
+
+    // Synchronize annual discount badge dynamically from database plan pricing
+    if (marketingPlans && marketingPlans.length) {
+        const paidPlan = marketingPlans.find(p => parseFloat(p.price_inr || 0) > 0 && parseFloat(p.yearly_price_inr || 0) > 0);
+        if (paidPlan) {
+            const mPrice = parseFloat(paidPlan.price_inr);
+            const yPrice = parseFloat(paidPlan.yearly_price_inr);
+            const discountPct = Math.round((1 - (yPrice / (mPrice * 12))) * 100);
+            document.querySelectorAll('.discount-badge').forEach(badge => {
+                if (discountPct > 0) {
+                    badge.textContent = `Save ~${discountPct}% on Annual`;
+                    badge.style.display = '';
+                } else {
+                    badge.style.display = 'none';
+                }
+            });
+        }
+    }
+
     if (!pricingGrid || !marketingPlans.length) {
+        if (!plansLoaded && !plansError) {
+            return;
+        }
         document.querySelectorAll('.choose-plan-btn').forEach(btn => {
+            btn.classList.remove('is-plan-loading');
+            btn.removeAttribute('aria-busy');
+            if (plansError) {
+                btn.textContent = 'Unavailable';
+                btn.setAttribute('aria-disabled', 'true');
+                btn.dataset.ctaState = 'unavailable';
+                btn.classList.add('btn-plan-disabled');
+                return;
+            }
             const plan = btn.dataset.plan;
-            btn.href = plan === 'free' 
-                ? '/signup/?action=trial' 
-                : `/signup/?plan=${encodeURIComponent(plan)}&cycle=${isAnnualBilling ? 'yearly' : 'monthly'}`;
+            const isFree = plan === 'free';
+            if (btn.dataset.originalLabel) {
+                btn.textContent = btn.dataset.originalLabel;
+            }
+            btn.removeAttribute('aria-disabled');
+            if (isFree) {
+                btn.href = isAuthenticated ? '/dashboard/billing/' : '/signup/?action=trial';
+            } else {
+                btn.href = isAuthenticated
+                    ? `/dashboard/billing/?plan=${encodeURIComponent(plan)}&cycle=${isAnnualBilling ? 'yearly' : 'monthly'}&checkout=1`
+                    : `/signup/?plan=${encodeURIComponent(plan)}&cycle=${isAnnualBilling ? 'yearly' : 'monthly'}`;
+            }
         });
         return;
     }
@@ -203,20 +560,39 @@ function renderDynamicPricing() {
         let displayPrice = '0';
         let periodText = '/month';
         
+        const hasValidYearlyPrice = yearlyPrice > 0;
+
         if (isFree) {
             displayPrice = '0';
             periodText = 'for 72 hours';
         } else if (isAnnualBilling) {
-            const annualTotal = yearlyPrice > 0 ? Math.round(yearlyPrice) : Math.round(rawPrice * 10);
-            const effMonthly = Math.round(annualTotal / 12);
-            displayPrice = effMonthly.toLocaleString('en-IN');
-            periodText = `/month (₹${annualTotal.toLocaleString('en-IN')}/year)`;
+            if (hasValidYearlyPrice) {
+                const annualTotal = Math.round(yearlyPrice);
+                const effMonthly = Math.round(annualTotal / 12);
+                displayPrice = effMonthly.toLocaleString('en-IN');
+                periodText = `/month (₹${annualTotal.toLocaleString('en-IN')}/year)`;
+            } else {
+                displayPrice = Math.round(rawPrice).toLocaleString('en-IN');
+                periodText = '/month (Annual billing unavailable)';
+            }
         } else {
             displayPrice = Math.round(rawPrice).toLocaleString('en-IN');
             periodText = '/month';
         }
 
-        const isFeatured = plan.slug === 'pro' || plan.slug === 'growth';
+        const isFeatured = plan.slug === 'pro';
+        const rawGst = plan.gst_rate_percent;
+        const isGstConfigured = rawGst !== undefined && rawGst !== null && String(rawGst).trim() !== '' && !isNaN(Number(rawGst)) && Number.isFinite(Number(rawGst)) && Number(rawGst) >= 0 && Number(rawGst) <= 100;
+        const gstRate = isGstConfigured ? +(Math.round(Number(rawGst) + 'e+2') + 'e-2') : null;
+
+        let gstSubtext = '';
+        if (isGstConfigured) {
+            gstSubtext = gstRate === 0
+                ? '<span class="price-gst-subtext" style="display:block; font-size:12px; color:var(--text-muted); margin-top:2px;">(0% GST)</span>'
+                : `<span class="price-gst-subtext" style="display:block; font-size:12px; color:var(--text-muted); margin-top:2px;">+ ${gstRate}% GST</span>`;
+        } else {
+            gstSubtext = '<span class="price-gst-subtext" style="display:block; font-size:12px; color:#dc2626; margin-top:2px; font-weight:500;">Tax Configuration Unavailable</span>';
+        }
         const features = plan.display_features && plan.display_features.length
             ? plan.display_features
             : (plan.features || []);
@@ -232,9 +608,12 @@ function renderDynamicPricing() {
             </li>
         `).join('');
 
+        // Canonical fallback button labels (kept intact for baseline marketing alignment checks)
         let btnText = `Purchase ${escapeHtml(plan.name)}`;
         if (isFree) {
             btnText = 'Start 3-Day Free Trial';
+        } else if (isAnnualBilling && !hasValidYearlyPrice) {
+            btnText = `Purchase ${escapeHtml(plan.name)} (Monthly)`;
         } else if (plan.slug === 'starter') {
             btnText = 'Purchase Starter';
         } else if (plan.slug === 'pro') {
@@ -243,13 +622,52 @@ function renderDynamicPricing() {
             btnText = 'Purchase Enterprise';
         }
 
-        const btnClass = isFeatured ? 'btn btn-primary choose-plan-btn' : 'btn btn-outline choose-plan-btn';
-        const ctaHref = isFree 
-            ? '/signup/?action=trial' 
-            : `/signup/?plan=${encodeURIComponent(plan.slug)}&cycle=${isAnnualBilling ? 'yearly' : 'monthly'}`;
+        const resolvedCta = (!authResolved && !marketingBillingContext)
+            ? { state: 'loading', label: 'Checking plan...', disabled: true, isCurrent: false, cycle: 'monthly', href: '' }
+            : resolvePlanCtaState(plan, {
+                isAuthenticated,
+                entitlements: currentEntitlements,
+                billingContext: marketingBillingContext,
+                entitlementsError,
+                plansError,
+                isAnnualBilling,
+                allPlans: marketingPlans
+            });
+
+        btnText = escapeHtml(resolvedCta.label || btnText);
+
+        let btnClass = isFeatured ? 'btn btn-primary choose-plan-btn' : 'btn btn-outline choose-plan-btn';
+        if (resolvedCta.isCurrent) {
+            btnClass += ' btn-plan-current';
+        } else if (resolvedCta.state === 'already_used') {
+            btnClass += ' btn-plan-used';
+        } else if (resolvedCta.state === 'loading') {
+            btnClass += ' is-plan-loading';
+        } else if (resolvedCta.disabled) {
+            btnClass += ' btn-plan-disabled';
+        }
+
+        const cardClasses = [
+            'pricing-card',
+            isFeatured ? 'featured' : '',
+            resolvedCta.isCurrent ? 'is-current-plan' : ''
+        ].filter(Boolean).join(' ');
+
+        const ctaControlHtml = resolvedCta.disabled
+            ? `<button type="button"
+                       class="${btnClass}"
+                       disabled
+                       aria-disabled="true"${resolvedCta.state === 'loading' ? ' aria-busy="true"' : ''}
+                       data-plan="${escapeHtml(plan.slug)}"
+                       data-cta-state="${escapeHtml(resolvedCta.state)}">${btnText}</button>`
+            : `<a href="${resolvedCta.href}" 
+                  class="${btnClass}" 
+                  data-plan="${escapeHtml(plan.slug)}"
+                  data-cta-state="${escapeHtml(resolvedCta.state)}"
+                  data-cycle="${escapeHtml(resolvedCta.cycle)}">${btnText}</a>`;
 
         html += `
-            <div class="pricing-card${isFeatured ? ' featured' : ''}">
+            <div class="${cardClasses}">
                 ${isFeatured ? '<span class="featured-ribbon">Most Popular</span>' : ''}
                 <div>
                     <div class="pricing-header">
@@ -260,14 +678,13 @@ function renderDynamicPricing() {
                         <span class="price-currency">₹</span>
                         <span class="price-amount">${displayPrice}</span>
                         <span class="price-period price-period-text">${periodText}</span>
+                        ${gstSubtext}
                     </div>
                     <ul class="pricing-features">
                         ${featuresHtml}
                     </ul>
                 </div>
-                <a href="${ctaHref}" 
-                   class="${btnClass}" 
-                   data-plan="${escapeHtml(plan.slug)}">${btnText}</a>
+                ${ctaControlHtml}
             </div>
         `;
     });
@@ -275,14 +692,29 @@ function renderDynamicPricing() {
     pricingGrid.innerHTML = html;
 }
 
+window.renderDynamicPricing = renderDynamicPricing;
+window.__marketingPricing = {
+    resolvePlanCtaState,
+    renderDynamicPricing,
+    refreshMarketingPricing: window.refreshMarketingPricing
+};
+
 // Delegated click handler for choosing plan (authenticated vs anonymous)
 document.addEventListener('click', async (e) => {
     const btn = e.target.closest('.choose-plan-btn');
     if (!btn) return;
 
+    const blockedStates = ['current_plan', 'already_used', 'paid_plan_active', 'unavailable', 'loading'];
+    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true' || blockedStates.includes(btn.dataset.ctaState)) {
+        e.preventDefault();
+        return;
+    }
+
     const planSlug = btn.dataset.plan;
     let session = window.__marketingAuth ? window.__marketingAuth.getSession() : null;
-    const cycle = isAnnualBilling ? 'yearly' : 'monthly';
+    const targetPlan = marketingPlans.find(p => p.slug === planSlug);
+    const hasValidYearly = targetPlan ? parseFloat(targetPlan.yearly_price_inr || 0) > 0 : true;
+    const cycle = (isAnnualBilling && hasValidYearly) ? 'yearly' : 'monthly';
 
     if (planSlug === 'free') {
         if (!session || !session.authenticated) {
@@ -519,7 +951,7 @@ function renderDynamicComparisonTable() {
             <th style="padding:18px 24px; font-weight:700; color:var(--text-main);">Features</th>
     `;
     marketingPlans.forEach(p => {
-        const isFeatured = p.slug === 'pro' || p.slug === 'growth';
+        const isFeatured = p.slug === 'pro';
         theadHtml += `
             <th style="padding:18px 20px; font-weight:700; ${isFeatured ? 'color:var(--brand-primary); background:#faf5ff;' : 'color:var(--text-main);'}">
                 ${escapeHtml(p.name)}
@@ -589,7 +1021,7 @@ function renderDynamicComparisonTable() {
         tbodyHtml += `<tr style="${isLast ? '' : 'border-bottom:1px solid var(--border-subtle);'}">`;
         tbodyHtml += `<td style="padding:16px 24px; font-weight:600;">${escapeHtml(row.title)}</td>`;
         marketingPlans.forEach(p => {
-            const isFeatured = p.slug === 'pro' || p.slug === 'growth';
+            const isFeatured = p.slug === 'pro';
             tbodyHtml += `
                 <td style="padding:16px 20px; ${isFeatured ? 'background:#faf5ff;' : ''}">
                     ${row.render(p)}

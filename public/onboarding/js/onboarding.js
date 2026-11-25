@@ -1507,6 +1507,12 @@
             const res = await apiRequest('/api/onboarding/complete.php', { method: 'POST' });
             if (res.success) {
                 state.isCompleted = true;
+                if (typeof window.__clearSaasSession === 'function') {
+                    window.__clearSaasSession();
+                } else {
+                    window.__saasSession = null;
+                    window.__saasSessionPromise = null;
+                }
                 if (elements.summaryStatus) {
                     elements.summaryStatus.innerHTML = '<span class="badge badge-success">Completed &amp; Ready</span>';
                 }

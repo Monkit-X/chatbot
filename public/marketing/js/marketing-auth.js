@@ -25,6 +25,12 @@
 
     let activeSession = null;
     let activeEntitlements = null;
+    let authResolved = false;
+    let entitlementsError = false;
+    let resolveAuthReady = null;
+    let authReadyPromise = new Promise((resolve) => {
+        resolveAuthReady = resolve;
+    });
     let isMenuOpen = false;
     let documentEventsBound = false;
 
@@ -122,11 +128,21 @@
             ctaGroup.__originalHtml = ctaGroup.innerHTML;
         }
 
+        // Reset ready tracking if re-initialized
+        authResolved = false;
+        entitlementsError = false;
+        activeSession = null;
+        activeEntitlements = null;
+        authReadyPromise = new Promise((resolve) => {
+            resolveAuthReady = resolve;
+        });
+
         try {
             // 1. Check customer session (credentials: same-origin sends session cookie)
             const sessionRes = await fetch('/api/auth/session.php', {
                 method: 'GET',
                 credentials: 'same-origin',
+                cache: 'no-store',
                 headers: {
                     'Accept': 'application/json'
                 }
@@ -149,6 +165,7 @@
                 const entRes = await fetch('/api/billing/entitlements.php', {
                     method: 'GET',
                     credentials: 'same-origin',
+                    cache: 'no-store',
                     headers: {
                         'Accept': 'application/json'
                     }
@@ -157,19 +174,38 @@
                     const entData = await entRes.json();
                     if (entData && entData.success && entData.data) {
                         activeEntitlements = entData.data;
+                        entitlementsError = false;
+                    } else {
+                        entitlementsError = true;
                     }
+                } else {
+                    entitlementsError = true;
                 }
             } catch (entErr) {
+                entitlementsError = true;
                 console.warn('Entitlements check deferred:', entErr);
             }
 
             // 3. Render the customer profile dropdown in desktop header and mobile drawer
             renderAuthenticatedHeader(ctaGroup);
             renderAuthenticatedMobileDrawer();
-
         } catch (err) {
-            // Network errors or unexpected failure: Fail-open to anonymous view
+            // Network errors or unexpected failure: Fail-open to anonymous header view
             console.warn('Marketing session check:', err);
+        } finally {
+            authResolved = true;
+            if (typeof resolveAuthReady === 'function') {
+                resolveAuthReady({
+                    session: activeSession,
+                    entitlements: activeEntitlements,
+                    entitlementsError
+                });
+            }
+
+            // Always synchronize dynamic pricing CTAs once auth/entitlements state resolves (logged in or out)
+            if (typeof window.renderDynamicPricing === 'function') {
+                window.renderDynamicPricing();
+            }
         }
     }
 
@@ -642,6 +678,8 @@
             // Revert state regardless of response status
             activeSession = null;
             activeEntitlements = null;
+            entitlementsError = false;
+            authResolved = true;
             closeDropdown();
             closeMobileNav();
 
@@ -676,9 +714,13 @@
                 mobileCard.remove();
             }
 
-            // If not currently on the homepage, redirect to homepage
+            // If not currently on the homepage, redirect to homepage; otherwise immediately refresh pricing buttons
             if (window.location.pathname !== '/' && window.location.pathname !== '/index.html') {
                 window.location.href = '/';
+            } else if (typeof window.refreshMarketingPricing === 'function') {
+                await window.refreshMarketingPricing();
+            } else if (typeof window.renderDynamicPricing === 'function') {
+                window.renderDynamicPricing();
             }
         } catch (err) {
             console.error('Logout error:', err);
@@ -694,12 +736,16 @@
         initMarketingAuth();
     }
 
-    // Expose helpers globally for testing
+    // Expose helpers globally for synchronization & testing
     window.__marketingAuth = {
         init: initMarketingAuth,
+        refresh: initMarketingAuth,
         logout: handleLogout,
         getSession: () => activeSession,
-        getEntitlements: () => activeEntitlements
+        getEntitlements: () => activeEntitlements,
+        isAuthResolved: () => authResolved,
+        hasEntitlementsError: () => entitlementsError,
+        waitUntilReady: () => authReadyPromise
     };
 })();
 

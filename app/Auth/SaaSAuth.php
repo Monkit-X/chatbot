@@ -13,11 +13,18 @@ class SaaSAuth
     private const SESSION_ROLE_ID = 'saas_role_id';
     private const SESSION_AUTHENTICATED = 'saas_authenticated';
     private const SESSION_CSRF_TOKEN = 'saas_csrf_token';
+    private const SESSION_VERSION = 'saas_session_version';
 
     /**
      * Request-scoped cache of the current organization's subscription
      */
     private static ?array $cachedSubscription = null;
+
+    /**
+     * Request-scoped cache of validated session version
+     */
+    private static ?int $verifiedSessionUserId = null;
+    private static ?int $verifiedSessionVersion = null;
 
     public static function startSession(): void
     {
@@ -91,10 +98,16 @@ class SaaSAuth
 
         session_regenerate_id(true);
 
+        $sessionVersion = self::fetchUserSessionVersion($userId) ?? 1;
+
         $_SESSION[self::SESSION_USER_ID] = $userId;
         $_SESSION[self::SESSION_ORGANIZATION_ID] = $organizationId;
         $_SESSION[self::SESSION_ROLE_ID] = $roleId;
         $_SESSION[self::SESSION_AUTHENTICATED] = true;
+        $_SESSION[self::SESSION_VERSION] = $sessionVersion;
+
+        self::$verifiedSessionUserId = $userId;
+        self::$verifiedSessionVersion = $sessionVersion;
 
         if ($remember) {
             $cookieParams = session_get_cookie_params();
@@ -119,17 +132,52 @@ class SaaSAuth
             $_SESSION[self::SESSION_USER_ID],
             $_SESSION[self::SESSION_ORGANIZATION_ID],
             $_SESSION[self::SESSION_ROLE_ID],
-            $_SESSION[self::SESSION_AUTHENTICATED]
+            $_SESSION[self::SESSION_AUTHENTICATED],
+            $_SESSION[self::SESSION_VERSION]
         );
+
+        self::$verifiedSessionUserId = null;
+        self::$verifiedSessionVersion = null;
+        self::$cachedSubscription = null;
+
+        $_SESSION = [];
+
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(
+                session_name(),
+                '',
+                time() - 42000,
+                $params['path'] ?? '/',
+                $params['domain'] ?? '',
+                $params['secure'] ?? false,
+                $params['httponly'] ?? true
+            );
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
     }
 
     public static function isLoggedIn(): bool
     {
         self::startSession();
 
-        return !empty($_SESSION[self::SESSION_AUTHENTICATED]) &&
+        $hasSession = !empty($_SESSION[self::SESSION_AUTHENTICATED]) &&
             !empty($_SESSION[self::SESSION_USER_ID]) &&
             !empty($_SESSION[self::SESSION_ORGANIZATION_ID]);
+
+        if (!$hasSession) {
+            return false;
+        }
+
+        if (!self::hasValidSessionVersion()) {
+            self::logout();
+            return false;
+        }
+
+        return true;
     }
 
     public static function requireLogin(): void
@@ -140,8 +188,13 @@ class SaaSAuth
             empty($_SESSION[self::SESSION_AUTHENTICATED]) ||
             empty($_SESSION[self::SESSION_USER_ID]) ||
             empty($_SESSION[self::SESSION_ORGANIZATION_ID]) ||
-            empty($_SESSION[self::SESSION_ROLE_ID])
+            empty($_SESSION[self::SESSION_ROLE_ID]) ||
+            !self::hasValidSessionVersion()
         ) {
+            if (!empty($_SESSION[self::SESSION_AUTHENTICATED])) {
+                self::logout();
+            }
+
             http_response_code(401);
 
             header('Content-Type: application/json');
@@ -153,6 +206,49 @@ class SaaSAuth
 
             exit;
         }
+    }
+
+    public static function clearSessionValidationCache(): void
+    {
+        self::$verifiedSessionUserId = null;
+        self::$verifiedSessionVersion = null;
+    }
+
+    private static function fetchUserSessionVersion(int $userId): ?int
+    {
+        try {
+            $pdo = Database::getConnection();
+            $stmt = $pdo->prepare('SELECT session_version FROM users WHERE id = ? LIMIT 1');
+            $stmt->execute([$userId]);
+            $val = $stmt->fetchColumn();
+            return $val !== false ? (int) $val : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private static function hasValidSessionVersion(): bool
+    {
+        $userId = (int) ($_SESSION[self::SESSION_USER_ID] ?? 0);
+        if ($userId <= 0) {
+            return false;
+        }
+
+        $sessionVer = (int) ($_SESSION[self::SESSION_VERSION] ?? 1);
+
+        if (self::$verifiedSessionUserId === $userId && self::$verifiedSessionVersion !== null) {
+            return self::$verifiedSessionVersion === $sessionVer;
+        }
+
+        $dbVersion = self::fetchUserSessionVersion($userId);
+        if ($dbVersion === null) {
+            return false;
+        }
+
+        self::$verifiedSessionUserId = $userId;
+        self::$verifiedSessionVersion = $dbVersion;
+
+        return $dbVersion === $sessionVer;
     }
 
     /**

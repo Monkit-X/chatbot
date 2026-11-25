@@ -28,6 +28,8 @@ try {
 
     echo json_encode([
         'success' => true,
+        'user_id' => SaaSAuth::userId(),
+        'organization_id' => $organizationId,
         'data' => $entitlements
     ]);
 } catch (Throwable $e) {

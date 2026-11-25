@@ -149,7 +149,22 @@ try {
                         <span>₹<?= number_format((float)$invoice['amount_inr'], 2) ?></span>
                     </div>
                     <div class="totals-row">
-                        <span>GST (18% inclusive):</span>
+                        <?php
+                            $hasTaxRate = isset($invoice['tax_rate_percent']) && $invoice['tax_rate_percent'] !== null && $invoice['tax_rate_percent'] !== '';
+                            $taxRate = $hasTaxRate ? (float) $invoice['tax_rate_percent'] : null;
+                            $snapshotVer = (string) ($invoice['financial_snapshot_version'] ?? 'v1_inclusive_invoiced');
+                            if ($taxRate !== null) {
+                                $taxRateFormatted = rtrim(rtrim(number_format($taxRate, 2, '.', ''), '0'), '.');
+                                if ($snapshotVer === 'v2_exclusive') {
+                                    $taxRowLabel = $taxRate > 0 ? "GST ({$taxRateFormatted}%):" : "GST (0%):";
+                                } else {
+                                    $taxRowLabel = $taxRate > 0 ? "GST ({$taxRateFormatted}% inclusive):" : "GST (0% inclusive):";
+                                }
+                            } else {
+                                $taxRowLabel = $snapshotVer === 'v2_exclusive' ? "GST (Rate Unavailable):" : "GST (Rate Unavailable, inclusive):";
+                            }
+                        ?>
+                        <span><?= htmlspecialchars($taxRowLabel) ?></span>
                         <span>₹<?= number_format((float)$invoice['tax_inr'], 2) ?></span>
                     </div>
                     <div class="totals-row grand">

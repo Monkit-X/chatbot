@@ -717,6 +717,49 @@ img {
     display: block;
 }
 
+.pricing-card.is-current-plan {
+    border-color: var(--brand-primary);
+    box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.2);
+}
+
+.choose-plan-btn.btn-plan-current,
+.choose-plan-btn.btn-plan-disabled,
+.choose-plan-btn.btn-plan-used,
+.choose-plan-btn.is-plan-loading,
+.choose-plan-btn[disabled] {
+    cursor: not-allowed;
+    opacity: 0.72;
+    transform: none;
+    box-shadow: none;
+}
+
+.choose-plan-btn.btn-plan-current,
+.choose-plan-btn.btn-plan-current:hover {
+    background: rgba(99, 102, 241, 0.1);
+    border-color: rgba(99, 102, 241, 0.35);
+    color: var(--brand-primary);
+}
+
+.choose-plan-btn.btn-plan-used,
+.choose-plan-btn.btn-plan-used:hover,
+.choose-plan-btn.btn-plan-disabled,
+.choose-plan-btn.btn-plan-disabled:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.choose-plan-btn.is-plan-loading {
+    background: #f8fafc;
+    border-color: var(--border-light);
+    color: var(--text-muted);
+}
+
+.choose-plan-btn:focus-visible {
+    outline: 3px solid var(--brand-primary);
+    outline-offset: 2px;
+}
+
 /* ==============================================================================
    FAQ ACCORDION
    ============================================================================== */

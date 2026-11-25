@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Services\AdminSubscriptionService;
 use App\Services\SubscriptionEntitlementService;
 
 AdminAuth::requireLogin();
@@ -171,48 +172,21 @@ try {
         if ($action === 'change_plan') {
             AdminAuth::requireSuperAdmin();
             $planId = (int) ($input['plan_id'] ?? 0);
-            $stmtPlan = $pdo->prepare('SELECT id, name FROM plans WHERE id = ? LIMIT 1');
-            $stmtPlan->execute([$planId]);
-            $plan = $stmtPlan->fetch();
-            if (!$plan) {
-                http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'Invalid plan ID']);
-                exit;
-            }
+            $billingCycle = (string) ($input['billing_cycle'] ?? 'monthly');
+            $reactivateSuspended = !empty($input['reactivate_suspended']);
+            $reactivationReason = (string) ($input['reactivation_reason'] ?? '');
 
-            $stmtCheck = $pdo->prepare('SELECT id FROM organization_subscriptions WHERE organization_id = ? LIMIT 1');
-            $stmtCheck->execute([$orgId]);
-            if ($stmtCheck->fetch()) {
-                $stmtSub = $pdo->prepare('
-                    UPDATE organization_subscriptions 
-                    SET plan_id = ?, status = "active", updated_at = NOW() 
-                    WHERE organization_id = ?
-                ');
-                $stmtSub->execute([$planId, $orgId]);
-            } else {
-                $stmtSub = $pdo->prepare('
-                    INSERT INTO organization_subscriptions (organization_id, plan_id, status, current_period_start, current_period_end, created_at, updated_at)
-                    VALUES (?, ?, "active", NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR), NOW(), NOW())
-                ');
-                $stmtSub->execute([$orgId, $planId]);
-            }
-
-            $stmtAudit = $pdo->prepare('
-                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
-                VALUES (?, ?, "admin_tenant_change_plan", "organization_subscriptions", ?, ?, ?, NOW())
-            ');
-            $stmtAudit->execute([
+            $res = AdminSubscriptionService::changeTenantPlan(
+                $pdo,
+                AdminAuth::adminId(),
                 $orgId,
-                null,
-                $orgId,
-                json_encode(['admin_id' => AdminAuth::adminId(), 'plan_id' => $planId, 'plan_name' => $plan['name']]),
-                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
-            ]);
+                $planId,
+                $billingCycle,
+                $reactivateSuspended,
+                $reactivationReason
+            );
 
-            echo json_encode([
-                'success' => true,
-                'message' => "Tenant plan changed to {$plan['name']}"
-            ]);
+            echo json_encode($res);
             exit;
         }
 
@@ -245,6 +219,7 @@ try {
             p.max_team_members,
             p.kb_storage_limit_mb,
             sub.status as subscription_status,
+            sub.billing_cycle as subscription_billing_cycle,
             sub.current_period_start,
             sub.current_period_end,
             sub.cancel_at_period_end,
@@ -582,7 +557,7 @@ try {
 
     // 13. Available Plans for Modal
     $availablePlans = $pdo->query('
-        SELECT id, name, slug, price_inr, max_agents, monthly_messages_quota, max_team_members, kb_storage_limit_mb 
+        SELECT id, name, slug, price_inr, yearly_price_inr, price_paise, yearly_price_paise, gst_rate_percent, max_agents, monthly_messages_quota, max_team_members, kb_storage_limit_mb 
         FROM plans 
         WHERE is_active = 1 
         ORDER BY price_inr ASC
@@ -606,6 +581,19 @@ try {
         'audit_logs' => $auditLogs
     ]);
 
+} catch (\InvalidArgumentException $e) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+} catch (\RuntimeException $e) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    $code = $e->getCode() === 404 ? 404 : 400;
+    http_response_code($code);
+    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
 } catch (\Throwable $e) {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();

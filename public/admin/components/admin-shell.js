@@ -94,6 +94,30 @@
         isSuperAdmin: false,
         csrfToken: '',
         activeModule: '',
+        sessionPromise: null,
+
+        getCsrfToken() {
+            return this.csrfToken || (typeof window !== 'undefined' && window.AdminShell ? window.AdminShell.csrfToken : '');
+        },
+
+        getCsrfHeaders(customHeaders = {}) {
+            const token = this.getCsrfToken();
+            if (!token) {
+                console.error('AdminShell: CSRF token is missing or admin session is uninitialized.');
+                if (typeof this.showToast === 'function') {
+                    this.showToast('Security token missing. Please refresh or log in again.', 'error');
+                }
+            }
+            const headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                ...customHeaders
+            };
+            if (token) {
+                headers['X-CSRF-Token'] = token;
+            }
+            return headers;
+        },
 
         async init(currentModule = 'overview') {
             this.activeModule = currentModule;
@@ -105,24 +129,33 @@
         },
 
         async verifySession() {
-            try {
-                const res = await fetch('/api/admin/auth/session.php', {
-                    credentials: 'same-origin',
-                    headers: { 'Accept': 'application/json' }
-                });
-                const data = await res.json();
-                if (!res.ok || !data.authenticated) {
+            if (this.csrfToken) return true;
+            if (this.sessionPromise) return this.sessionPromise;
+
+            this.sessionPromise = (async () => {
+                try {
+                    const res = await fetch('/api/admin/auth/session.php', {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.authenticated) {
+                        window.location.replace('/admin/login/');
+                        return false;
+                    }
+                    this.adminUser = data.admin;
+                    this.csrfToken = data.csrf_token || '';
+                    this.isSuperAdmin = data.admin && (data.admin.role === 'super_admin' || data.admin.is_super_admin === true);
+                    return true;
+                } catch (_) {
                     window.location.replace('/admin/login/');
                     return false;
+                } finally {
+                    this.sessionPromise = null;
                 }
-                this.adminUser = data.admin;
-                this.csrfToken = data.csrf_token || '';
-                this.isSuperAdmin = data.admin && (data.admin.role === 'super_admin' || data.admin.is_super_admin === true);
-                return true;
-            } catch (_) {
-                window.location.replace('/admin/login/');
-                return false;
-            }
+            })();
+
+            return this.sessionPromise;
         },
 
         renderSidebar() {
@@ -684,7 +717,7 @@
                         try {
                             fetch('/api/admin/notifications/', {
                                 method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
+                                headers: AdminShell.getCsrfHeaders(),
                                 body: JSON.stringify({ action: 'mark_read', id: id })
                             }).catch(() => {});
                         } catch (e) {}
@@ -775,7 +808,7 @@
                     try {
                         await fetch('/api/admin/notifications/', {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers: AdminShell.getCsrfHeaders(),
                             body: JSON.stringify({ action: 'mark_all_read' })
                         });
                     } catch (err) {

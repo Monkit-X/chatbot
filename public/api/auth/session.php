@@ -5,11 +5,22 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 use App\Auth\SaaSAuth;
 use App\Database\Database;
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_cache_limiter('');
+}
+
 header('Content-Type: application/json');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 
 try {
 
     SaaSAuth::requireLogin();
+
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
 
     $pdo = Database::getConnection();
 

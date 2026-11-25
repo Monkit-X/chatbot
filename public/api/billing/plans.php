@@ -24,22 +24,63 @@ try {
     $pdo = Database::getConnection();
     $plans = BillingService::getPlans($pdo);
 
-    // Check optional authentication for current plan context
+    // Check optional authentication for authoritative current plan & trial state context
+    $isAuthenticated = SaaSAuth::isLoggedIn();
+    $userId = $isAuthenticated ? SaaSAuth::userId() : null;
+    $orgId = $isAuthenticated ? SaaSAuth::organizationId() : null;
     $currentPlanId = null;
     $currentPlanSlug = null;
-    if (SaaSAuth::isLoggedIn()) {
-        $orgId = SaaSAuth::organizationId();
-        if ($orgId > 0) {
-            $sub = SubscriptionEntitlementService::getSubscription($pdo, $orgId);
-            $currentPlanId = $sub['plan_id'] ?? null;
-            $currentPlanSlug = $sub['plan_slug'] ?? null;
-        }
+    $activePlanId = null;
+    $activePlanSlug = null;
+    $hasActivePlan = false;
+    $sub = null;
+    $subscriptionSummary = null;
+    $trialSummary = null;
+
+    if ($isAuthenticated && $orgId !== null && $orgId > 0) {
+        $sub = SubscriptionEntitlementService::getSubscription($pdo, $orgId);
+        $isOperational = (bool) ($sub['is_operational'] ?? SubscriptionEntitlementService::isSubscriptionOperational($sub));
+        $subPlanId = !empty($sub['plan_id']) ? (int) $sub['plan_id'] : null;
+        $subStatus = strtolower((string) ($sub['status'] ?? 'no_plan'));
+        $hasActivePlan = ($subPlanId !== null && $subPlanId > 0 && $subStatus !== 'no_plan' && $isOperational);
+
+        $currentPlanId = $sub['plan_id'] ?? null;
+        $currentPlanSlug = $sub['plan_slug'] ?? null;
+        $activePlanId = $hasActivePlan ? $subPlanId : null;
+        $activePlanSlug = $hasActivePlan ? ($sub['plan_slug'] ?? null) : null;
+
+        $subscriptionSummary = [
+            'id' => $sub['subscription_id'] ?? null,
+            'plan_id' => $subPlanId,
+            'plan_name' => $sub['plan_name'] ?? null,
+            'plan_slug' => $sub['plan_slug'] ?? null,
+            'status' => $sub['status'] ?? 'no_plan',
+            'billing_cycle' => $sub['billing_cycle'] ?? 'monthly',
+            'is_operational' => $isOperational,
+            'current_period_start' => $sub['current_period_start'] ?? null,
+            'current_period_end' => $sub['current_period_end'] ?? null,
+            'cancel_at_period_end' => (bool) ($sub['cancel_at_period_end'] ?? false)
+        ];
+
+        $trialSummary = [
+            'is_trial' => (bool) ($sub['is_trial'] ?? false),
+            'status' => $sub['status'] ?? 'no_plan',
+            'trial_used' => (bool) ($sub['trial_used'] ?? false),
+            'trial_eligible' => (bool) ($sub['trial_eligible'] ?? false),
+            'trial_activated_at' => $sub['trial_activated_at'] ?? null,
+            'trial_ends_at' => $sub['trial_ends_at'] ?? null,
+            'hours_remaining' => (float) ($sub['trial_hours_remaining'] ?? 0.0)
+        ];
     }
 
-    // Enhance each plan with formatted limit descriptors & feature flags
+    // Enhance each plan with formatted limit descriptors, feature flags, and CTA states
     foreach ($plans as &$plan) {
         $flags = SubscriptionEntitlementService::getFeatureFlags($plan);
         $plan['flags'] = $flags;
+        $plan['cta'] = [
+            'monthly' => BillingService::computePlanCtaState($plan, $sub, $isAuthenticated, 'monthly'),
+            'yearly' => BillingService::computePlanCtaState($plan, $sub, $isAuthenticated, 'yearly')
+        ];
 
         // Auto-generate standard bullet points if features is empty or needs synchronization
         $limitBullets = [
@@ -70,8 +111,16 @@ try {
 
     echo json_encode([
         'success' => true,
+        'authenticated' => $isAuthenticated,
+        'user_id' => $userId,
+        'organization_id' => $orgId,
+        'has_active_plan' => $hasActivePlan,
+        'active_plan_id' => $activePlanId,
+        'active_plan_slug' => $activePlanSlug,
         'current_plan_id' => $currentPlanId,
         'current_plan_slug' => $currentPlanSlug,
+        'subscription' => $subscriptionSummary,
+        'trial' => $trialSummary,
         'plans' => $plans,
         'data' => $plans
     ]);

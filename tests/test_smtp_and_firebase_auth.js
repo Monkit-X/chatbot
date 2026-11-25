@@ -185,39 +185,60 @@ async function runTests() {
     assert(postVerifyLogin.body.success === true, 'Login body success is true');
 
     // -----------------------------------------------------------------
-    // 5. Password Reset Flow (Token Lifecycle & Single-Use)
+    // 5. Password Reset Flow (OTP Lifecycle, Session Gate & Single-Use)
     // -----------------------------------------------------------------
-    console.log('\n--- 5. Testing Forgot Password & Single-Use Reset Token ---');
+    console.log('\n--- 5. Testing Forgot Password & Single-Use Email OTP ---');
     const forgotRes = await request('POST', '/api/auth/forgot-password.php', {
         email: signupEmail
     });
     assert(forgotRes.status === 200, 'Forgot password endpoint returned 200');
     assert(forgotRes.body.success === true, 'Forgot password response success is true');
-    assert(forgotRes.body.mock_reset_token !== undefined, 'Mock reset token returned in local mode');
+    assert(forgotRes.body.mock_reset_token === undefined && forgotRes.body.mock_otp === undefined, 'OTP and token never returned in API response');
 
-    const resetToken = forgotRes.body.mock_reset_token;
+    // Verify unauthenticated reset fails without OTP verification
+    const unauthReset = await request('POST', '/api/auth/reset-password.php', {
+        password: 'BrandNewPassword!456',
+        confirm_password: 'BrandNewPassword!456'
+    });
+    assert(unauthReset.status === 401, 'POST /api/auth/reset-password.php rejected without OTP session');
 
-    // Validate token via GET endpoint
-    const validateTokenRes = await request('GET', `/api/auth/reset-password.php?token=${resetToken}`);
-    assert(validateTokenRes.status === 200, 'GET /api/auth/reset-password.php returned 200');
-    assert(validateTokenRes.body.valid === true, 'Token verified as valid');
+    // Seed known bcrypt hash on active password_reset record for deterministic E2E check
+    const resetOtp = '519283';
+    const resetOtpHash = execSync(`docker exec ai-chatbot-php-1 php -r "echo password_hash('${resetOtp}', PASSWORD_BCRYPT);"`).toString().trim();
+    runMysqlQuery(`UPDATE email_verifications SET token = '${resetOtpHash}', otp_code = NULL, expires_at = DATE_ADD(NOW(), INTERVAL 5 MINUTE), used_at = NULL, attempts = 0 WHERE email = '${signupEmail}' AND type = 'password_reset' ORDER BY id DESC LIMIT 1;`);
+
+    const verifyResetOtpRes = await request('POST', '/api/auth/verify-reset-otp.php', {
+        email: signupEmail,
+        otp_code: resetOtp
+    });
+    assert(verifyResetOtpRes.status === 200 && verifyResetOtpRes.body.verified === true, 'POST /api/auth/verify-reset-otp.php verified OTP');
+    const resetCookie = (verifyResetOtpRes.headers['set-cookie'] || []).map(c => c.split(';')[0]).join('; ');
+
+    // Validate session gate via GET endpoint
+    const validateTokenRes = await request('GET', '/api/auth/reset-password.php', null, { Cookie: resetCookie });
+    assert(validateTokenRes.status === 200, 'GET /api/auth/reset-password.php returned 200 with verified OTP session');
+    assert(validateTokenRes.body.valid === true, 'Verified OTP session confirmed valid');
 
     // Reset the password
     const newPassword = 'BrandNewPassword!456';
     const resetRes = await request('POST', '/api/auth/reset-password.php', {
-        token: resetToken,
         password: newPassword,
         confirm_password: newPassword
-    });
+    }, { Cookie: resetCookie });
     assert(resetRes.status === 200, 'Password reset successful with HTTP 200');
 
-    // Replay attack / single-use check: Trying to use the token again MUST fail
+    // Replay attack / single-use check: Trying to replay OTP or reset session MUST fail
+    const replayOtp = await request('POST', '/api/auth/verify-reset-otp.php', {
+        email: signupEmail,
+        otp_code: resetOtp
+    });
+    assert(replayOtp.status === 400, 'Re-using consumed OTP is rejected with HTTP 400 (Single-use enforced)');
+
     const replayReset = await request('POST', '/api/auth/reset-password.php', {
-        token: resetToken,
         password: 'AnotherPassword!789',
         confirm_password: 'AnotherPassword!789'
-    });
-    assert(replayReset.status === 400, 'Re-using an already consumed reset token is rejected with HTTP 400 (Single-use enforced)');
+    }, { Cookie: resetCookie });
+    assert(replayReset.status === 401, 'Re-using an already consumed reset session is rejected with HTTP 401');
 
     // Login with new password
     const loginWithNewPass = await request('POST', '/api/auth/login.php', {

@@ -362,6 +362,63 @@
         }
     }
 
+    function getPlanGstConfig(plan) {
+        if (!plan || plan.gst_rate_percent === undefined || plan.gst_rate_percent === null || plan.gst_rate_percent === '') {
+            return { isValid: false, rate: null, formatted: '', error: 'Tax configuration missing' };
+        }
+        const raw = String(plan.gst_rate_percent).trim();
+        if (raw === '' || isNaN(Number(raw))) {
+            return { isValid: false, rate: null, formatted: '', error: 'Invalid tax rate configuration' };
+        }
+        const rate = Number(raw);
+        if (rate < 0 || rate > 100) {
+            return { isValid: false, rate: null, formatted: '', error: 'Tax rate out of valid range (0-100%)' };
+        }
+        const formatted = (rate % 1 === 0) ? rate.toFixed(0) : rate.toString();
+        return {
+            isValid: true,
+            rate: rate,
+            formatted: formatted
+        };
+    }
+
+    function getPaymentStatusInfo(row) {
+        const snapshotVer = row ? row.financial_snapshot_version : null;
+        const approvedPaidSnapshots = ['v1_inclusive_invoiced', 'v2_exclusive'];
+
+        if (row && row.payment_status === 'captured') {
+            if (snapshotVer === 'legacy_captured_needs_reconciliation') {
+                return {
+                    label: 'Under Reconciliation',
+                    pillClass: 'pill-quarantine'
+                };
+            }
+            if (snapshotVer && approvedPaidSnapshots.includes(snapshotVer)) {
+                return {
+                    label: 'Paid',
+                    pillClass: 'pill-paid'
+                };
+            }
+            // legacy_unconfirmed, null, missing, malformed, or any unknown snapshot
+            return {
+                label: 'Unverified',
+                pillClass: 'pill-unverified'
+            };
+        }
+
+        if (row && row.payment_status === 'failed') {
+            return { label: 'Failed', pillClass: 'pill-failed' };
+        }
+        if (row && row.payment_status === 'cancelled') {
+            return { label: 'Cancelled', pillClass: 'pill-failed' };
+        }
+        if (row && row.payment_status === 'authorized') {
+            return { label: 'Pending Capture', pillClass: 'pill-pending' };
+        }
+
+        return { label: 'Pending Verification', pillClass: 'pill-pending' };
+    }
+
     function renderMandatoryPlanCards() {
         if (!mandatoryPlansGrid) return;
 
@@ -381,10 +438,17 @@
             let billedAnnuallyText = '';
 
             if (isYearly) {
-                const annualTotal = plan.yearly_price_inr > 0 ? Number(plan.yearly_price_inr) : Math.round(plan.price_inr * 10);
-                displayPrice = Math.round(annualTotal / 12);
-                cycleText = '/ month';
-                billedAnnuallyText = `<span style="font-size:11px; color:#64748b; display:block; margin-top:2px;">₹${annualTotal.toLocaleString('en-IN')} billed annually</span>`;
+                const hasValidYearly = Number(plan.yearly_price_inr) > 0 || Number(plan.yearly_price_paise) > 0;
+                if (hasValidYearly) {
+                    const annualTotal = Number(plan.yearly_price_inr) > 0 ? Number(plan.yearly_price_inr) : Number(plan.yearly_price_paise) / 100;
+                    displayPrice = Math.round(annualTotal / 12);
+                    cycleText = '/ month';
+                    billedAnnuallyText = `<span style="font-size:11px; color:#64748b; display:block; margin-top:2px;">₹${annualTotal.toLocaleString('en-IN')} billed annually</span>`;
+                } else {
+                    displayPrice = plan.price_inr;
+                    cycleText = '/ month';
+                    billedAnnuallyText = `<span style="font-size:11px; color:#94a3b8; display:block; margin-top:2px;">Annual billing unavailable</span>`;
+                }
             }
 
             const featuresList = (plan.features || []).slice(0, 5).map(f => `
@@ -396,6 +460,34 @@
                 </li>
             `).join('');
 
+            const gstConfig = getPlanGstConfig(plan);
+            let gstSubtext = '';
+            let isTaxInvalid = false;
+
+            if (gstConfig.isValid) {
+                gstSubtext = gstConfig.rate === 0
+                    ? '<span class="mandatory-gst-text" style="display:block; font-size:12px; color:#6b7280; margin-top:2px;">(0% GST)</span>'
+                    : `<span class="mandatory-gst-text" style="display:block; font-size:12px; color:#6b7280; margin-top:2px;">+ ${gstConfig.formatted}% GST</span>`;
+            } else {
+                isTaxInvalid = true;
+                gstSubtext = '<span class="mandatory-gst-text" style="display:block; font-size:12px; color:#dc2626; margin-top:2px; font-weight:500;">Tax Configuration Unavailable</span>';
+            }
+
+            let ctaButton = '';
+            if (isTaxInvalid) {
+                ctaButton = `<button type="button" class="mandatory-plan-btn btn-outline" disabled style="color:#dc2626; border-color:#dc2626; cursor:not-allowed;" title="Tax configuration is unavailable for this plan. Checkout is disabled."><span>Unavailable</span></button>`;
+            } else {
+                ctaButton = `
+                    <button type="button" class="mandatory-plan-btn ${isFeatured ? 'btn-primary' : 'btn-outline'}" onclick="window.selectPlan(${plan.id})">
+                        <span>Select ${escapeHtml(plan.name)}</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                    </button>
+                `;
+            }
+
             return `
                 <div class="mandatory-plan-card ${isFeatured ? 'featured' : ''}">
                     ${isFeatured ? '<span class="mandatory-featured-badge">Recommended</span>' : ''}
@@ -406,6 +498,7 @@
                         <span class="mandatory-price-curr">₹</span>
                         <span class="mandatory-price-amt">${Number(displayPrice).toLocaleString('en-IN')}</span>
                         <span class="mandatory-price-cycle">${cycleText}</span>
+                        ${gstSubtext}
                     </div>
                     ${billedAnnuallyText}
 
@@ -413,13 +506,7 @@
                         ${featuresList}
                     </ul>
 
-                    <button type="button" class="mandatory-plan-btn ${isFeatured ? 'btn-primary' : 'btn-outline'}" onclick="window.selectPlan(${plan.id})">
-                        <span>Select ${escapeHtml(plan.name)}</span>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="5" y1="12" x2="19" y2="12"></line>
-                            <polyline points="12 5 19 12 12 19"></polyline>
-                        </svg>
-                    </button>
+                    ${ctaButton}
                 </div>
             `;
         }).join('');
@@ -455,8 +542,7 @@
             mandatoryInvoicesBody.innerHTML = data.history.map(row => {
                 const dt = new Date(row.created_at);
                 const dateFormatted = dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-                const statusPillClass = row.payment_status === 'captured' ? 'pill-paid' : 'pill-pending';
-                const statusLabel = row.payment_status === 'captured' ? 'Paid' : 'Pending';
+                const statusInfo = getPaymentStatusInfo(row);
                 let invoiceAction = '—';
                 if (row.invoice_id) {
                     invoiceAction = `<a href="/api/billing/invoice.php?id=${row.invoice_id}&format=html" target="_blank" class="btn-invoice">Download</a>`;
@@ -466,7 +552,7 @@
                         <td>${dateFormatted}</td>
                         <td>${escapeHtml(row.plan_name)}</td>
                         <td><strong>₹${Number(row.amount_inr).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></td>
-                        <td><span class="payment-status-pill ${statusPillClass}">${statusLabel}</span></td>
+                        <td><span class="payment-status-pill ${statusInfo.pillClass}">${statusInfo.label}</span></td>
                         <td style="text-align: right;">${invoiceAction}</td>
                     </tr>
                 `;
@@ -557,7 +643,7 @@
         const isFree = sub.price_paise === 0 || sub.plan_slug === 'free';
         const subCycle = String(sub.billing_cycle || 'monthly').toLowerCase();
         const paidCycleAmount = subCycle === 'yearly'
-            ? (Number(sub.yearly_price_inr) > 0 ? Number(sub.yearly_price_inr) : Math.round(Number(sub.price_inr) * 10))
+            ? (Number(sub.yearly_price_inr) > 0 ? Number(sub.yearly_price_inr) : Number(sub.price_inr))
             : Number(sub.price_inr);
 
         if (status === 'trialing') {
@@ -615,7 +701,8 @@
 
         // Storage
         valStorageUsed.textContent = quotas.storage.used + ' MB';
-        valStorageLimit.textContent = quotas.storage.is_unlimited ? '/ Unlimited' : ('/ ' + quotas.storage.limit + ' MB');
+        const storageLimitStr = quotas.storage.is_unlimited ? '/ Unlimited' : ('/ ' + (quotas.storage.limit >= 1024 ? (quotas.storage.limit / 1024) + ' GB' : quotas.storage.limit + ' MB'));
+        valStorageLimit.textContent = storageLimitStr;
         barStorage.style.width = quotas.storage.percentage + '%';
         barStorage.className = 'progress-bar-fill' + (quotas.storage.is_exceeded ? ' danger' : (quotas.storage.percentage > 80 ? ' warning' : ''));
         pctStorage.textContent = quotas.storage.is_unlimited ? 'Unlimited' : (quotas.storage.percentage + '% used');
@@ -642,9 +729,15 @@
                 displayPrice = 0;
                 cycleText = 'for 72 hours';
             } else if (isYearly) {
-                const annualTotal = plan.yearly_price_inr > 0 ? Number(plan.yearly_price_inr) : Math.round(plan.price_inr * 10);
-                displayPrice = Math.round(annualTotal / 12);
-                cycleText = `/ month (₹${annualTotal.toLocaleString('en-IN')}/yr)`;
+                const hasValidYearly = Number(plan.yearly_price_inr) > 0 || Number(plan.yearly_price_paise) > 0;
+                if (hasValidYearly) {
+                    const annualTotal = Number(plan.yearly_price_inr) > 0 ? Number(plan.yearly_price_inr) : Number(plan.yearly_price_paise) / 100;
+                    displayPrice = Math.round(annualTotal / 12);
+                    cycleText = `/ month (₹${annualTotal.toLocaleString('en-IN')}/yr)`;
+                } else {
+                    displayPrice = plan.price_inr;
+                    cycleText = '/ month (Annual billing unavailable)';
+                }
             }
 
             const featuresList = (plan.features || []).map(f => `
@@ -655,6 +748,19 @@
                     <span>${escapeHtml(f)}</span>
                 </li>
             `).join('');
+
+            const gstConfig = getPlanGstConfig(plan);
+            let gstSubtext = '';
+            let isTaxInvalid = false;
+
+            if (gstConfig.isValid) {
+                gstSubtext = gstConfig.rate === 0
+                    ? '<span class="plan-gst-text" style="display:block; font-size:12px; color:#6b7280; margin-top:2px;">(0% GST)</span>'
+                    : `<span class="plan-gst-text" style="display:block; font-size:12px; color:#6b7280; margin-top:2px;">+ ${gstConfig.formatted}% GST</span>`;
+            } else {
+                isTaxInvalid = true;
+                gstSubtext = '<span class="plan-gst-text" style="display:block; font-size:12px; color:#dc2626; margin-top:2px; font-weight:500;">Tax Configuration Unavailable</span>';
+            }
 
             let ctaButton = '';
             if (isTrialCurrent) {
@@ -671,6 +777,8 @@
                 } else {
                     ctaButton = `<button class="plan-cta-btn btn-primary" onclick="window.activateTrial()">Start 3-Day Free Trial</button>`;
                 }
+            } else if (isTaxInvalid) {
+                ctaButton = `<button class="plan-cta-btn btn-outline" disabled style="color:#dc2626; border-color:#dc2626; cursor:not-allowed;" title="Tax configuration is unavailable for this plan. Checkout is disabled.">Unavailable</button>`;
             } else {
                 ctaButton = `<button class="plan-cta-btn ${isFeatured ? 'btn-primary' : 'btn-outline'}" data-plan-id="${plan.id}" data-plan-slug="${escapeHtml(plan.slug)}" onclick="window.selectPlan(${plan.id})">Purchase ${escapeHtml(plan.name)}</button>`;
             }
@@ -687,6 +795,7 @@
                         <span class="plan-currency">₹</span>
                         <span class="plan-price-amount">${Number(displayPrice).toLocaleString()}</span>
                         <span class="plan-cycle-text">${cycleText}</span>
+                        ${gstSubtext}
                     </div>
 
                     <ul class="plan-features-list">
@@ -710,6 +819,19 @@
 
         if (plan.slug === 'free' || Number(plan.price_paise) === 0) {
             window.activateTrial();
+            return;
+        }
+
+        // Validate GST rate: fail closed if tax configuration is invalid
+        const gstConfig = getPlanGstConfig(plan);
+        if (!gstConfig.isValid) {
+            const msg = `Tax configuration is unavailable for the ${plan.name} plan. Checkout is disabled.`;
+            if (isMandatoryModalActive()) {
+                showMandatoryAlert('warning', 'Tax Configuration Error', msg);
+            } else {
+                showPaymentStatusBanner('error', 'Tax Configuration Error', msg);
+                showToast(msg, 'error');
+            }
             return;
         }
 
@@ -909,19 +1031,42 @@
         }
 
         const cycleStr = isYearly ? 'Yearly' : 'Monthly';
-        const totalAmount = isYearly
-            ? (plan.yearly_price_paise > 0 ? plan.yearly_price_paise / 100 : (plan.yearly_price_inr > 0 ? plan.yearly_price_inr : Math.round(plan.price_inr * 10)))
+        const grossAmount = isYearly
+            ? (plan.yearly_price_paise > 0 ? plan.yearly_price_paise / 100 : (plan.yearly_price_inr > 0 ? plan.yearly_price_inr : null))
             : plan.price_inr;
-        const taxAmount = (totalAmount * 0.18).toFixed(2);
+
+        if (isYearly && (grossAmount === null || grossAmount <= 0)) {
+            showPaymentStatusBanner('error', 'Annual Billing Unavailable', `Annual billing is not configured for the ${plan.name} plan. Please select monthly billing.`);
+            return;
+        }
+
+        const gstConfig = getPlanGstConfig(plan);
+        if (!gstConfig.isValid) {
+            showPaymentStatusBanner('error', 'Tax Configuration Error', `Checkout for the ${plan.name} plan is currently unavailable because tax calculation could not be determined. Please contact support.`);
+            return;
+        }
+
+        const gstRate = gstConfig.rate;
+        const baseAmount = grossAmount;
+        const taxAmount = gstRate > 0 ? +(baseAmount * (gstRate / 100)).toFixed(2) : 0;
+        const totalAmount = +(baseAmount + taxAmount).toFixed(2);
 
         checkoutPlanName.textContent = plan.name + ' Plan';
         checkoutPlanDesc.textContent = plan.description || '';
         const cycleLabelEl = document.getElementById('checkoutCycleLabel');
         if (cycleLabelEl) cycleLabelEl.textContent = 'Billing Cycle:';
         checkoutCycleVal.textContent = cycleStr;
-        checkoutAmountVal.textContent = '₹' + Number(totalAmount).toLocaleString('en-IN');
-        checkoutTaxVal.textContent = '₹' + Number(taxAmount).toLocaleString('en-IN');
-        checkoutTotalVal.textContent = '₹' + Number(totalAmount).toLocaleString('en-IN');
+        checkoutAmountVal.textContent = '₹' + Number(baseAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        const checkoutTaxLabel = document.getElementById('checkoutTaxLabel');
+        const formattedRate = gstConfig.formatted;
+        if (checkoutTaxLabel) {
+            checkoutTaxLabel.textContent = gstRate > 0
+                ? `Applicable Taxes (${formattedRate}% GST):`
+                : 'Applicable Taxes (0% GST):';
+        }
+        checkoutTaxVal.textContent = '₹' + Number(taxAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        checkoutTotalVal.textContent = '₹' + Number(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
         if (checkoutModalError) {
             checkoutModalError.style.display = 'none';
@@ -1275,16 +1420,7 @@
             paymentHistoryBody.innerHTML = data.history.map(row => {
                 const dt = new Date(row.created_at);
                 const dateFormatted = dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-                const statusPillClass = row.payment_status === 'captured'
-                    ? 'pill-paid'
-                    : ((row.payment_status === 'failed' || row.payment_status === 'cancelled') ? 'pill-failed' : 'pill-pending');
-                const statusLabel = row.payment_status === 'captured'
-                    ? 'Paid'
-                    : (row.payment_status === 'failed'
-                        ? 'Failed'
-                        : (row.payment_status === 'cancelled'
-                            ? 'Cancelled'
-                            : (row.payment_status === 'authorized' ? 'Pending Capture' : 'Pending Verification')));
+                const statusInfo = getPaymentStatusInfo(row);
 
                 let invoiceAction = '—';
                 if (row.invoice_id) {
@@ -1307,7 +1443,7 @@
                         <td>${escapeHtml(row.plan_name)} (${escapeHtml(row.billing_interval || 'monthly')})</td>
                         <td><strong>₹${Number(row.amount_inr).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></td>
                         <td><code style="font-size: 11px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${escapeHtml(refId)}</code></td>
-                        <td><span class="payment-status-pill ${statusPillClass}">${statusLabel}</span></td>
+                        <td><span class="payment-status-pill ${statusInfo.pillClass}">${statusInfo.label}</span></td>
                         <td style="text-align: right;">${invoiceAction}</td>
                     </tr>
                 `;

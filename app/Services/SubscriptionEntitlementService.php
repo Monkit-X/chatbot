@@ -651,8 +651,12 @@ class SubscriptionEntitlementService
             $kb = round($bytes / 1024, 1);
             return ($kb == (int)$kb ? (int)$kb : $kb) . ' KB';
         }
-        $mb = round($bytes / (1024 * 1024), 2);
-        return ($mb == (int)$mb ? (int)$mb : $mb) . ' MB';
+        if ($bytes < 1024 * 1024 * 1024) {
+            $mb = round($bytes / (1024 * 1024), 2);
+            return ($mb == (int)$mb ? (int)$mb : $mb) . ' MB';
+        }
+        $gb = round($bytes / (1024 * 1024 * 1024), 2);
+        return ($gb == (int)$gb ? (int)$gb : $gb) . ' GB';
     }
 
     /**

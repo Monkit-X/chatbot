@@ -365,7 +365,7 @@ function setupAgentActionDropdown() {
             const res = await fetch('/api/admin/agents/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'toggle_status', bot_id: agent.id, status: newStatus })
             });
             const data = await res.json();
@@ -392,7 +392,7 @@ function setupAgentActionDropdown() {
             const res = await fetch('/api/admin/agents/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'duplicate_agent', bot_id: agent.id })
             });
             const data = await res.json();
@@ -417,7 +417,7 @@ function setupAgentActionDropdown() {
             const res = await fetch('/api/admin/agents/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'retry_jobs', bot_id: agent.id })
             });
             const data = await res.json();
@@ -443,7 +443,7 @@ function setupAgentActionDropdown() {
             const res = await fetch('/api/admin/agents/index.php', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({ action: 'delete_agent', bot_id: agent.id })
             });
             const data = await res.json();
@@ -501,7 +501,7 @@ async function submitAddAgent() {
         const res = await fetch('/api/admin/agents/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'create_agent',
                 organization_id: orgId,
@@ -613,7 +613,7 @@ async function submitEditAgent() {
         const res = await fetch('/api/admin/agents/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'update_agent', bot_id: botId, name, slug, welcome_message: welcome })
         });
         const data = await res.json();
@@ -655,7 +655,7 @@ async function submitConfigModel() {
         const res = await fetch('/api/admin/agents/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'update_model', bot_id: botId, model, system_prompt: prompt })
         });
         const data = await res.json();
@@ -698,7 +698,7 @@ async function submitChannels() {
         const res = await fetch('/api/admin/agents/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'manage_channels',
                 bot_id: botId,

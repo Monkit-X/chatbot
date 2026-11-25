@@ -170,6 +170,7 @@ class AdminSubscriptionService
             $p['allow_chat_translation'] = (bool) ($p['allow_chat_translation'] ?? false);
             $p['allow_advanced_analytics'] = (bool) ($p['allow_advanced_analytics'] ?? false);
             $p['is_active'] = (bool) ($p['is_active'] ?? true);
+            $p['gst_rate_percent'] = (isset($p['gst_rate_percent']) && $p['gst_rate_percent'] !== null && $p['gst_rate_percent'] !== '') ? (float) $p['gst_rate_percent'] : null;
             $p['operational_subscribers'] = (int) ($p['operational_subscribers'] ?? 0);
             if (!empty($p['features']) && is_string($p['features'])) {
                 $p['features'] = json_decode($p['features'], true) ?: [];
@@ -486,12 +487,12 @@ class AdminSubscriptionService
             'auto_deletion_enabled' => false
         ];
         if ($org['status'] === 'suspended') {
-            $suspStr = $subRow['suspended_at'] ?? $org['updated_at'] ?? $org['created_at'];
-            $suspTs = strtotime((string) $suspStr) ?: time();
-            $eligibleTs = $suspTs + (self::DELETION_COOLING_DAYS * 86400);
-            $deletionEligibility['suspended_at'] = date('Y-m-d H:i:s', $suspTs);
-            $deletionEligibility['eligible_at'] = date('Y-m-d H:i:s', $eligibleTs);
-            $deletionEligibility['eligible_for_deletion'] = (time() >= $eligibleTs);
+            $suspStr = self::resolveAuthoritativeSuspensionTime($pdo, $organizationId, $subRow['suspended_at'] ?? null);
+            $suspTs = $suspStr ? strtotime((string) $suspStr) : 0;
+            $eligibleTs = $suspTs ? ($suspTs + (self::DELETION_COOLING_DAYS * 86400)) : null;
+            $deletionEligibility['suspended_at'] = $suspStr ? date('Y-m-d H:i:s', $suspTs) : null;
+            $deletionEligibility['eligible_at'] = $eligibleTs ? date('Y-m-d H:i:s', $eligibleTs) : null;
+            $deletionEligibility['eligible_for_deletion'] = ($eligibleTs && time() >= $eligibleTs);
         }
 
         // Lifecycle capabilities (strict payment protection: no arbitrary unpaid paid activation!)
@@ -552,6 +553,39 @@ class AdminSubscriptionService
     }
 
     /**
+     * Strict pre-cast validation for plan GST rate configuration.
+     * Distinguishes between omitted key (preserves valid stored rate) vs invalid supplied value (fails closed).
+     */
+    public static function validateGstRateConfig(array $input, array $existing): float
+    {
+        if (array_key_exists('gst_rate_percent', $input)) {
+            $rawInput = $input['gst_rate_percent'];
+            if ($rawInput === null || (is_string($rawInput) && trim($rawInput) === '')) {
+                throw new InvalidArgumentException('GST rate percentage cannot be null or empty.');
+            }
+            if (!is_numeric($rawInput)) {
+                throw new InvalidArgumentException('GST rate must be a numeric value between 0% and 100%.');
+            }
+            $num = (float) $rawInput;
+            if (!is_finite($num) || $num < 0.0 || $num > 100.0) {
+                throw new InvalidArgumentException('GST rate must be a finite number between 0% and 100%.');
+            }
+            return round($num, 2);
+        }
+
+        // Key is completely omitted from payload: validate and preserve existing stored rate
+        $storedRate = $existing['gst_rate_percent'] ?? null;
+        if ($storedRate === null || (is_string($storedRate) && trim($storedRate) === '') || !is_numeric($storedRate)) {
+            throw new InvalidArgumentException("GST rate is not configured for plan '{$existing['name']}'. Rate must be explicitly specified between 0% and 100%.");
+        }
+        $numStored = (float) $storedRate;
+        if (!is_finite($numStored) || $numStored < 0.0 || $numStored > 100.0) {
+            throw new InvalidArgumentException("Stored GST rate ({$storedRate}%) for plan '{$existing['name']}' is invalid. Rate must be between 0% and 100%.");
+        }
+        return round($numStored, 2);
+    }
+
+    /**
      * Transactionally update Starter/Pro/Enterprise/Free plan pricing, quotas & feature permissions.
      * Never modifies existing trial_used, historical invoices, historical payments, or existing period dates.
      */
@@ -580,6 +614,9 @@ class AdminSubscriptionService
             $monthlyMessages = isset($input['monthly_messages_quota']) ? (int) $input['monthly_messages_quota'] : (int) $existing['monthly_messages_quota'];
             $maxTeamMembers = isset($input['max_team_members']) ? (int) $input['max_team_members'] : (int) $existing['max_team_members'];
             $kbStorageMb = isset($input['kb_storage_limit_mb']) ? (int) $input['kb_storage_limit_mb'] : (int) $existing['kb_storage_limit_mb'];
+            // Strict pre-cast GST rate validation
+            $gstRate = self::validateGstRateConfig($input, $existing);
+
             $isActive = array_key_exists('is_active', $input) ? (int) (bool) $input['is_active'] : (int) $existing['is_active'];
 
             if ($name === '' || mb_strlen($name) > 100) {
@@ -639,6 +676,7 @@ class AdminSubscriptionService
                     allow_support_tickets = ?,
                     allow_chat_translation = ?,
                     allow_advanced_analytics = ?,
+                    gst_rate_percent = ?,
                     is_active = ?,
                     updated_at = NOW()
                 WHERE id = ?
@@ -663,6 +701,7 @@ class AdminSubscriptionService
                 $allowTickets,
                 $allowTranslation,
                 $allowAnalytics,
+                $gstRate,
                 $isActive,
                 $planId
             ]);
@@ -678,6 +717,7 @@ class AdminSubscriptionService
                     'previous' => [
                         'price_inr' => (float) $existing['price_inr'],
                         'yearly_price_inr' => (float) $existing['yearly_price_inr'],
+                        'gst_rate_percent' => (isset($existing['gst_rate_percent']) && $existing['gst_rate_percent'] !== null && $existing['gst_rate_percent'] !== '') ? (float) $existing['gst_rate_percent'] : null,
                         'max_agents' => (int) $existing['max_agents'],
                         'monthly_messages_quota' => (int) $existing['monthly_messages_quota'],
                         'kb_storage_limit_mb' => (int) $existing['kb_storage_limit_mb'],
@@ -687,6 +727,7 @@ class AdminSubscriptionService
                     'new' => [
                         'price_inr' => $priceInr,
                         'yearly_price_inr' => $yearlyPriceInr,
+                        'gst_rate_percent' => $gstRate,
                         'max_agents' => $maxAgents,
                         'monthly_messages_quota' => $monthlyMessages,
                         'kb_storage_limit_mb' => $kbStorageMb,
@@ -961,6 +1002,334 @@ class AdminSubscriptionService
                 'subscription_id' => $subId,
                 'previous_status' => $prevStatus,
                 'new_status' => $newStatus
+            ];
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Resolves the authoritative suspension timestamp for an organization.
+     * 1. Primary: organization_subscriptions.suspended_at
+     * 2. Secondary fallback: latest immutable audit_logs suspension record
+     * Note: organizations.updated_at is strictly NOT used because MySQL ON UPDATE CURRENT_TIMESTAMP
+     * causes unrelated profile edits to erroneously reset the 72-hour cooling-off window.
+     */
+    public static function resolveAuthoritativeSuspensionTime(PDO $pdo, int $organizationId, ?string $subSuspendedAt = null): ?string {
+        if (!empty($subSuspendedAt)) {
+            return $subSuspendedAt;
+        }
+
+        // Check subscription record if not passed
+        $stmtSub = $pdo->prepare('SELECT suspended_at FROM organization_subscriptions WHERE organization_id = ? LIMIT 1');
+        $stmtSub->execute([$organizationId]);
+        $dbSuspAt = $stmtSub->fetchColumn();
+        if (!empty($dbSuspAt)) {
+            return (string)$dbSuspAt;
+        }
+
+        // Secondary fallback: Immutable audit_logs entry
+        $stmtAudit = $pdo->prepare('
+            SELECT created_at 
+            FROM audit_logs 
+            WHERE organization_id = ? AND (action = "admin_tenant_suspended" OR action = "admin_subscription_suspended" OR action LIKE "%suspend%")
+            ORDER BY id DESC LIMIT 1
+        ');
+        $stmtAudit->execute([$organizationId]);
+        $auditSuspAt = $stmtAudit->fetchColumn();
+        if (!empty($auditSuspAt)) {
+            return (string)$auditSuspAt;
+        }
+
+        return null;
+    }
+
+    /**
+     * Safe period-end calculator that prevents month-end and leap-year date overflow.
+     * Preserves exact start time and clips to the last valid day of the target month.
+     * E.g. Jan 31 -> Feb 28 (or Feb 29 in leap year), Feb 29 -> Feb 28 (in non-leap year).
+     */
+    public static function calculatePeriodEnd(\DateTimeInterface $start, string $cycle): string {
+        $y = (int)$start->format('Y');
+        $m = (int)$start->format('n');
+        $d = (int)$start->format('j');
+        $time = $start->format('H:i:s');
+        if ($cycle === 'yearly') {
+            $targetY = $y + 1;
+            $targetM = $m;
+        } else {
+            $targetY = ($m === 12) ? $y + 1 : $y;
+            $targetM = ($m === 12) ? 1 : $m + 1;
+        }
+        $daysInTarget = (int)date('t', strtotime(sprintf('%04d-%02d-01', $targetY, $targetM)));
+        $clippedDay = min($d, $daysInTarget);
+        return sprintf('%04d-%02d-%02d %s', $targetY, $targetM, $clippedDay, $time);
+    }
+
+    /**
+     * Administrative override to change a tenant's subscription plan and billing cycle.
+     * Strictly administrative: does NOT process payment, invoke Razorpay, or issue a paid invoice.
+     * Captures authoritative financial plan-value breakdown in audit logs for accounting transparency.
+     */
+    public static function changeTenantPlan(
+        PDO $pdo,
+        int $adminId,
+        int $organizationId,
+        int $planId,
+        string $billingCycle = 'monthly',
+        bool $reactivateSuspended = false,
+        string $reactivationReason = ''
+    ): array {
+        if ($adminId <= 0) {
+            throw new InvalidArgumentException('Valid admin ID is required.');
+        }
+        if ($organizationId <= 0) {
+            throw new InvalidArgumentException('Valid organization ID is required.');
+        }
+        if ($planId <= 0) {
+            throw new InvalidArgumentException('Valid plan ID is required.');
+        }
+
+        $cycle = strtolower(trim($billingCycle));
+        if (!in_array($cycle, ['monthly', 'yearly'], true)) {
+            throw new InvalidArgumentException('Invalid billing cycle. Must be monthly or yearly.');
+        }
+
+        // Authoritative plan lookup
+        $stmtPlan = $pdo->prepare('
+            SELECT id, name, slug, price_inr, yearly_price_inr, price_paise, yearly_price_paise, gst_rate_percent, max_agents, is_active
+            FROM plans
+            WHERE id = ?
+            LIMIT 1
+        ');
+        $stmtPlan->execute([$planId]);
+        $plan = $stmtPlan->fetch(PDO::FETCH_ASSOC);
+        if (!$plan) {
+            throw new InvalidArgumentException('Invalid plan ID.');
+        }
+        if (empty($plan['is_active'])) {
+            throw new InvalidArgumentException('Selected plan is inactive.');
+        }
+
+        // Step 5A Requirement 1: Free plan must NEVER become permanent active access
+        if ($plan['slug'] === 'free' || (float)$plan['price_inr'] <= 0) {
+            throw new InvalidArgumentException('The Free plan cannot be assigned as an active subscription. Free access is available only as a time-bound 72-hour trial.');
+        }
+
+        if ($cycle === 'yearly' && (float)($plan['yearly_price_inr'] ?? 0) <= 0) {
+            throw new InvalidArgumentException("Annual billing is not configured for the {$plan['name']} plan. Please select monthly billing.");
+        }
+
+        $pdo->beginTransaction();
+        try {
+            // Organization check with lock
+            $stmtOrg = $pdo->prepare('SELECT id, name, slug, status, updated_at FROM organizations WHERE id = ? LIMIT 1 FOR UPDATE');
+            $stmtOrg->execute([$organizationId]);
+            $org = $stmtOrg->fetch(PDO::FETCH_ASSOC);
+            if (!$org || $org['status'] === 'deleted') {
+                throw new RuntimeException('Tenant organization not found or deleted.', 404);
+            }
+
+            // Existing subscription check with lock
+            $stmtSub = $pdo->prepare('
+                SELECT s.*, p.name AS prev_plan_name, p.slug AS prev_plan_slug
+                FROM organization_subscriptions s
+                LEFT JOIN plans p ON p.id = s.plan_id
+                WHERE s.organization_id = ?
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $stmtSub->execute([$organizationId]);
+            $prevSub = $stmtSub->fetch(PDO::FETCH_ASSOC);
+
+            // Step 5A Requirement 2: Suspended / Deletion-Eligible Tenant Safety
+            $isOrgSuspended = ($org['status'] === 'suspended');
+            $isSubSuspended = ($prevSub && $prevSub['status'] === 'suspended');
+            $isSuspended = $isOrgSuspended || $isSubSuspended;
+
+            // Check if tenant has pending deletion request
+            $stmtPendingDel = $pdo->prepare('SELECT COUNT(*) FROM organization_deletion_requests WHERE organization_id = ? AND status = "pending"');
+            $stmtPendingDel->execute([$organizationId]);
+            $hasPendingDeletion = ((int)$stmtPendingDel->fetchColumn()) > 0;
+
+            // Check if tenant is deletion-eligible (suspended for >= 72 hours)
+            $suspendedAtStr = self::resolveAuthoritativeSuspensionTime($pdo, $organizationId, $prevSub['suspended_at'] ?? null);
+            $secondsSuspended = ($isSuspended && $suspendedAtStr) ? (time() - strtotime($suspendedAtStr)) : 0;
+            $isDeletionEligible = ($secondsSuspended >= 3 * 86400);
+
+            if (($hasPendingDeletion || $isDeletionEligible) && $reactivateSuspended) {
+                throw new RuntimeException('Tenant is currently in the Deletion Approval Queue. Account deletion must be resolved in the Deletion Approval Queue before reactivation.', 400);
+            }
+
+            // Clean reactivation reason if reactivation requested
+            $cleanReactivationReason = trim($reactivationReason);
+            if ($isSuspended && $reactivateSuspended) {
+                if (strlen($cleanReactivationReason) < 5) {
+                    throw new InvalidArgumentException('A valid reactivation reason (minimum 5 characters) is required to reactivate a suspended tenant.');
+                }
+            }
+
+            // Compute authoritative financial breakdown (GST-exclusive base pricing)
+            $grossValue = ($cycle === 'yearly') ? (float)$plan['yearly_price_inr'] : (float)$plan['price_inr'];
+            if (!array_key_exists('gst_rate_percent', $plan) || $plan['gst_rate_percent'] === null) {
+                throw new InvalidArgumentException("GST rate is not configured for plan '{$plan['name']}'.");
+            }
+            $gstRate = (float)$plan['gst_rate_percent'];
+            if ($gstRate < 0.0 || $gstRate > 100.0) {
+                throw new InvalidArgumentException("Invalid GST rate ({$gstRate}%) configured for plan '{$plan['name']}'. Rate must be between 0% and 100%.");
+            }
+            $baseAmount = $grossValue;
+            $gstAmount = round($baseAmount * ($gstRate / 100), 2);
+            $totalValue = round($baseAmount + $gstAmount, 2);
+
+            $now = date('Y-m-d H:i:s');
+            // Step 5A Requirement 4: Overflow-safe period calculation
+            $periodEnd = self::calculatePeriodEnd(new \DateTime($now), $cycle);
+
+            // Determine target statuses
+            if ($isSuspended && !$reactivateSuspended) {
+                // Tenant remains suspended; update plan and period but do NOT reactivate
+                $targetSubStatus = 'suspended';
+                $preserveSuspendedAt = true;
+            } else {
+                $targetSubStatus = 'active';
+                $preserveSuspendedAt = false;
+            }
+
+            if ($prevSub) {
+                if ($preserveSuspendedAt) {
+                    $updStmt = $pdo->prepare('
+                        UPDATE organization_subscriptions
+                        SET plan_id = ?,
+                            billing_cycle = ?,
+                            status = "suspended",
+                            current_period_start = ?,
+                            current_period_end = ?,
+                            cancel_at_period_end = 0,
+                            updated_at = NOW()
+                        WHERE organization_id = ?
+                    ');
+                    $updStmt->execute([$planId, $cycle, $now, $periodEnd, $organizationId]);
+                } else {
+                    $updStmt = $pdo->prepare('
+                        UPDATE organization_subscriptions
+                        SET plan_id = ?,
+                            billing_cycle = ?,
+                            status = "active",
+                            current_period_start = ?,
+                            current_period_end = ?,
+                            suspended_at = NULL,
+                            suspension_reason = NULL,
+                            cancel_at_period_end = 0,
+                            updated_at = NOW()
+                        WHERE organization_id = ?
+                    ');
+                    $updStmt->execute([$planId, $cycle, $now, $periodEnd, $organizationId]);
+                }
+            } else {
+                $insStmt = $pdo->prepare('
+                    INSERT INTO organization_subscriptions (
+                        organization_id, plan_id, billing_cycle, status,
+                        current_period_start, current_period_end, created_at, updated_at
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, NOW(), NOW()
+                    )
+                ');
+                $insStmt->execute([$organizationId, $planId, $cycle, $targetSubStatus, $now, $periodEnd]);
+            }
+
+            // Organization table status update
+            $reactivated = false;
+            if ($isSuspended) {
+                if ($reactivateSuspended) {
+                    $pdo->prepare('UPDATE organizations SET status = "active", updated_at = NOW() WHERE id = ?')->execute([$organizationId]);
+                    $reactivated = true;
+                }
+                // If not reactivateSuspended, organization remains suspended
+            } elseif ($org['status'] === 'inactive') {
+                $pdo->prepare('UPDATE organizations SET status = "active", updated_at = NOW() WHERE id = ?')->execute([$organizationId]);
+                $reactivated = true;
+            }
+
+            // Step 5A Requirement 3: Paused AI Agent Restoration
+            // Database schema does not track pause_reason in bots table.
+            // Automatic restoration is omitted to avoid inadvertently unpausing manually paused bots.
+
+            // Structured audit log with full financial context & reactivation metadata
+            $auditStmt = $pdo->prepare('
+                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
+                VALUES (?, NULL, "admin_tenant_change_plan", "organization_subscriptions", ?, ?, ?, NOW())
+            ');
+            $auditStmt->execute([
+                $organizationId,
+                $organizationId,
+                json_encode([
+                    'admin_id' => $adminId,
+                    'action' => 'admin_tenant_change_plan',
+                    'previous_plan' => [
+                        'plan_id' => $prevSub ? (int)$prevSub['plan_id'] : null,
+                        'plan_name' => $prevSub ? $prevSub['prev_plan_name'] : null,
+                        'plan_slug' => $prevSub ? $prevSub['prev_plan_slug'] : null,
+                        'billing_cycle' => $prevSub ? $prevSub['billing_cycle'] : null,
+                        'status' => $prevSub ? $prevSub['status'] : null
+                    ],
+                    'new_plan' => [
+                        'plan_id' => (int)$plan['id'],
+                        'plan_name' => $plan['name'],
+                        'plan_slug' => $plan['slug']
+                    ],
+                    'billing_cycle' => $cycle,
+                    'suspended_before' => $isSuspended,
+                    'reactivated' => $reactivated,
+                    'reactivation_reason' => $reactivated ? $cleanReactivationReason : null,
+                    'financial_breakdown' => [
+                        'base_amount' => $baseAmount,
+                        'gst_rate_percent' => $gstRate,
+                        'gst_amount' => $gstAmount,
+                        'gross_plan_value' => $totalValue,
+                        'currency' => 'INR',
+                        'is_administrative_override' => true
+                    ]
+                ]),
+                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
+            ]);
+
+            $pdo->commit();
+
+            return [
+                'success' => true,
+                'message' => "Tenant plan changed to {$plan['name']} (" . ucfirst($cycle) . ")" . ($reactivated ? ' and reactivated' : ($isSuspended ? ' (tenant remains suspended)' : '')),
+                'financial_breakdown' => [
+                    'plan_id' => (int)$plan['id'],
+                    'plan_name' => $plan['name'],
+                    'plan_slug' => $plan['slug'],
+                    'billing_cycle' => $cycle,
+                    'gross_price' => $grossValue,
+                    'gross_plan_value' => $totalValue,
+                    'base_amount' => $baseAmount,
+                    'gst_rate_percent' => $gstRate,
+                    'tax_amount' => $gstAmount,
+                    'gst_amount' => $gstAmount,
+                    'total_value' => $totalValue,
+                    'currency' => 'INR'
+                ],
+                'plan' => [
+                    'id' => (int)$plan['id'],
+                    'name' => $plan['name'],
+                    'slug' => $plan['slug'],
+                    'billing_cycle' => $cycle,
+                    'base_amount' => $baseAmount,
+                    'gst_rate_percent' => $gstRate,
+                    'gst_amount' => $gstAmount,
+                    'total_value' => $totalValue
+                ],
+                'lifecycle' => [
+                    'suspended' => $isSuspended && !$reactivated,
+                    'reactivated' => $reactivated
+                ]
             ];
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {

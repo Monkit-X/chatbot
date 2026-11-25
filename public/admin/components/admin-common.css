@@ -1029,6 +1029,12 @@ body.admin-body {
     border: 1px solid #fde68a;
 }
 
+.plan-pill-free {
+    background-color: #e0e7ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+}
+
 .plan-pill-starter {
     background-color: #f1f5f9;
     color: #475569;
@@ -1103,6 +1109,15 @@ body.admin-body {
 }
 .status-dot-pill.status-trial .dot, .status-dot-pill.status-paused .dot {
     background: #ca8a04;
+}
+
+.status-dot-pill.status-expired {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+}
+.status-dot-pill.status-expired .dot {
+    background: #64748b;
 }
 
 .status-dot-pill.status-suspended, .status-dot-pill.status-inactive {
