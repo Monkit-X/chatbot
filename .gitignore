@@ -9,6 +9,7 @@ node_modules/
 
 # Runtime / Laravel generated files
 storage/logs/*
+storage/cache/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*

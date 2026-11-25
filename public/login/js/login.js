@@ -20,7 +20,6 @@
 
     let pendingVerificationEmail = '';
     let cooldownInterval = null;
-    let firebaseInitialized = false;
 
     // Load saved Remember Me email if present
     const savedEmail = localStorage.getItem('monkitx_remember_email');
@@ -34,77 +33,6 @@
         loginStatus.hidden = !message;
         loginStatus.textContent = message;
         loginStatus.className = 'auth-status-msg' + (type ? ` ${type}` : '');
-    }
-
-    // Initialize Firebase
-    async function initFirebase() {
-        try {
-            const resp = await fetch('/api/auth/firebase-config.php');
-            const data = await resp.json();
-
-            if (data.success && data.configured && window.firebase) {
-                if (!firebase.apps.length) {
-                    firebase.initializeApp(data.config);
-                }
-                firebaseInitialized = true;
-            }
-        } catch (e) {
-            console.warn('Firebase config check failed:', e);
-        }
-    }
-
-    initFirebase();
-
-    // Google Sign-In Handler
-    if (googleSignInBtn) {
-        googleSignInBtn.addEventListener('click', async () => {
-            if (!firebaseInitialized || !window.firebase) {
-                setStatus('Google Sign-In is not configured yet. Please configure Firebase credentials in .env.', 'error');
-                return;
-            }
-
-            googleSignInBtn.disabled = true;
-            setStatus('Connecting to Google...');
-
-            try {
-                const provider = new firebase.auth.GoogleAuthProvider();
-                provider.addScope('email');
-                provider.addScope('profile');
-
-                const result = await firebase.auth().signInWithPopup(provider);
-                const idToken = await result.user.getIdToken();
-
-                setStatus('Verifying account with server...');
-
-                const verifyResp = await fetch('/api/auth/google-login.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify({ id_token: idToken })
-                });
-
-                const verifyData = await verifyResp.json();
-
-                if (verifyResp.ok && verifyData.success) {
-                    setStatus('Signed in successfully! Redirecting...', 'success');
-                    window.location.href = verifyData.redirect || '/dashboard/';
-                } else {
-                    throw new Error(verifyData.error || 'Google authentication failed on server');
-                }
-            } catch (err) {
-                console.error('Google Sign-In Error:', err);
-                if (err.code === 'auth/popup-closed-by-user') {
-                    setStatus('Google Sign-In was cancelled.', '');
-                } else {
-                    setStatus(err.message || 'Unable to sign in with Google.', 'error');
-                }
-            } finally {
-                googleSignInBtn.disabled = false;
-            }
-        });
     }
 
     function getSafeRedirectUrl(fallback = '/') {
@@ -125,6 +53,16 @@
             }
         } catch (_) {}
         return fallback;
+    }
+
+    // Wire shared Firebase Google Authentication
+    if (googleSignInBtn && window.FirebaseGoogleAuth) {
+        window.FirebaseGoogleAuth.attach({
+            button: googleSignInBtn,
+            setStatus,
+            getSafeRedirectUrl,
+            mode: 'login'
+        });
     }
 
     // Preserve trial/plan/cycle/redirect query parameters on signup switch link

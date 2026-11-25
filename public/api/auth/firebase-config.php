@@ -7,27 +7,30 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 use App\Config\Config;
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
 
 try {
-    $apiKey = Config::get('FIREBASE_API_KEY');
-    $authDomain = Config::get('FIREBASE_AUTH_DOMAIN');
-    $projectId = Config::get('FIREBASE_PROJECT_ID');
-    $storageBucket = Config::get('FIREBASE_STORAGE_BUCKET');
-    $messagingSenderId = Config::get('FIREBASE_MESSAGING_SENDER_ID');
-    $appId = Config::get('FIREBASE_APP_ID');
+    $apiKey = trim((string) (Config::get('FIREBASE_API_KEY') ?? ''));
+    $authDomain = trim((string) (Config::get('FIREBASE_AUTH_DOMAIN') ?? ''));
+    $projectId = trim((string) (Config::get('FIREBASE_PROJECT_ID') ?? ''));
+    $storageBucket = trim((string) (Config::get('FIREBASE_STORAGE_BUCKET') ?? ''));
+    $messagingSenderId = trim((string) (Config::get('FIREBASE_MESSAGING_SENDER_ID') ?? ''));
+    $appId = trim((string) (Config::get('FIREBASE_APP_ID') ?? ''));
 
-    $isConfigured = !empty($apiKey) && !empty($projectId);
+    $resolvedAuthDomain = $authDomain !== '' ? $authDomain : ($projectId !== '' ? "{$projectId}.firebaseapp.com" : '');
+    $resolvedStorageBucket = $storageBucket !== '' ? $storageBucket : ($projectId !== '' ? "{$projectId}.appspot.com" : '');
+    $isConfigured = $apiKey !== '' && $projectId !== '' && $resolvedAuthDomain !== '';
 
     echo json_encode([
         'success' => true,
         'configured' => $isConfigured,
         'config' => [
-            'apiKey' => (string) ($apiKey ?? ''),
-            'authDomain' => (string) ($authDomain ?? ($projectId ? "{$projectId}.firebaseapp.com" : '')),
-            'projectId' => (string) ($projectId ?? ''),
-            'storageBucket' => (string) ($storageBucket ?? ($projectId ? "{$projectId}.appspot.com" : '')),
-            'messagingSenderId' => (string) ($messagingSenderId ?? ''),
-            'appId' => (string) ($appId ?? '')
+            'apiKey' => $apiKey,
+            'authDomain' => $resolvedAuthDomain,
+            'projectId' => $projectId,
+            'storageBucket' => $resolvedStorageBucket,
+            'messagingSenderId' => $messagingSenderId,
+            'appId' => $appId
         ]
     ]);
 } catch (\Throwable $e) {

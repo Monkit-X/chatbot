@@ -201,7 +201,7 @@
                             By signing up, you agree to our <a href="/terms/" style="color: var(--primary); text-decoration: underline;">Terms of Service</a> and <a href="/privacy/" style="color: var(--primary); text-decoration: underline;">Privacy Policy</a>.
                         </div>
 
-                        <div id="signupStatus" class="auth-status-msg" hidden></div>
+                        <div id="signupStatus" class="auth-status-msg" role="status" aria-live="polite" hidden></div>
                     </form>
 
                     <!-- OTP Verification View (shown if email verification is enabled) -->
@@ -231,6 +231,7 @@
     <!-- Firebase SDK (Compat) -->
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
-    <script src="/signup/js/signup.js"></script>
+    <script src="/js/firebase-google-auth.js?v=2"></script>
+    <script src="/signup/js/signup.js?v=2"></script>
 </body>
 </html>

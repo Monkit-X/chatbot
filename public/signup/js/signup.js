@@ -21,84 +21,12 @@
 
     let pendingVerificationEmail = '';
     let cooldownInterval = null;
-    let firebaseInitialized = false;
 
     function setStatus(message, type = '') {
         if (!signupStatus) return;
         signupStatus.hidden = !message;
         signupStatus.textContent = message;
         signupStatus.className = 'auth-status-msg' + (type ? ` ${type}` : '');
-    }
-
-    // Initialize Firebase
-    async function initFirebase() {
-        try {
-            const resp = await fetch('/api/auth/firebase-config.php');
-            const data = await resp.json();
-
-            if (data.success && data.configured && window.firebase) {
-                if (!firebase.apps.length) {
-                    firebase.initializeApp(data.config);
-                }
-                firebaseInitialized = true;
-            }
-        } catch (e) {
-            console.warn('Firebase config check failed:', e);
-        }
-    }
-
-    initFirebase();
-
-    // Google Sign-Up Handler
-    if (googleSignUpBtn) {
-        googleSignUpBtn.addEventListener('click', async () => {
-            if (!firebaseInitialized || !window.firebase) {
-                setStatus('Google Sign-In is not configured yet. Please configure Firebase credentials in .env.', 'error');
-                return;
-            }
-
-            googleSignUpBtn.disabled = true;
-            setStatus('Connecting to Google...');
-
-            try {
-                const provider = new firebase.auth.GoogleAuthProvider();
-                provider.addScope('email');
-                provider.addScope('profile');
-
-                const result = await firebase.auth().signInWithPopup(provider);
-                const idToken = await result.user.getIdToken();
-
-                setStatus('Provisioning your workspace via Google...');
-
-                const verifyResp = await fetch('/api/auth/google-login.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify({ id_token: idToken })
-                });
-
-                const verifyData = await verifyResp.json();
-
-                if (verifyResp.ok && verifyData.success) {
-                    setStatus('Workspace provisioned successfully! Redirecting...', 'success');
-                    window.location.href = verifyData.redirect || '/dashboard/';
-                } else {
-                    throw new Error(verifyData.error || 'Google authentication failed on server');
-                }
-            } catch (err) {
-                console.error('Google Sign-Up Error:', err);
-                if (err.code === 'auth/popup-closed-by-user') {
-                    setStatus('Google Sign-Up was cancelled.', '');
-                } else {
-                    setStatus(err.message || 'Unable to sign up with Google.', 'error');
-                }
-            } finally {
-                googleSignUpBtn.disabled = false;
-            }
-        });
     }
 
     function getSafeRedirectUrl(fallback = '/') {
@@ -119,6 +47,16 @@
             }
         } catch (_) {}
         return fallback;
+    }
+
+    // Wire shared Firebase Google Authentication
+    if (googleSignUpBtn && window.FirebaseGoogleAuth) {
+        window.FirebaseGoogleAuth.attach({
+            button: googleSignUpBtn,
+            setStatus,
+            getSafeRedirectUrl,
+            mode: 'signup'
+        });
     }
 
     // Preserve trial/plan/cycle/redirect query parameters on login switch link

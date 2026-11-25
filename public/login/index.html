@@ -245,7 +245,7 @@
                         </button>
 
                         <!-- Status Message -->
-                        <div id="loginStatus" class="auth-status-msg" hidden></div>
+                        <div id="loginStatus" class="auth-status-msg" role="status" aria-live="polite" hidden></div>
                     </form>
 
                     <!-- Inline OTP Verification Box (shown if email is unverified) -->
@@ -275,7 +275,8 @@
     <!-- Firebase SDK (Compat) -->
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
-    <script src="/login/js/login.js"></script>
+    <script src="/js/firebase-google-auth.js?v=2"></script>
+    <script src="/login/js/login.js?v=2"></script>
 
 </body>
 </html>

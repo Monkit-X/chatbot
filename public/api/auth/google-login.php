@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 use App\Auth\SaaSAuth;
 use App\Config\Config;
 use App\Database\Database;
+use App\Services\FirebaseAuthService;
 use App\Services\MailService;
 use App\Security\RateLimiter;
 
@@ -63,8 +64,10 @@ try {
 
     $email = trim(strtolower((string) $googleUser['email']));
     $name = trim((string) ($googleUser['name'] ?? 'Google User'));
-    $googleId = (string) ($googleUser['sub'] ?? '');
-    $avatarUrl = (string) ($googleUser['picture'] ?? '');
+    $firebaseUid = trim((string) ($googleUser['firebase_uid'] ?? $googleUser['sub'] ?? ''));
+    $googleProviderSub = trim((string) ($googleUser['google_sub'] ?? ''));
+    $googleId = $firebaseUid !== '' ? $firebaseUid : $googleProviderSub;
+    $avatarUrl = trim((string) ($googleUser['picture'] ?? ''));
 
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         http_response_code(400);
@@ -74,9 +77,7 @@ try {
 
     $pdo = Database::getConnection();
 
-    // Check if user already exists by email or google_id
-    $stmtCheck = $pdo->prepare(
-        'SELECT 
+    $selectUserSql = 'SELECT 
             u.id AS user_id,
             u.name,
             u.email,
@@ -92,12 +93,21 @@ try {
          FROM users u
          LEFT JOIN organization_members om ON om.user_id = u.id
          LEFT JOIN organizations o ON o.id = om.organization_id
-         LEFT JOIN roles r ON r.id = om.role_id
-         WHERE u.email = ? OR (u.google_id = ? AND u.google_id IS NOT NULL)
-         LIMIT 1'
-    );
-    $stmtCheck->execute([$email, $googleId]);
-    $existingUser = $stmtCheck->fetch();
+         LEFT JOIN roles r ON r.id = om.role_id';
+
+    // 1. Prefer deterministic lookup by verified Google email (prevents duplicate accounts)
+    $stmtByEmail = $pdo->prepare($selectUserSql . ' WHERE u.email = ? LIMIT 1');
+    $stmtByEmail->execute([$email]);
+    $existingUser = $stmtByEmail->fetch();
+
+    // 2. Fallback lookup by linked google_id if email changed on provider
+    if (!$existingUser && ($firebaseUid !== '' || $googleProviderSub !== '')) {
+        $idCandidates = array_values(array_unique(array_filter([$firebaseUid, $googleProviderSub])));
+        $placeholders = implode(',', array_fill(0, count($idCandidates), '?'));
+        $stmtByGoogleId = $pdo->prepare($selectUserSql . " WHERE u.google_id IN ({$placeholders}) LIMIT 1");
+        $stmtByGoogleId->execute($idCandidates);
+        $existingUser = $stmtByGoogleId->fetch();
+    }
 
     if ($existingUser) {
         // Existing user flow
@@ -128,11 +138,24 @@ try {
             exit;
         }
 
-        // Link Google ID and update avatar/verification timestamp if missing
+        // Prevent hijacking an existing account already bound to a different Google UID
+        $existingGoogleId = trim((string) ($existingUser['google_id'] ?? ''));
+        $allowedUids = array_values(array_unique(array_filter([$firebaseUid, $googleProviderSub])));
+        if ($existingGoogleId !== '' && !in_array($existingGoogleId, $allowedUids, true)) {
+            http_response_code(409);
+            echo json_encode([
+                'success' => false,
+                'code' => 'ACCOUNT_CONFLICT',
+                'error' => 'This email is already linked to a different Google account. Please sign in with your linked account or password.'
+            ]);
+            exit;
+        }
+
+        // Link Google ID and update avatar/verification timestamp if missing (never overwrites password_hash)
         $stmtUpdate = $pdo->prepare(
             'UPDATE users 
-             SET google_id = COALESCE(google_id, ?),
-                 avatar_url = COALESCE(avatar_url, ?),
+             SET google_id = COALESCE(NULLIF(google_id, ""), ?),
+                 avatar_url = COALESCE(NULLIF(avatar_url, ""), ?),
                  email_verified_at = COALESCE(email_verified_at, NOW()),
                  last_login_at = NOW(),
                  updated_at = NOW()
@@ -311,24 +334,29 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+    error_log('[google-login] ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Failed to process Google sign-in: ' . $e->getMessage()
+        'error' => 'Unable to process Google sign-in right now. Please try again.'
     ]);
 }
 
 /**
- * Verifies Google / Firebase ID token via Google TokenInfo or Mock Test Token
+ * Verifies Firebase Auth ID tokens (RS256 via Google SecureToken X.509 certs),
+ * raw Google OAuth2 ID tokens (if explicitly sent with issuer accounts.google.com),
+ * or mock test tokens in non-production environments.
  */
 function verifyGoogleIdToken(string $token): ?array
 {
-    // Support mock token for automated unit / integration testing
+    // 1. Support mock token strictly for automated local/staging testing
     if (str_starts_with($token, 'mock_google_token_') && !Config::isProduction()) {
         $email = substr($token, strlen('mock_google_token_'));
         if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $name = ucwords(explode('@', $email)[0]);
             return [
+                'firebase_uid' => 'mock_sub_' . md5($email),
+                'google_sub' => 'mock_sub_' . md5($email),
                 'email' => $email,
                 'name' => $name,
                 'sub' => 'mock_sub_' . md5($email),
@@ -336,56 +364,70 @@ function verifyGoogleIdToken(string $token): ?array
                 'email_verified' => true
             ];
         }
-    }
-
-    // Call Google OAuth2 tokeninfo endpoint
-    $url = 'https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($token);
-
-    $ctx = stream_context_create([
-        'http' => [
-            'method' => 'GET',
-            'timeout' => 8,
-            'ignore_errors' => true
-        ]
-    ]);
-
-    $raw = @file_get_contents($url, false, $ctx);
-    if (!$raw) {
         return null;
     }
 
-    $data = json_decode($raw, true);
-    if (!is_array($data) || empty($data['email']) || !empty($data['error']) || !empty($data['error_description'])) {
+    // 2. Inspect JWT issuer to distinguish Firebase Auth ID tokens from raw Google OAuth2 tokens
+    $unverifiedClaims = FirebaseAuthService::peekUnverifiedClaims($token);
+    if (!is_array($unverifiedClaims)) {
         return null;
     }
 
-    // Require verified email on Google token
-    $emailVerifiedRaw = $data['email_verified'] ?? false;
-    $isVerified = ($emailVerifiedRaw === true || $emailVerifiedRaw === 'true' || $emailVerifiedRaw === 1 || $emailVerifiedRaw === '1');
-    if (!$isVerified) {
-        return null;
-    }
+    $iss = (string) ($unverifiedClaims['iss'] ?? '');
 
-    // Enforce audience check against configured Firebase / Google OAuth client when present
-    $firebaseProjectId = (string) Config::get('FIREBASE_PROJECT_ID');
-    $firebaseSenderId = (string) Config::get('FIREBASE_MESSAGING_SENDER_ID');
-    $googleClientId = (string) Config::get('GOOGLE_CLIENT_ID');
-    $aud = (string) ($data['aud'] ?? '');
-    if ($aud !== '' && ($googleClientId !== '' || $firebaseProjectId !== '' || $firebaseSenderId !== '')) {
+    // 2a. Standard Google OAuth2 ID token (iss = accounts.google.com) -> validate via tokeninfo
+    if ($iss === 'https://accounts.google.com' || $iss === 'accounts.google.com') {
+        $googleClientId = trim((string) (Config::get('GOOGLE_CLIENT_ID') ?? ''));
+        $firebaseSenderId = trim((string) (Config::get('FIREBASE_MESSAGING_SENDER_ID') ?? ''));
+        if ($googleClientId === '' && $firebaseSenderId === '') {
+            return null;
+        }
+
+        $url = 'https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($token);
+        $ctx = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'timeout' => 8,
+                'ignore_errors' => true
+            ]
+        ]);
+        $raw = @file_get_contents($url, false, $ctx);
+        if (!$raw) {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data) || empty($data['email']) || !empty($data['error']) || !empty($data['error_description'])) {
+            return null;
+        }
+        $emailVerifiedRaw = $data['email_verified'] ?? false;
+        $isVerified = ($emailVerifiedRaw === true || $emailVerifiedRaw === 'true' || $emailVerifiedRaw === 1 || $emailVerifiedRaw === '1');
+        if (!$isVerified) {
+            return null;
+        }
+        $aud = (string) ($data['aud'] ?? '');
         $audMatched = ($googleClientId !== '' && hash_equals($googleClientId, $aud))
-            || ($firebaseProjectId !== '' && hash_equals($firebaseProjectId, $aud))
             || ($firebaseSenderId !== '' && str_starts_with($aud, $firebaseSenderId . '-'));
         if (!$audMatched) {
             return null;
         }
+
+        return [
+            'firebase_uid' => (string) ($data['sub'] ?? ''),
+            'google_sub' => (string) ($data['sub'] ?? ''),
+            'email' => (string) $data['email'],
+            'name' => (string) ($data['name'] ?? explode('@', $data['email'])[0]),
+            'sub' => (string) ($data['sub'] ?? ''),
+            'picture' => (string) ($data['picture'] ?? ''),
+            'email_verified' => true
+        ];
     }
 
-    return [
-        'email' => (string) $data['email'],
-        'name' => (string) ($data['name'] ?? explode('@', $data['email'])[0]),
-        'sub' => (string) ($data['sub'] ?? ''),
-        'picture' => (string) ($data['picture'] ?? ''),
-        'email_verified' => true
-    ];
+    // 2b. Primary Firebase Auth ID Token (RS256 JWT issued by https://securetoken.google.com/<projectId>)
+    try {
+        return FirebaseAuthService::verifyIdToken($token);
+    } catch (\Throwable $e) {
+        error_log('[google-login] Firebase token verification failed: ' . $e->getMessage());
+        return null;
+    }
 }
 
