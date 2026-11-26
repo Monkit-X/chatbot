@@ -20,7 +20,8 @@
         try {
             const res = await fetch('/api/admin/auth/session.php', {
                 credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' }
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
             });
             const data = await res.json();
             if (data.authenticated) {

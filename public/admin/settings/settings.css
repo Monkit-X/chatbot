@@ -85,7 +85,7 @@
 /* Two-Column Layout (Sidebar + Main Pane) */
 .settings-two-col-layout {
     display: grid;
-    grid-template-columns: 290px 1fr;
+    grid-template-columns: 290px minmax(0, 1fr);
     gap: 24px;
     align-items: start;
 }
@@ -98,6 +98,9 @@
     padding: 10px;
     display: flex;
     flex-direction: column;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     gap: 4px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
@@ -675,16 +678,19 @@
 /* Responsive */
 @media (max-width: 1024px) {
     .settings-two-col-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
-    .form-grid-split {
-        grid-template-columns: 1fr;
+    .settings-secondary-sidebar {
+        width: 100%;
     }
-    .form-grid-2 {
-        grid-template-columns: 1fr;
+    .sec-nav-item {
+        white-space: normal;
+        text-align: left;
     }
+    .form-grid-split,
+    .form-grid-2,
     .form-grid-3 {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 

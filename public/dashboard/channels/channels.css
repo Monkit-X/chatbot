@@ -34,6 +34,8 @@
 
 .module-tabs {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     background: #f3f4f6;
     padding: 4px;
     border-radius: 10px;
@@ -68,7 +70,7 @@
 /* Summary Cards Grid */
 .channels-summary-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
     gap: 16px;
     margin-bottom: 24px;
 }
@@ -132,7 +134,7 @@
 /* Channels Cards Grid */
 .channels-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: 20px;
 }
 
@@ -1197,6 +1199,21 @@ input:checked + .slider:before {
     .preview-sticky-container {
         position: static;
         margin-top: 10px;
+    }
+}
+
+@media (max-width: 640px) {
+    .channels-page {
+        padding: 16px;
+    }
+
+    .module-tabs {
+        width: 100%;
+    }
+
+    .tab-btn {
+        flex: 1 1 auto;
+        justify-content: center;
     }
 }
 

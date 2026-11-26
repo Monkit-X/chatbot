@@ -358,17 +358,18 @@
             const res = await fetch('/api/auth/session.php', {
                 method: 'GET',
                 credentials: 'same-origin',
+                cache: 'no-store',
                 headers: { 'Accept': 'application/json' }
             });
 
             if (!res.ok) {
-                window.location.href = '/login/';
+                window.location.replace('/login/');
                 return false;
             }
 
             const data = await res.json();
             if (!data.success || !data.authenticated) {
-                window.location.href = '/login/';
+                window.location.replace('/login/');
                 return false;
             }
 
@@ -401,7 +402,7 @@
             return true;
         } catch (e) {
             console.error('Session loading failed:', e);
-            window.location.href = '/login/';
+            window.location.replace('/login/');
             return false;
         }
     }

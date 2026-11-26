@@ -17,6 +17,8 @@ class AdminAuth
                         (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
 
             session_set_cookie_params([
+                'lifetime' => 0,
+                'path' => '/',
                 'httponly' => true,
                 'samesite' => 'Lax',
                 'secure' => $isSecure
@@ -44,15 +46,19 @@ class AdminAuth
 
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
-            setcookie(
-                session_name(),
-                '',
-                time() - 42000,
-                $params['path'] ?? '/',
-                $params['domain'] ?? '',
-                $params['secure'] ?? false,
-                $params['httponly'] ?? true
-            );
+            $cookieNames = array_unique([session_name(), 'monkitx_admin_session', 'PHPSESSID']);
+            foreach ($cookieNames as $cookieName) {
+                if (!$cookieName) continue;
+                setcookie($cookieName, '', [
+                    'expires' => time() - 42000,
+                    'path' => $params['path'] ?? '/',
+                    'domain' => $params['domain'] ?? '',
+                    'secure' => (bool) ($params['secure'] ?? false),
+                    'httponly' => (bool) ($params['httponly'] ?? true),
+                    'samesite' => $params['samesite'] ?? 'Lax'
+                ]);
+                unset($_COOKIE[$cookieName]);
+            }
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {

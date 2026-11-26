@@ -1435,12 +1435,55 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
+.pipeline-stages-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (max-width: 1024px) {
+    .pipeline-stages-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 700px) {
+    #leadsPageContent {
+        padding: 16px;
+    }
+
+    .page-header-actions {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .crm-pill-tabs {
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .crm-search-box,
+    .crm-source-box,
+    .crm-source-select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .pipeline-stages-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .lead-detail-panel {
         width: 100%;
     }
 
     .create-lead-form-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 360px) {
+    .pipeline-stages-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 }

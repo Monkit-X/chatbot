@@ -38,6 +38,8 @@
 .module-tabs {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    max-width: 100%;
     background: #f3f4f6;
     padding: 4px;
     border-radius: 10px;
@@ -98,7 +100,7 @@
    ========================================== */
 .stats-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     gap: 16px;
 }
 
@@ -994,5 +996,15 @@ body.modal-open {
 
     .builder-section {
         padding: 12px;
+    }
+
+    .module-tabs {
+        width: 100%;
+    }
+
+    .tab-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        padding: 7px 10px;
     }
 }

@@ -378,3 +378,39 @@
     gap: 10px;
 }
 
+@media (max-width: 900px) {
+    .support-page-container {
+        padding: 16px;
+        height: auto;
+        max-height: none;
+        overflow: visible;
+    }
+
+    .support-header-row {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .entitlement-banner {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .support-layout {
+        grid-template-columns: minmax(0, 1fr);
+        overflow: visible;
+    }
+
+    .support-list-panel {
+        border-right: none;
+        border-bottom: 1px solid #e2e8f0;
+        max-height: 360px;
+    }
+
+    .support-detail-panel {
+        min-width: 0;
+        min-height: 320px;
+    }
+}
+
+

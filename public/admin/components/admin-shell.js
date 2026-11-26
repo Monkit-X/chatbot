@@ -121,25 +121,41 @@
 
         async init(currentModule = 'overview') {
             this.activeModule = currentModule;
-            const authenticated = await this.verifySession();
+            const authenticated = await this.verifySession(false);
             if (!authenticated) return;
 
             this.renderSidebar();
             this.renderTopbar();
+
+            if (!this._pageshowBound) {
+                this._pageshowBound = true;
+                window.addEventListener('pageshow', (event) => {
+                    const navEntry = (typeof performance !== 'undefined' && performance.getEntriesByType)
+                        ? performance.getEntriesByType('navigation')[0]
+                        : null;
+                    if (event.persisted || (navEntry && navEntry.type === 'back_forward')) {
+                        this.verifySession(true);
+                    }
+                });
+            }
         },
 
-        async verifySession() {
-            if (this.csrfToken) return true;
-            if (this.sessionPromise) return this.sessionPromise;
+        async verifySession(force = false) {
+            if (!force && this.csrfToken) return true;
+            if (!force && this.sessionPromise) return this.sessionPromise;
 
             this.sessionPromise = (async () => {
                 try {
                     const res = await fetch('/api/admin/auth/session.php', {
                         credentials: 'same-origin',
-                        headers: { 'Accept': 'application/json' }
+                        cache: 'no-store',
+                        headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
                     });
                     const data = await res.json();
                     if (!res.ok || !data.authenticated) {
+                        this.adminUser = null;
+                        this.csrfToken = '';
+                        this.isSuperAdmin = false;
                         window.location.replace('/admin/login/');
                         return false;
                     }
@@ -148,6 +164,9 @@
                     this.isSuperAdmin = data.admin && (data.admin.role === 'super_admin' || data.admin.is_super_admin === true);
                     return true;
                 } catch (_) {
+                    this.adminUser = null;
+                    this.csrfToken = '';
+                    this.isSuperAdmin = false;
                     window.location.replace('/admin/login/');
                     return false;
                 } finally {
@@ -402,10 +421,19 @@
             this.initProfileDropdown();
 
             document.getElementById('adminLogoutBtn')?.addEventListener('click', async () => {
+                const token = this.getCsrfToken();
+                this.adminUser = null;
+                this.csrfToken = '';
+                this.isSuperAdmin = false;
                 try {
-                    await fetch('/api/admin/auth/logout.php', { method: 'POST' });
+                    await fetch('/api/admin/auth/logout.php', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        headers: token ? { 'X-CSRF-Token': token } : {}
+                    });
                 } finally {
-                    window.location.href = '/admin/login/';
+                    window.location.replace('/admin/login/');
                 }
             });
         },

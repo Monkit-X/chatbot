@@ -195,6 +195,7 @@
 
         const fetchOptions = {
             credentials: 'same-origin',
+            cache: 'no-store',
             ...options,
             headers
         };
@@ -202,7 +203,7 @@
         const res = await fetch(url, fetchOptions);
 
         if (res.status === 401) {
-            window.location.href = '/login/';
+            window.location.replace('/login/');
             throw new Error('Session expired. Redirecting to login...');
         }
 
@@ -268,13 +269,13 @@
             // 1. Load authenticated session
             const sessionData = await apiRequest('/api/auth/session.php', { method: 'GET' });
             if (!sessionData || !sessionData.authenticated || !sessionData.user) {
-                window.location.href = '/login/';
+                window.location.replace('/login/');
                 return;
             }
 
             // Module 4: If customer has already completed onboarding earlier, redirect to /dashboard/
             if (sessionData.organization && sessionData.organization.onboarding_completed) {
-                window.location.href = '/dashboard/';
+                window.location.replace('/dashboard/');
                 return;
             }
 
@@ -1545,6 +1546,31 @@
             btn.innerHTML = escapeHtml(text);
         }
     }
+
+    window.addEventListener('pageshow', (event) => {
+        const navEntry = (typeof performance !== 'undefined' && performance.getEntriesByType)
+            ? performance.getEntriesByType('navigation')[0]
+            : null;
+        if (event.persisted || (navEntry && navEntry.type === 'back_forward')) {
+            fetch('/api/auth/session.php', {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json' }
+            }).then(async (res) => {
+                if (!res.ok) {
+                    window.location.replace('/login/');
+                    return;
+                }
+                const data = await res.json().catch(() => null);
+                if (!data || !data.authenticated || !data.user) {
+                    window.location.replace('/login/');
+                }
+            }).catch(() => {
+                window.location.replace('/login/');
+            });
+        }
+    });
 
     // Initialize on DOMContentLoaded
     if (document.readyState === 'loading') {

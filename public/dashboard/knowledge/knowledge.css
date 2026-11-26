@@ -13,7 +13,8 @@
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 24px;
+    flex-wrap: wrap;
+    gap: 20px;
 
     padding: 22px 24px;
 
@@ -29,7 +30,9 @@
     flex-direction: column;
     gap: 8px;
 
-    min-width: 280px;
+    flex: 1 1 240px;
+    min-width: min(100%, 220px);
+    max-width: 100%;
 }
 
 .knowledge-toolbar-label {
@@ -41,7 +44,8 @@
 
 #botSelect {
     width: 100%;
-    min-width: 300px;
+    min-width: 0;
+    max-width: 100%;
     height: 44px;
 
     padding: 0 14px;
@@ -1240,6 +1244,18 @@
     .view-document-toolbar-actions {
         width: 100%;
         justify-content: flex-end;
+    }
+
+    .knowledge-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 16px;
+        gap: 14px;
+    }
+
+    .knowledge-toolbar-left {
+        min-width: 0;
+        width: 100%;
     }
 }
 

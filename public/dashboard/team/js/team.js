@@ -71,10 +71,18 @@
 
     async function checkSession() {
         try {
-            const res = await fetch('/api/auth/session.php');
+            const res = await fetch('/api/auth/session.php', {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!res.ok) {
+                window.location.replace('/login/');
+                return;
+            }
             const data = await res.json();
             if (!data.success || !data.authenticated) {
-                window.location.href = '/login/';
+                window.location.replace('/login/');
                 return;
             }
 
@@ -98,7 +106,7 @@
             }
         } catch (e) {
             console.error('Session verification failed:', e);
-            window.location.href = '/login/';
+            window.location.replace('/login/');
         }
     }
 

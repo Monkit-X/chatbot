@@ -3,10 +3,12 @@
    ========================================================================== */
 
 #conversationsPageContent {
-    padding: 16px 24px;
+    padding: 14px 24px 16px;
     height: calc(100vh - var(--topbar-height, 72px));
+    height: calc(100dvh - var(--topbar-height, 72px));
     max-height: calc(100vh - var(--topbar-height, 72px));
-    min-height: 520px;
+    max-height: calc(100dvh - var(--topbar-height, 72px));
+    min-height: 480px;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -28,7 +30,7 @@
 #conversationsPageContent .page-header p {
     margin: 0;
     color: #64748b;
-    font-size: 14px;
+    font-size: 13.5px;
 }
 
 .btn-add-source {
@@ -42,6 +44,7 @@
     padding: 8px 16px;
     font-size: 13px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     box-shadow: 0 1px 2px rgba(99, 102, 241, 0.2);
     transition: background 0.15s ease, transform 0.1s ease;
@@ -59,7 +62,7 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 10px 12px;
     margin-bottom: 12px;
     flex-shrink: 0;
 }
@@ -67,10 +70,11 @@
 .convos-filter-pills {
     display: flex;
     align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    gap: 5px;
+    flex: 1 1 auto;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .convos-filter-pills::-webkit-scrollbar {
@@ -82,13 +86,14 @@
 .convo-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
+    gap: 5px;
+    height: 32px;
+    padding: 0 10px;
     border-radius: 20px;
     border: 1px solid #e2e8f0;
     background: #ffffff;
     color: #475569;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -108,13 +113,13 @@
 
 .convo-pill .pill-count {
     display: inline-block;
-    padding: 1px 7px;
+    padding: 1px 6px;
     border-radius: 10px;
     font-size: 11px;
     font-weight: 600;
     background: #f1f5f9;
     color: #64748b;
-    margin-left: 2px;
+    margin-left: 1px;
 }
 
 .convo-pill.active .pill-count {
@@ -125,13 +130,16 @@
 .convos-bar-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
+    flex-shrink: 0;
+    max-width: 100%;
 }
 
 .conversation-search-bar {
     position: relative;
     display: flex;
     align-items: center;
+    min-width: 0;
 }
 
 .conversation-search-icon {
@@ -142,15 +150,15 @@
 }
 
 #conversationSearch {
-    width: 210px;
-    height: 36px;
-    padding: 0 12px 0 32px;
+    width: clamp(168px, 14.5vw, 200px);
+    height: 34px;
+    padding: 0 8px 0 30px;
     border: 1px solid #d0d5dd;
     border-radius: 8px;
     background: #ffffff;
     color: #0f172a;
     outline: none;
-    font-size: 13px;
+    font-size: 12.5px;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -160,11 +168,12 @@
 }
 
 .channel-filter-select {
-    height: 36px;
-    padding: 0 12px;
+    height: 34px;
+    max-width: 142px;
+    padding: 0 8px;
     border: 1px solid #d0d5dd;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: #344054;
     background: #ffffff;
     cursor: pointer;
@@ -195,12 +204,12 @@
 
 /* 3-Column layout when conversation has a linked lead */
 .conversations-layout.has-lead-detail {
-    grid-template-columns: 320px minmax(0, 1fr) 340px;
+    grid-template-columns: 300px minmax(0, 1fr) 310px;
 }
 
 /* 2-Column layout when anonymous visitor (no lead form) */
 .conversations-layout.no-lead-detail {
-    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-columns: 310px minmax(0, 1fr);
 }
 
 /* ==========================================================================
@@ -462,8 +471,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    padding: 13px 20px;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 12px 20px;
     background: #ffffff;
     border-bottom: 1px solid #f1f5f9;
     flex-shrink: 0;
@@ -473,6 +483,8 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
+    flex: 1 1 180px;
 }
 
 .thread-avatar {
@@ -491,12 +503,16 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
 }
 
 .thread-name {
     font-size: 15px;
     font-weight: 700;
     color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .thread-badges {
@@ -598,7 +614,17 @@
 .thread-header-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.thread-header-actions .btn-transfer-main,
+.thread-header-actions .btn-return-ai,
+.thread-header-actions .btn-resolve-main {
+    width: auto;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 /* Chat Messages Scroll Container */
@@ -1053,9 +1079,15 @@
     transition: all 0.15s ease;
 }
 
+@media (max-width: 1320px) {
+    .conversations-layout.has-lead-detail {
+        grid-template-columns: 270px minmax(0, 1fr) 280px;
+    }
+}
+
 @media (max-width: 1024px) {
     .conversations-layout.has-lead-detail {
-        grid-template-columns: 280px minmax(0, 1fr) 290px;
+        grid-template-columns: 240px minmax(0, 1fr) 250px;
     }
 }
 
@@ -1114,9 +1146,21 @@
     .convos-bar-actions {
         width: 100%;
         justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .conversation-search-bar {
+        flex: 1 1 160px;
+        min-width: 0;
     }
 
     #conversationSearch {
         width: 100%;
+    }
+
+    .channel-filter-select {
+        flex: 0 1 auto;
+        max-width: 100%;
     }
 }

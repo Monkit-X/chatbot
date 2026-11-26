@@ -163,19 +163,20 @@
                 const response = await fetch('/api/auth/session.php', {
                     method: 'GET',
                     credentials: 'same-origin',
+                    cache: 'no-store',
                     headers: { 'Accept': 'application/json' }
                 });
 
                 if (!response.ok) {
-                    window.location.href = '/login/';
+                    window.location.replace('/login/');
                     return false;
                 }
 
                 data = await response.json();
             }
 
-            if (!data || !data.success || !data.user) {
-                window.location.href = '/login/';
+            if (!data || !data.success || data.authenticated === false || !data.user) {
+                window.location.replace('/login/');
                 return false;
             }
 
@@ -228,7 +229,7 @@
             return data.organization || true;
         } catch (error) {
             console.error('Session load error:', error);
-            window.location.href = '/login/';
+            window.location.replace('/login/');
             return false;
         }
     }
@@ -991,18 +992,22 @@
      * Logout handler
      */
     async function logout() {
+        if (typeof window.__saasPerformLogout === 'function') {
+            return window.__saasPerformLogout('/');
+        }
         if (logoutButton) logoutButton.disabled = true;
 
         try {
             await fetch('/api/auth/logout.php', {
                 method: 'POST',
                 credentials: 'same-origin',
+                cache: 'no-store',
                 headers: { 'Accept': 'application/json' }
             });
         } catch (error) {
             console.error('Logout error:', error);
         } finally {
-            window.location.href = '/login/';
+            window.location.replace('/');
         }
     }
 

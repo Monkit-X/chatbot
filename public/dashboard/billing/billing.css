@@ -134,7 +134,7 @@
 
 .current-plan-main {
     flex: 1;
-    min-width: 280px;
+    min-width: min(100%, 240px);
 }
 
 .plan-badge-row {
@@ -262,7 +262,7 @@
 
 .usage-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;
 }
 
@@ -476,7 +476,7 @@ input:checked + .slider:before {
 /* Pricing Grid */
 .pricing-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 20px;
     align-items: stretch;
 }
@@ -741,10 +741,9 @@ input:checked + .slider:before {
    ========================================================================== */
 .modal-backdrop {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     background: rgba(15, 23, 42, 0.6);
     backdrop-filter: blur(4px);
     display: flex;
@@ -1086,8 +1085,14 @@ input:checked + .slider:before {
 
 .mandatory-plans-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 18px;
+}
+
+@media (max-width: 900px) {
+    .mandatory-plans-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .mandatory-plan-card {

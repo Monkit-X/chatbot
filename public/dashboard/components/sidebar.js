@@ -226,6 +226,50 @@
      * Fetch authenticated session once and cache it in window.__saasSession
      * Pass forceRefresh = true to bypass in-memory cache and fetch fresh session data
      */
+    window.__clearSaasSession = function() {
+        window.__saasSession = null;
+        window.__saasSessionPromise = null;
+        window.__cachedEntitlements = null;
+        window.__entitlementsPromise = null;
+        window.__csrfToken = '';
+    };
+
+    function setDashboardVisibility(visible) {
+        const appEl = document.getElementById('app');
+        if (appEl) {
+            appEl.style.visibility = visible ? 'visible' : 'hidden';
+        }
+    }
+
+    window.__saasPerformLogout = async function(redirectUrl = '/') {
+        const logoutBtn = document.getElementById('logoutButton');
+        if (logoutBtn) logoutBtn.disabled = true;
+        setDashboardVisibility(false);
+
+        const token = window.getCsrfToken();
+        try {
+            await fetch('/api/auth/logout.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: {
+                    'Accept': 'application/json',
+                    ...(token ? { 'X-CSRF-Token': token } : {})
+                }
+            });
+        } catch (e) {
+            console.error('Logout error:', e);
+        } finally {
+            window.__clearSaasSession();
+            try {
+                if (window.firebase && typeof window.firebase.auth === 'function') {
+                    await window.firebase.auth().signOut();
+                }
+            } catch (_) {}
+            window.location.replace(redirectUrl);
+        }
+    };
+
     window.__getSaasSession = function(forceRefresh = false) {
         if (forceRefresh) {
             window.__saasSession = null;
@@ -242,30 +286,36 @@
         window.__saasSessionPromise = fetch('/api/auth/session.php', {
             method: 'GET',
             credentials: 'same-origin',
-            headers: { 
+            cache: 'no-store',
+            headers: {
                 'Accept': 'application/json',
                 'Cache-Control': 'no-cache'
             }
         })
         .then(res => {
             if (!res.ok) {
-                if (window.location.pathname.startsWith('/dashboard/')) {
-                    window.location.href = '/login/';
+                window.__clearSaasSession();
+                if (window.location.pathname.startsWith('/dashboard')) {
+                    setDashboardVisibility(false);
+                    window.location.replace('/login/');
                 }
                 throw new Error('Unauthenticated');
             }
             return res.json();
         })
         .then(data => {
-            if (data && data.success && data.user) {
+            if (data && data.success && data.authenticated !== false && data.user) {
                 window.__saasSession = data;
                 if (data.csrf_token) {
                     window.__csrfToken = data.csrf_token;
                 }
+                setDashboardVisibility(true);
                 return data;
             }
-            if (window.location.pathname.startsWith('/dashboard/')) {
-                window.location.href = '/login/';
+            window.__clearSaasSession();
+            if (window.location.pathname.startsWith('/dashboard')) {
+                setDashboardVisibility(false);
+                window.location.replace('/login/');
             }
             throw new Error('Invalid session');
         })
@@ -275,14 +325,6 @@
         });
 
         return window.__saasSessionPromise;
-    };
-
-    /**
-     * Clear cached in-memory session so next call fetches fresh data
-     */
-    window.__clearSaasSession = function() {
-        window.__saasSession = null;
-        window.__saasSessionPromise = null;
     };
 
     window.getCsrfToken = function() {
@@ -392,20 +434,7 @@
             const logoutButton = document.getElementById('logoutButton');
             if (logoutButton && !logoutButton.dataset.boundLogout) {
                 logoutButton.dataset.boundLogout = 'true';
-                logoutButton.addEventListener('click', async () => {
-                    logoutButton.disabled = true;
-                    try {
-                        await fetch('/api/auth/logout.php', {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: { 'Accept': 'application/json' }
-                        });
-                    } catch (e) {
-                        console.error('Logout error:', e);
-                    } finally {
-                        window.location.href = '/login/';
-                    }
-                });
+                logoutButton.addEventListener('click', () => window.__saasPerformLogout('/'));
             }
         } catch (err) {
             console.error('Shared topbar session initialization error:', err);
@@ -1079,6 +1108,12 @@
      * Global topbar initializer
      */
     function initSharedTopbar() {
+        const logoutButton = document.getElementById('logoutButton');
+        if (logoutButton && !logoutButton.dataset.boundLogout) {
+            logoutButton.dataset.boundLogout = 'true';
+            logoutButton.addEventListener('click', () => window.__saasPerformLogout('/'));
+        }
+
         updateTopbarHeading();
         updateTopbarUser();
         initDatePicker();
@@ -1108,6 +1143,7 @@
 
         window.__entitlementsPromise = fetch('/api/billing/entitlements.php', {
             credentials: 'same-origin',
+            cache: 'no-store',
             headers: { 'Accept': 'application/json' }
         })
         .then(res => {
@@ -1186,7 +1222,12 @@
         navLinks.forEach(link => {
             link.classList.remove('nav-item-locked');
             link.removeAttribute('aria-disabled');
-            link.removeAttribute('title');
+            const labelEl = link.querySelector('.sidebar-nav-label');
+            if (labelEl) {
+                link.setAttribute('title', labelEl.textContent.trim());
+            } else {
+                link.removeAttribute('title');
+            }
             const lockIcon = link.querySelector('.sidebar-lock-icon');
             if (lockIcon) lockIcon.remove();
             link.__lockedClickHandlerBound = false;
@@ -1351,6 +1392,16 @@
                 </div>
             `;
 
+            const compactEl = document.getElementById('sidebarSubCompact');
+            if (compactEl) {
+                compactEl.setAttribute('title', `${planTitle} (${badgeText}) — Manage Subscription`);
+                compactEl.setAttribute('href', actionBtnHtml.match(/href="([^"]+)"/)?.[1] || '/dashboard/billing/');
+                const dot = compactEl.querySelector('.sidebar-sub-dot');
+                if (dot) {
+                    dot.className = `sidebar-sub-dot ${badgeClass}`;
+                }
+            }
+
         } catch (e) {
             console.warn('Failed to update sidebar subscription:', e);
         }
@@ -1438,6 +1489,50 @@
         updateTopbarUser();
     };
 
+    const SIDEBAR_COLLAPSED_KEY = 'monk_dashboard_sidebar_collapsed';
+
+    function getStoredSidebarCollapsed() {
+        try {
+            return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function getCollapseBtnIcon(collapsed) {
+        if (collapsed) {
+            return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>`;
+        }
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>`;
+    }
+
+    function applySidebarCollapsedState(collapsed, persist = false) {
+        const isCollapsed = Boolean(collapsed);
+        if (document.body) {
+            document.body.classList.toggle('sidebar-collapsed', isCollapsed);
+        }
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar) {
+            sidebar.classList.toggle('is-collapsed', isCollapsed);
+        }
+        const btn = document.getElementById('sidebarCollapseBtn');
+        if (btn) {
+            const label = isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar';
+            btn.setAttribute('title', label);
+            btn.setAttribute('aria-label', label);
+            btn.setAttribute('aria-expanded', String(!isCollapsed));
+            btn.innerHTML = getCollapseBtnIcon(isCollapsed);
+        }
+        if (persist) {
+            try {
+                window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(isCollapsed));
+            } catch (_) {}
+        }
+        window.dispatchEvent(new CustomEvent('saas:sidebartoggle', { detail: { collapsed: isCollapsed } }));
+    }
+
+    window.setSidebarCollapsed = (collapsed) => applySidebarCollapsedState(collapsed, true);
+
     /**
      * Render the shared sidebar
      */
@@ -1446,13 +1541,29 @@
         if (!container) return;
 
         const route = getCurrentRouteInfo();
+        const initialCollapsed = getStoredSidebarCollapsed();
 
         container.innerHTML = `
-            <aside id="sidebar">
+            <aside id="sidebar" class="${initialCollapsed ? 'is-collapsed' : ''}">
 
                 <div id="sidebar-brand">
-                    <h2>Monk IT X</h2>
-                    <span>AI Platform</span>
+                    <div class="sidebar-brand-group">
+                        <span class="sidebar-brand-logo" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                        </span>
+                        <div class="sidebar-brand-text">
+                            <h2>Monk IT X</h2>
+                            <span>AI Platform</span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        id="sidebarCollapseBtn"
+                        class="sidebar-collapse-btn"
+                        title="${initialCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}"
+                        aria-label="${initialCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}"
+                        aria-expanded="${String(!initialCollapsed)}"
+                    >${getCollapseBtnIcon(initialCollapsed)}</button>
                 </div>
 
                 <nav id="sidebar-nav" aria-label="Main navigation">
@@ -1461,12 +1572,13 @@
                         <a
                             href="${item.href}"
                             data-page="${item.page}"
+                            title="${item.label}"
                             class="${item.page === route.page ? 'active' : ''}"
                         >
                             <span class="sidebar-icon">
                                 ${icons[item.icon]}
                             </span>
-                            <span>${item.label}</span>
+                            <span class="sidebar-nav-label">${item.label}</span>
                         </a>
                     `).join('')}
 
@@ -1476,11 +1588,33 @@
                     <div class="sub-card-loading">Loading subscription...</div>
                 </div>
 
+                <a
+                    href="/dashboard/billing/"
+                    class="sidebar-sub-compact"
+                    id="sidebarSubCompact"
+                    title="Manage Subscription"
+                    aria-label="Manage Subscription"
+                >
+                    <span class="sidebar-icon">${icons.billing}</span>
+                    <span class="sidebar-sub-dot badge-active"></span>
+                </a>
+
             </aside>
         `;
 
+        applySidebarCollapsedState(initialCollapsed, false);
+
         const sidebar = document.getElementById('sidebar');
         const toggle = document.getElementById('sidebarToggle');
+        const collapseBtn = document.getElementById('sidebarCollapseBtn');
+
+        if (collapseBtn && !collapseBtn.dataset.boundCollapse) {
+            collapseBtn.dataset.boundCollapse = 'true';
+            collapseBtn.addEventListener('click', () => {
+                const currentlyCollapsed = document.body ? document.body.classList.contains('sidebar-collapsed') : false;
+                applySidebarCollapsedState(!currentlyCollapsed, true);
+            });
+        }
 
         let backdrop = document.getElementById('sidebarBackdrop');
         if (!backdrop) {
@@ -1523,16 +1657,45 @@
         }
     }
 
+    async function verifyDashboardAccessOnNavigation() {
+        if (!window.location.pathname.startsWith('/dashboard')) return;
+        setDashboardVisibility(false);
+        try {
+            await window.__getSaasSession(true);
+            setDashboardVisibility(true);
+        } catch (_) {
+            setDashboardVisibility(false);
+            window.location.replace('/login/');
+        }
+    }
+
+    // Revalidate on BFCache / history Back-Forward restoration so logged-out sessions never expose cached dashboard HTML
+    window.addEventListener('pageshow', (event) => {
+        const navEntry = (typeof performance !== 'undefined' && performance.getEntriesByType)
+            ? performance.getEntriesByType('navigation')[0]
+            : null;
+        if (event.persisted || (navEntry && navEntry.type === 'back_forward')) {
+            verifyDashboardAccessOnNavigation();
+        }
+    });
+
     async function init() {
+        if (window.location.pathname.startsWith('/dashboard')) {
+            setDashboardVisibility(false);
+        }
         renderSidebar();
         mountSharedTopbar();
         await enforceSubscriptionRouteGuard();
     }
 
-    // Early route guard check: If running on a protected dashboard page, initiate guard immediately
+    // Early route guard check: If running on a protected dashboard page, verify session & guard immediately
     const earlyPath = (window.location.pathname || '').replace(/\/index\.html$/i, '').replace(/\/+$/, '');
-    if (earlyPath.startsWith('/dashboard') && earlyPath !== '/dashboard/billing') {
-        enforceSubscriptionRouteGuard();
+    if (earlyPath.startsWith('/dashboard')) {
+        setDashboardVisibility(false);
+        window.__getSaasSession().catch(() => {});
+        if (earlyPath !== '/dashboard/billing') {
+            enforceSubscriptionRouteGuard();
+        }
     }
 
     if (document.readyState === 'loading') {

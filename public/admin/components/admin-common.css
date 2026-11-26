@@ -204,7 +204,7 @@ body.admin-body {
     align-items: center;
     gap: 16px;
     min-width: 0;
-    flex-shrink: 0;
+    flex: 0 1 auto;
 }
 
 .admin-page-title {
@@ -398,7 +398,7 @@ body.admin-body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    /* flex-wrap: wrap; */
+    flex-wrap: wrap;
     gap: 16px;
 }
 
@@ -417,7 +417,7 @@ body.admin-body {
     display: flex;
     align-items: center;
     gap: 12px;
-    /* flex-wrap: wrap; */
+    flex-wrap: wrap;
     margin-bottom: 20px;
 }
 
@@ -426,7 +426,8 @@ body.admin-body {
     border: 1px solid var(--admin-card-border);
     border-radius: var(--admin-radius);
     font-size: 0.875rem;
-    min-width: 260px;
+    min-width: min(100%, 180px);
+    max-width: 100%;
     outline: none;
     transition: border-color 0.15s ease;
 }
@@ -893,7 +894,9 @@ body.admin-body {
 
 .search-input-wrap {
     position: relative;
-    min-width: 280px;
+    flex: 1 1 200px;
+    min-width: min(100%, 180px);
+    max-width: 100%;
 }
 
 .search-input-wrap .search-icon {
@@ -2134,7 +2137,7 @@ body.admin-body {
 /* Charts Grid (Tenant Growth, Conversations & Messages, Revenue) */
 .admin-charts-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 20px;
     margin-bottom: 24px;
 }
@@ -2349,3 +2352,142 @@ body.admin-body {
     color: #64748b;
     font-family: monospace;
 }
+
+/* ==========================================================================
+   PROJECT-WIDE ADMIN RESPONSIVE FIXES (100% ZOOM ACROSS ALL VIEWPORTS)
+   ========================================================================== */
+.admin-main-wrap,
+.admin-content,
+.admin-main-content,
+.admin-card,
+.admin-card-body {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.admin-page-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.btn-admin {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.admin-select {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.admin-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1180px) {
+    .admin-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .admin-charts-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-topbar {
+        padding: 0 20px;
+        gap: 12px;
+    }
+
+    .admin-topbar-center {
+        flex: 1 1 180px;
+        min-width: 0;
+    }
+
+    .admin-topbar-center .admin-search-input {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 900px) {
+    .admin-topbar-center {
+        flex: 1 1 120px;
+        min-width: 0;
+        max-width: 240px;
+    }
+
+    .admin-topbar-right {
+        gap: 8px;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 768px) {
+    .admin-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-charts-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-stats-grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    }
+
+    .admin-filter-bar .admin-search-input,
+    .admin-filter-bar .admin-select,
+    .admin-toolbar-left .admin-select {
+        flex: 1 1 160px;
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-topbar {
+        padding: 0 10px;
+        gap: 6px;
+    }
+
+    .admin-topbar-center {
+        display: none;
+    }
+
+    .admin-topbar-right {
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .admin-date-picker-btn {
+        padding: 6px 8px;
+    }
+
+    #adminDateRangeText {
+        display: none;
+    }
+
+    .admin-profile-btn {
+        padding: 4px 6px;
+        gap: 4px;
+    }
+
+    .admin-profile-name {
+        display: none;
+    }
+
+    .admin-content {
+        padding: 16px 12px;
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-kpi-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+

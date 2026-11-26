@@ -28,16 +28,16 @@
         <section id="conversationsPageContent">
 
             <!-- Subheader & Controls Row Matching Reference Image -->
-            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px;">
-                <div>
-                    <h2 style="font-size: 22px; font-weight: 700; color: #0f172a; margin: 0 0 4px 0;">
+            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+                <div style="min-width: 0; flex: 1 1 260px;">
+                    <h2 style="font-size: 22px; font-weight: 700; color: #0f172a; margin: 0 0 3px 0;">
                         Conversations
                     </h2>
-                    <p style="font-size: 14px; color: #64748b; margin: 0;">
+                    <p style="font-size: 13.5px; color: #64748b; margin: 0;">
                         View and manage all customer conversations across connected channels.
                     </p>
                 </div>
-                <div>
+                <div style="flex-shrink: 0;">
                     <button type="button" class="btn-add-source" onclick="window.location.href='/dashboard/integrations/'">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -136,7 +136,7 @@
 
                         <!-- Sticky Bottom Dual-Mode Composer (Reply to Visitor & Internal Note) -->
                         <div class="conversation-sticky-bottom" id="conversationStickyBottom">
-                            <div class="composer-mode-bar" id="composerModeBar" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                            <div class="composer-mode-bar" id="composerModeBar" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
                                 <div style="display:flex; gap:12px; font-size:12px; font-weight:600;">
                                     <button type="button" class="composer-tab active" id="tabReplyVisitor" onclick="switchComposerMode('reply')" style="border:none; background:none; cursor:pointer; color:#4f46e5; border-bottom:2px solid #4f46e5; padding-bottom:4px;">
                                         💬 Reply to Visitor

@@ -668,6 +668,7 @@
             await fetch('/api/auth/logout.php', {
                 method: 'POST',
                 credentials: 'same-origin',
+                cache: 'no-store',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
@@ -680,8 +681,18 @@
             activeEntitlements = null;
             entitlementsError = false;
             authResolved = true;
+            window.__saasSession = null;
+            window.__saasSessionPromise = null;
+            window.__cachedEntitlements = null;
+            window.__entitlementsPromise = null;
             closeDropdown();
             closeMobileNav();
+
+            try {
+                if (window.firebase && typeof window.firebase.auth === 'function') {
+                    await window.firebase.auth().signOut();
+                }
+            } catch (_) {}
 
             // Remove #marketingUserMenu
             const userMenu = document.getElementById('marketingUserMenu');
@@ -714,9 +725,9 @@
                 mobileCard.remove();
             }
 
-            // If not currently on the homepage, redirect to homepage; otherwise immediately refresh pricing buttons
+            // If not currently on the homepage, replace history with homepage; otherwise immediately refresh pricing buttons
             if (window.location.pathname !== '/' && window.location.pathname !== '/index.html') {
-                window.location.href = '/';
+                window.location.replace('/');
             } else if (typeof window.refreshMarketingPricing === 'function') {
                 await window.refreshMarketingPricing();
             } else if (typeof window.renderDynamicPricing === 'function') {
@@ -724,10 +735,41 @@
             }
         } catch (err) {
             console.error('Logout error:', err);
-            // On unexpected network error, reload page to ensure clean server state
-            window.location.href = '/';
+            // On unexpected network error, replace page to ensure clean server state
+            window.location.replace('/');
         }
     }
+
+    function resetMarketingHeaderToAnonymous() {
+        const userMenu = document.getElementById('marketingUserMenu');
+        if (userMenu) userMenu.remove();
+        const mobileCard = document.querySelector('.mobile-auth-card');
+        if (mobileCard) mobileCard.remove();
+        const ctaGroup = document.querySelector('.header-cta-group');
+        if (ctaGroup && ctaGroup.__originalButtonsHtml && !ctaGroup.querySelector('.btn')) {
+            const mobileMenuBtn = ctaGroup.querySelector('#mobileMenuBtn');
+            const temp = document.createElement('div');
+            temp.innerHTML = ctaGroup.__originalButtonsHtml;
+            while (temp.firstChild) {
+                if (mobileMenuBtn) {
+                    ctaGroup.insertBefore(temp.firstChild, mobileMenuBtn);
+                } else {
+                    ctaGroup.appendChild(temp.firstChild);
+                }
+            }
+        }
+    }
+
+    // Revalidate marketing auth state when restored from BFCache / Back-Forward navigation
+    window.addEventListener('pageshow', (event) => {
+        const navEntry = (typeof performance !== 'undefined' && performance.getEntriesByType)
+            ? performance.getEntriesByType('navigation')[0]
+            : null;
+        if (event.persisted || (navEntry && navEntry.type === 'back_forward')) {
+            resetMarketingHeaderToAnonymous();
+            initMarketingAuth();
+        }
+    });
 
     // Auto-initialize once DOM is ready
     if (document.readyState === 'loading') {

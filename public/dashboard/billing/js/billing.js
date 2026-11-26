@@ -117,9 +117,9 @@
         try {
             const data = typeof window.__getSaasSession === 'function' 
                 ? await window.__getSaasSession() 
-                : await fetch('/api/auth/session.php').then(r => r.json());
-            if (!data || !data.success) {
-                window.location.href = '/login/';
+                : await fetch('/api/auth/session.php', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json());
+            if (!data || !data.success || data.authenticated === false) {
+                window.location.replace('/login/');
                 return;
             }
             csrfToken = data.csrf_token || '';
@@ -132,20 +132,26 @@
             }
         } catch (e) {
             console.error('Session error', e);
+            window.location.replace('/login/');
         }
     }
 
     function setupEventListeners() {
-        if (logoutBtn) {
+        if (logoutBtn && !logoutBtn.dataset.boundLogout) {
+            logoutBtn.dataset.boundLogout = 'true';
             logoutBtn.addEventListener('click', async () => {
+                if (typeof window.__saasPerformLogout === 'function') {
+                    return window.__saasPerformLogout('/');
+                }
                 try {
                     await fetch('/api/auth/logout.php', {
                         method: 'POST',
                         credentials: 'same-origin',
+                        cache: 'no-store',
                         headers: { 'X-CSRF-Token': csrfToken }
                     });
                 } catch (_) {}
-                window.location.href = '/login/';
+                window.location.replace('/');
             });
         }
 

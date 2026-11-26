@@ -85,7 +85,8 @@
             const response = await fetch('/api/auth/session.php', {
                 method: 'GET',
                 credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' }
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
             });
             if (response.ok) {
                 const data = await response.json();

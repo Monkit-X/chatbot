@@ -166,11 +166,11 @@
 
             <!-- LEAD PIPELINE SUMMARY DYNAMICALLY POWERED BY DATABASE -->
             <div class="lead-pipeline-card" style="margin-top: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between;">
+                <div style="margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                     <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0;">Lead Pipeline</h3>
                     <span style="font-size: 12px; color: #64748b;">Live pipeline counts for your organization</span>
                 </div>
-                <div class="pipeline-stages-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;">
+                <div class="pipeline-stages-grid">
                     <div class="pipeline-stage-item" data-status="NEW" role="button" tabindex="0" title="Click to filter by New leads" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: center; cursor: pointer;">
                         <span style="display: block; font-size: 12px; font-weight: 600; color: #0284c7; text-transform: uppercase; margin-bottom: 4px;">New</span>
                         <strong id="pipelineCountNew" style="font-size: 22px; font-weight: 700; color: #0f172a;">0</strong>

@@ -70,20 +70,22 @@
                     <h2 class="admin-card-title">Local LLM Models Ingestion & Breakdown</h2>
                 </div>
                 <div class="admin-card-body" style="padding: 0;">
-                    <table class="admin-table">
-                        <thead>
-                            <tr>
-                                <th>Model Name</th>
-                                <th>Inference Requests</th>
-                                <th>Prompt Tokens</th>
-                                <th>Completion Tokens</th>
-                                <th>Total Tokens</th>
-                            </tr>
-                        </thead>
-                        <tbody id="modelsTableBody">
-                            <tr><td colspan="5" style="text-align:center;">Loading model telemetry...</td></tr>
-                        </tbody>
-                    </table>
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Model Name</th>
+                                    <th>Inference Requests</th>
+                                    <th>Prompt Tokens</th>
+                                    <th>Completion Tokens</th>
+                                    <th>Total Tokens</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modelsTableBody">
+                                <tr><td colspan="5" style="text-align:center;">Loading model telemetry...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -96,22 +98,24 @@
                     </div>
                 </div>
                 <div class="admin-card-body" style="padding: 0;">
-                    <table class="admin-table">
-                        <thead>
-                            <tr>
-                                <th>Tenant</th>
-                                <th>Plan Tier</th>
-                                <th>Messages (Last 30d)</th>
-                                <th>Quota Limit</th>
-                                <th style="width: 250px;">Consumption Progress</th>
-                                <th>Documents</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tenantsQuotaTableBody">
-                            <tr><td colspan="7" style="text-align:center;">Loading tenant quotas...</td></tr>
-                        </tbody>
-                    </table>
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Tenant</th>
+                                    <th>Plan Tier</th>
+                                    <th>Messages (Last 30d)</th>
+                                    <th>Quota Limit</th>
+                                    <th style="width: 250px;">Consumption Progress</th>
+                                    <th>Documents</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tenantsQuotaTableBody">
+                                <tr><td colspan="7" style="text-align:center;">Loading tenant quotas...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </main>

@@ -161,7 +161,7 @@
    ========================================== */
 .integrations-summary-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
     gap: 16px;
 }
 
@@ -268,8 +268,9 @@
 
 .search-input-wrap {
     position: relative;
-    flex: 1;
-    min-width: 260px;
+    flex: 1 1 200px;
+    min-width: min(100%, 200px);
+    max-width: 100%;
 }
 
 .search-input-wrap svg {
@@ -314,7 +315,7 @@
 
 .integrations-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
     gap: 18px;
 }
 
@@ -887,7 +888,8 @@
 
     .module-tabs {
         width: 100%;
-        overflow-x: auto;
+        flex-wrap: wrap;
+        max-width: 100%;
     }
 
     .integrations-summary-grid {

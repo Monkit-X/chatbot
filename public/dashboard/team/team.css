@@ -663,7 +663,8 @@
     
     .module-tabs {
         width: 100%;
-        overflow-x: auto;
+        max-width: 100%;
+        flex-wrap: wrap;
     }
     
     .team-metrics-grid {
