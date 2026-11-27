@@ -6,11 +6,14 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 use App\Config\Config;
 use App\Database\Database;
+use App\Services\SystemSettingsService;
 
 $options = getopt('', ['output-dir::', 'retention-days::', 'dry-run']);
 
 $outputBaseDir = isset($options['output-dir']) ? (string)$options['output-dir'] : __DIR__ . '/../storage/backups';
-$retentionDays = isset($options['retention-days']) ? max(1, (int)$options['retention-days']) : 7;
+$retentionDays = isset($options['retention-days'])
+    ? max(1, (int)$options['retention-days'])
+    : max(1, SystemSettingsService::getInteger('data_retention_days', 7));
 $dryRun = isset($options['dry-run']);
 
 $timestamp = date('Ymd_His');

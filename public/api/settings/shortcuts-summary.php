@@ -19,6 +19,7 @@ try {
 
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
+    SaaSAuth::requirePermission('settings.view');
 
     $pdo = Database::getConnection();
     $organizationId = SaaSAuth::organizationId();

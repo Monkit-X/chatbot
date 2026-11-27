@@ -36,6 +36,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $botId = isset($input['bot_id']) ? (int)$input['bot_id'] : 0;
 
     if ($botId <= 0) {

@@ -69,17 +69,14 @@ class SaaSAuth
         return hash_equals($sessionToken, $token);
     }
 
-    public static function requireCsrfToken(): void
+    public static function requireCsrfToken(?string $providedToken = null): void
     {
         self::startSession();
 
-        // Allow API tokens to bypass CSRF (Authorization Bearer / X-API-KEY)
-        if (!empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['HTTP_X_API_KEY'])) {
-            return;
-        }
-
-        $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf_token'] ?? null);
-        if (!self::validateCsrfToken($token)) {
+        $token = $_SERVER['HTTP_X_CSRF_TOKEN']
+            ?? $providedToken
+            ?? ($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));
+        if (!self::validateCsrfToken(is_string($token) ? $token : null)) {
             http_response_code(403);
             header('Content-Type: application/json');
             echo json_encode([
@@ -111,6 +108,11 @@ class SaaSAuth
         self::$verifiedSessionUserId = $userId;
         self::$verifiedSessionVersion = $sessionVersion;
 
+        self::upsertTrackedSession($userId, $organizationId, $sessionVersion, $remember);
+        self::logAuthAudit($organizationId, $userId, 'auth.login', 'users', $userId, [
+            'device_label' => self::parseDeviceLabel($_SERVER['HTTP_USER_AGENT'] ?? null),
+        ]);
+
         if ($remember) {
             $cookieParams = session_get_cookie_params();
             $lifetime = 30 * 86400; // 30 days
@@ -132,6 +134,16 @@ class SaaSAuth
     public static function logout(): void
     {
         self::startSession();
+
+        $sid = session_id();
+        $userId = (int) ($_SESSION[self::SESSION_USER_ID] ?? 0);
+        $orgId = (int) ($_SESSION[self::SESSION_ORGANIZATION_ID] ?? 0);
+        if ($sid !== '' && $userId > 0) {
+            self::markTrackedSessionRevoked($sid, $userId);
+            if ($orgId > 0) {
+                self::logAuthAudit($orgId, $userId, 'auth.logout', 'users', $userId, []);
+            }
+        }
 
         unset(
             $_SESSION[self::SESSION_USER_ID],
@@ -216,12 +228,26 @@ class SaaSAuth
 
             exit;
         }
+
+        // Enforce scheduled platform maintenance mode on customer operational routes
+        \App\Services\SystemSettingsService::enforceMaintenance(false);
     }
 
     public static function clearSessionValidationCache(): void
     {
         self::$verifiedSessionUserId = null;
         self::$verifiedSessionVersion = null;
+    }
+
+    public static function refreshSessionVersion(int $newVersion): void
+    {
+        self::startSession();
+        $_SESSION[self::SESSION_VERSION] = max(1, $newVersion);
+        $userId = (int) ($_SESSION[self::SESSION_USER_ID] ?? 0);
+        if ($userId > 0) {
+            self::$verifiedSessionUserId = $userId;
+            self::$verifiedSessionVersion = max(1, $newVersion);
+        }
     }
 
     private static function fetchUserSessionVersion(int $userId): ?int
@@ -240,7 +266,8 @@ class SaaSAuth
     private static function hasValidSessionVersion(): bool
     {
         $userId = (int) ($_SESSION[self::SESSION_USER_ID] ?? 0);
-        if ($userId <= 0) {
+        $orgId = (int) ($_SESSION[self::SESSION_ORGANIZATION_ID] ?? 0);
+        if ($userId <= 0 || $orgId <= 0) {
             return false;
         }
 
@@ -250,15 +277,202 @@ class SaaSAuth
             return self::$verifiedSessionVersion === $sessionVer;
         }
 
-        $dbVersion = self::fetchUserSessionVersion($userId);
-        if ($dbVersion === null) {
+        try {
+            $pdo = Database::getConnection();
+            $stmt = $pdo->prepare(
+                'SELECT u.session_version, u.status AS user_status, o.status AS org_status, om.role_id, om.member_status
+                 FROM users u
+                 INNER JOIN organization_members om
+                     ON om.user_id = u.id
+                    AND om.organization_id = ?
+                 INNER JOIN organizations o
+                     ON o.id = om.organization_id
+                 WHERE u.id = ?
+                 LIMIT 1'
+            );
+            $stmt->execute([$orgId, $userId]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$row) {
+                return false;
+            }
+            $memberStatus = $row['member_status'] ?? 'active';
+            if (($row['user_status'] ?? '') !== 'active' || ($row['org_status'] ?? '') !== 'active' || $memberStatus !== 'active') {
+                return false;
+            }
+
+            // Check per-session revocation record when user_sessions table is present
+            if (!self::isTrackedSessionActive($pdo, $userId, $orgId)) {
+                return false;
+            }
+
+            $dbVersion = (int) ($row['session_version'] ?? 1);
+            $_SESSION[self::SESSION_ROLE_ID] = (int) $row['role_id'];
+
+            self::$verifiedSessionUserId = $userId;
+            self::$verifiedSessionVersion = $dbVersion;
+
+            return $dbVersion === $sessionVer;
+        } catch (\Throwable $e) {
             return false;
         }
+    }
 
-        self::$verifiedSessionUserId = $userId;
-        self::$verifiedSessionVersion = $dbVersion;
+    public static function currentSessionIdHash(): ?string
+    {
+        self::startSession();
+        $sid = session_id();
+        return $sid !== '' ? hash('sha256', $sid) : null;
+    }
 
-        return $dbVersion === $sessionVer;
+    public static function parseDeviceLabel(?string $ua): string
+    {
+        $ua = trim((string) $ua);
+        if ($ua === '') {
+            return 'Unknown Client';
+        }
+        $browser = 'Browser';
+        if (str_contains($ua, 'Edg/')) {
+            $browser = 'Microsoft Edge';
+        } elseif (str_contains($ua, 'Chrome/') && !str_contains($ua, 'Chromium')) {
+            $browser = 'Chrome';
+        } elseif (str_contains($ua, 'Firefox/')) {
+            $browser = 'Firefox';
+        } elseif (str_contains($ua, 'Safari/') && !str_contains($ua, 'Chrome/')) {
+            $browser = 'Safari';
+        } elseif (str_contains($ua, 'curl') || str_contains($ua, 'node') || str_contains($ua, 'Postman')) {
+            $browser = 'API / CLI Client';
+        }
+
+        $os = 'Web';
+        if (str_contains($ua, 'Windows')) {
+            $os = 'Windows';
+        } elseif (str_contains($ua, 'Macintosh') || str_contains($ua, 'Mac OS')) {
+            $os = 'macOS';
+        } elseif (str_contains($ua, 'Android')) {
+            $os = 'Android';
+        } elseif (str_contains($ua, 'iPhone') || str_contains($ua, 'iPad')) {
+            $os = 'iOS';
+        } elseif (str_contains($ua, 'Linux')) {
+            $os = 'Linux';
+        }
+
+        return "{$browser} on {$os}";
+    }
+
+    public static function recordLoginHistory(
+        ?int $userId,
+        ?int $organizationId,
+        string $emailAttempted,
+        string $status,
+        string $authMethod = 'password',
+        ?string $failureReason = null
+    ): void {
+        try {
+            $pdo = Database::getConnection();
+            $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $stmt = $pdo->prepare(
+                'INSERT INTO login_history (user_id, organization_id, email_attempted, status, failure_reason, auth_method, ip_address, user_agent, device_label, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())'
+            );
+            $stmt->execute([
+                $userId,
+                $organizationId,
+                mb_substr(trim(strtolower($emailAttempted)), 0, 255),
+                $status,
+                $failureReason ? mb_substr($failureReason, 0, 255) : null,
+                $authMethod,
+                mb_substr((string) $ip, 0, 45),
+                mb_substr((string) $ua, 0, 500),
+                self::parseDeviceLabel($ua),
+            ]);
+        } catch (\Throwable $e) {
+            // Do not break login flow if history table is absent
+        }
+    }
+
+    private static function upsertTrackedSession(int $userId, int $organizationId, int $sessionVersion, bool $remember): void
+    {
+        try {
+            $sid = session_id();
+            if ($sid === '') {
+                return;
+            }
+            $sidHash = hash('sha256', $sid);
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+            $label = self::parseDeviceLabel($ua);
+            $ttlDays = $remember ? 30 : 1;
+            $expiresAt = date('Y-m-d H:i:s', time() + ($ttlDays * 86400));
+
+            $pdo = Database::getConnection();
+            $stmt = $pdo->prepare(
+                'INSERT INTO user_sessions (user_id, organization_id, session_id_hash, session_version, ip_address, user_agent, device_label, is_revoked, last_active_at, expires_at, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 0, NOW(), ?, NOW())
+                 ON DUPLICATE KEY UPDATE
+                    user_id = VALUES(user_id),
+                    organization_id = VALUES(organization_id),
+                    session_version = VALUES(session_version),
+                    ip_address = VALUES(ip_address),
+                    user_agent = VALUES(user_agent),
+                    device_label = VALUES(device_label),
+                    is_revoked = 0,
+                    revoked_at = NULL,
+                    last_active_at = NOW(),
+                    expires_at = VALUES(expires_at)'
+            );
+            $stmt->execute([$userId, $organizationId, $sidHash, $sessionVersion, $ip, mb_substr((string) $ua, 0, 500), $label, $expiresAt]);
+        } catch (\Throwable $e) {
+            // Fail open only for session tracking insert if schema not yet migrated
+        }
+    }
+
+    private static function markTrackedSessionRevoked(string $sessionId, int $userId): void
+    {
+        try {
+            $pdo = Database::getConnection();
+            $stmt = $pdo->prepare('UPDATE user_sessions SET is_revoked = 1, revoked_at = COALESCE(revoked_at, NOW()) WHERE session_id_hash = ? AND user_id = ?');
+            $stmt->execute([hash('sha256', $sessionId), $userId]);
+        } catch (\Throwable $e) {
+            // Safe ignore
+        }
+    }
+
+    private static function isTrackedSessionActive(PDO $pdo, int $userId, int $organizationId): bool
+    {
+        $sid = session_id();
+        if ($sid === '') {
+            return true;
+        }
+        $sidHash = hash('sha256', $sid);
+        try {
+            $stmt = $pdo->prepare('SELECT id, is_revoked, last_active_at FROM user_sessions WHERE session_id_hash = ? AND user_id = ? AND organization_id = ? LIMIT 1');
+            $stmt->execute([$sidHash, $userId, $organizationId]);
+            $sRow = $stmt->fetch(\PDO::FETCH_ASSOC);
+            if ($sRow) {
+                if (!empty($sRow['is_revoked'])) {
+                    return false;
+                }
+                $lastActiveTs = !empty($sRow['last_active_at']) ? strtotime((string) $sRow['last_active_at']) : 0;
+                if (time() - $lastActiveTs > 60) {
+                    $pdo->prepare('UPDATE user_sessions SET last_active_at = NOW() WHERE id = ?')->execute([(int) $sRow['id']]);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Safe fallback when user_sessions table does not exist in isolated DB
+        }
+        return true;
+    }
+
+    private static function logAuthAudit(int $organizationId, int $userId, string $action, string $resourceType, int $resourceId, array $metadata): void
+    {
+        try {
+            $pdo = Database::getConnection();
+            \App\Services\SettingsService::logAudit($pdo, $organizationId, $userId, $action, $resourceType, $resourceId, $metadata);
+        } catch (\Throwable $e) {
+            // Safe ignore
+        }
     }
 
     /**

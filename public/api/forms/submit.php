@@ -6,10 +6,12 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Database\Database;
 use App\Services\ContactService;
+use App\Services\SystemSettingsService;
 use App\Services\WebhookService;
 use App\Security\RateLimiter;
 
 header('Content-Type: application/json; charset=utf-8');
+SystemSettingsService::enforceMaintenance(false);
 
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {

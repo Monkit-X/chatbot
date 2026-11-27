@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\CryptoService;
 use App\Services\TelegramService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -39,6 +40,7 @@ try {
     }
 
     $creds = json_decode((string) $integration['credentials'], true) ?: [];
+    $creds = CryptoService::decryptFields($creds, ['bot_token', 'secret_token', 'verify_token']);
     $token = (string) ($creds['bot_token'] ?? '');
     $isTokenMasked = !empty($token);
 
@@ -57,7 +59,7 @@ try {
         'bot_id' => (int) $integration['bot_id'],
         'bot_name' => $integration['bot_name'],
         'has_token' => $isTokenMasked,
-        'token_preview' => $isTokenMasked ? substr($token, 0, 4) . '••••••••' . substr($token, -4) : null,
+        'token_preview' => $isTokenMasked ? CryptoService::maskSecret($token, 4, 4) : null,
         'webhook_url' => $webhookUrl,
         'telegram_bot' => $botInfo['result'] ?? null,
         'webhook_status' => $webhookInfo['result'] ?? null,
@@ -65,7 +67,8 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Telegram status error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to load Telegram status.']);
 }
 

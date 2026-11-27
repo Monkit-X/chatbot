@@ -28,6 +28,10 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
     $id = isset($input['id']) ? (int)$input['id'] : 0;
 
     if ($id <= 0) {

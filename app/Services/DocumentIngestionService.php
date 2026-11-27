@@ -13,7 +13,12 @@ class DocumentIngestionService
 
     public function __construct()
     {
-        $this->chunker = new TextChunker(1000, 150);
+        $chunkSize = \App\Services\SystemSettingsService::getInteger('rag_chunk_size', 1000);
+        $overlap = \App\Services\SystemSettingsService::getInteger('rag_chunk_overlap', 150);
+        if ($overlap >= $chunkSize) {
+            $overlap = max(0, intdiv($chunkSize, 4));
+        }
+        $this->chunker = new TextChunker($chunkSize, $overlap);
         $this->embeddingService = new EmbeddingService();
         $this->qdrantService = new QdrantService();
     }

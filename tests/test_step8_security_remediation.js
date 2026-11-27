@@ -99,25 +99,23 @@ async function runTests() {
     console.log('================================================================\n');
 
     // -------------------------------------------------------------
-    // 1. Setup Admin Accounts: Super Admin vs Sub Admin
+    // 1. Setup Admin Accounts: Isolated Super Admin & Sub Admin Fixtures
     // -------------------------------------------------------------
     console.log('--- 1. Admin Account Authentication & Role Scoping ---');
-    
-    // Copy the valid bcrypt hash from admin id 1
-    const adminHash = execSync(`docker exec ai-chatbot-mysql-1 mysql -u chatbot_user -pchatbot_password chatbot -N -e "SELECT password_hash FROM admins WHERE id = 1 LIMIT 1;"`).toString().trim();
-    
-    // Ensure a sub_admin account exists in the database with the known password
-    const setupSubAdminSql = `
-        INSERT INTO admins (id, name, email, role, password_hash, status, created_at, updated_at)
-        VALUES (99, 'Test SubAdmin', 'subadmin@example.com', 'sub_admin', '${adminHash}', 'active', NOW(), NOW())
-        ON DUPLICATE KEY UPDATE role = 'sub_admin', status = 'active', password_hash = '${adminHash}';
-    `;
-    execSync(`docker exec ai-chatbot-mysql-1 mysql -u chatbot_user -pchatbot_password chatbot -e "${setupSubAdminSql.replace(/\n/g, ' ')}"`);
 
+    const ts = Date.now();
+    const testPass = 'StrongStep8#2026!';
+    const testHash = execSync(`docker exec ai-chatbot-php-1 php -r "echo password_hash('${testPass}', PASSWORD_BCRYPT);"`, { encoding: 'utf8' }).trim();
+    const superEmail = `step8_super_${ts}@example.com`;
+    const subEmail = `step8_sub_${ts}@example.com`;
+
+    execSync(`docker exec -e MYSQL_PWD=chatbot_password ai-chatbot-mysql-1 mysql -u chatbot_user chatbot -e "DELETE FROM rate_limits; INSERT INTO admins (name, email, role, password_hash, status, session_version, created_at, updated_at) VALUES ('Step8 Super', '${superEmail}', 'super_admin', '${testHash}', 'active', 1, NOW(), NOW()), ('Step8 Sub', '${subEmail}', 'sub_admin', '${testHash}', 'active', 1, NOW(), NOW());"`);
+
+    try {
     // Super Admin login
     const superLogin = await requestRaw('POST', '/api/admin/auth/login.php', {
-        email: 'taruun93@gmail.com',
-        password: 'Password123!'
+        email: superEmail,
+        password: testPass
     });
     assert(superLogin.status === 200 && superLogin.body?.success === true, 'Super Admin login successful');
     const superCookie = superLogin.headers['set-cookie'] ? superLogin.headers['set-cookie'].map(c => c.split(';')[0]).join('; ') : '';
@@ -126,8 +124,8 @@ async function runTests() {
 
     // Sub Admin login
     const subLogin = await requestRaw('POST', '/api/admin/auth/login.php', {
-        email: 'subadmin@example.com',
-        password: 'Password123!'
+        email: subEmail,
+        password: testPass
     });
     assert(subLogin.status === 200 && subLogin.body?.success === true, 'Sub Admin login successful');
     const subCookie = subLogin.headers['set-cookie'] ? subLogin.headers['set-cookie'].map(c => c.split(';')[0]).join('; ') : '';
@@ -345,9 +343,11 @@ async function runTests() {
     // -------------------------------------------------------------
     // Cleanup
     // -------------------------------------------------------------
-    try {
-        execSync(`docker exec ai-chatbot-mysql-1 mysql -u chatbot_user -pchatbot_password chatbot -e "DELETE FROM admins WHERE id = 99;"`);
-    } catch (_) {}
+    } finally {
+        try {
+            execSync(`docker exec -e MYSQL_PWD=chatbot_password ai-chatbot-mysql-1 mysql -u chatbot_user chatbot -e "DELETE FROM rate_limits; DELETE FROM admins WHERE email IN ('${superEmail}', '${subEmail}');"`);
+        } catch (_) {}
+    }
 
     // -------------------------------------------------------------
     // Summary

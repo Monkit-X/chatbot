@@ -15,7 +15,13 @@ header('Content-Type: application/json; charset=utf-8');
 try {
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
-    SaaSAuth::requirePermission('conversations.view');
+    SaaSAuth::requirePermission('conversations.manage');
+
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
 
     $organizationId = SaaSAuth::organizationId();
     $db = Database::getConnection();
@@ -26,6 +32,7 @@ try {
     if (!is_array($input)) {
         $input = $_POST;
     }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
     $text = trim((string)($input['text'] ?? $input['message'] ?? ''));
     $conversationId = isset($input['conversation_id']) ? (int)$input['conversation_id'] : 0;
@@ -92,9 +99,10 @@ try {
         'source' => $analysis['source']
     ]);
 } catch (Throwable $e) {
+    error_log('Sentiment analysis error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Failed to analyze sentiment: ' . $e->getMessage()
+        'error' => 'Failed to analyze sentiment.'
     ]);
 }

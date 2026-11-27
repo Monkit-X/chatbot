@@ -1611,7 +1611,14 @@ class BillingService
                     }
                 }
                 $amountInr = $grossInr;
-                $invoiceNumber = 'INV-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(3)));
+                $rawPrefix = SystemSettingsService::getString('invoice_prefix', 'INV-');
+                $cleanPrefix = preg_replace('/[^A-Za-z0-9_-]/', '', trim($rawPrefix));
+                if ($cleanPrefix === '' || strlen($cleanPrefix) < 2) {
+                    $cleanPrefix = 'INV-';
+                } elseif (!str_ends_with($cleanPrefix, '-') && !str_ends_with($cleanPrefix, '_')) {
+                    $cleanPrefix .= '-';
+                }
+                $invoiceNumber = $cleanPrefix . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(3)));
 
                 $stmtInv = $pdo->prepare('
                     INSERT INTO billing_invoices (
@@ -2177,6 +2184,9 @@ class BillingService
             : null;
         $invoice['tax_inr'] = (float) $invoice['tax_inr'];
         $invoice['total_inr'] = (float) $invoice['total_inr'];
+        $invoice['seller_legal_name'] = SystemSettingsService::getString('billing_legal_name', 'Monk IT X');
+        $invoice['seller_address'] = SystemSettingsService::getString('billing_address', '');
+        $invoice['support_email'] = SystemSettingsService::getString('support_email', '');
 
         return $invoice;
     }

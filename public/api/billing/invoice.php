@@ -94,8 +94,11 @@ try {
         <div class="invoice-box">
             <div class="header">
                 <div class="brand">
-                    <h1>Monk IT X</h1>
+                    <h1><?= htmlspecialchars((string) ($invoice['seller_legal_name'] ?? 'Monk IT X')) ?></h1>
                     <p>AI Chatbot Platform & SaaS Solutions</p>
+                    <?php if (!empty($invoice['seller_address'])): ?>
+                    <p style="max-width:340px;"><?= htmlspecialchars((string) $invoice['seller_address']) ?></p>
+                    <?php endif; ?>
                 </div>
                 <div class="invoice-meta">
                     <h2>INVOICE</h2>

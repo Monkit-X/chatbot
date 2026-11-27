@@ -38,6 +38,10 @@ try {
         $input = [];
     }
 
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+    }
+
     /*
      * -------------------------------------------------------------
      * GET /api/agents/ or GET /api/agents/{id}

@@ -41,6 +41,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $conversationId =
         isset($input['conversation_id'])
             ? (int) $input['conversation_id']

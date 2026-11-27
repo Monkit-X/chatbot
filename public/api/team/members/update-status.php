@@ -22,12 +22,16 @@ try {
     SaaSAuth::requirePermission('team.manage');
 
     $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
     $targetUserId = (int) ($input['user_id'] ?? 0);
     $newStatus = trim((string) ($input['status'] ?? ''));
 
-    if ($targetUserId <= 0 || !in_array($newStatus, ['active', 'inactive'], true)) {
+    if ($targetUserId <= 0 || !in_array($newStatus, ['active', 'inactive', 'suspended'], true)) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'error' => 'Valid user_id and status (active/inactive) are required.']);
+        echo json_encode(['success' => false, 'error' => 'Valid user_id and status (active/inactive/suspended) are required.']);
         exit;
     }
 

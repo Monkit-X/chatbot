@@ -15,6 +15,52 @@ use Throwable;
 class TeamService
 {
     /**
+     * Resolve explicit role hierarchy rank (higher integer = higher privilege).
+     */
+    public static function getRoleRank(PDO $pdo, int $roleId): int
+    {
+        try {
+            $stmt = $pdo->prepare('SELECT hierarchy_rank, name FROM roles WHERE id = ? LIMIT 1');
+            $stmt->execute([$roleId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($row && isset($row['hierarchy_rank'])) {
+                return (int) $row['hierarchy_rank'];
+            }
+        } catch (Throwable $e) {
+            // Fallback when hierarchy_rank column is unavailable
+        }
+        return match ($roleId) {
+            1 => 100,
+            2 => 80,
+            3 => 60,
+            6 => 50,
+            4 => 40,
+            7 => 30,
+            5 => 10,
+            default => 10,
+        };
+    }
+
+    /**
+     * Assert that actor role is allowed to invite/modify target role without privilege escalation.
+     */
+    private static function assertRoleHierarchyAllowed(PDO $pdo, int $actorRoleId, int $targetRoleId, string $context = 'assign'): void
+    {
+        $actorRank = self::getRoleRank($pdo, $actorRoleId);
+        $targetRank = self::getRoleRank($pdo, $targetRoleId);
+
+        // Only Owner (rank >= 100) may grant Owner (100) or Admin (80) roles
+        if ($actorRank < 100 && $targetRank >= 80) {
+            throw new Exception("Only an Owner can {$context} Owner or Admin roles.");
+        }
+
+        // Non-Owners cannot assign any role equal to or higher than their own rank
+        if ($actorRank < 100 && $targetRank >= $actorRank) {
+            throw new Exception("You cannot {$context} a role equal to or higher than your own.");
+        }
+    }
+
+    /**
      * Get Team Overview metrics for an organization.
      */
     public static function getOverview(PDO $pdo, int $organizationId): array
@@ -85,7 +131,7 @@ class TeamService
             $params[':role_id'] = (int) $filters['role_id'];
         }
 
-        if (!empty($filters['status']) && in_array($filters['status'], ['active', 'inactive'], true)) {
+        if (!empty($filters['status']) && in_array($filters['status'], ['active', 'inactive', 'suspended'], true)) {
             $where[] = 'u.status = :status';
             $params[':status'] = $filters['status'];
         }
@@ -140,9 +186,14 @@ class TeamService
      */
     public static function getRolesAndPermissions(PDO $pdo): array
     {
-        // 1. All roles
-        $stmtRoles = $pdo->query('SELECT id, name, description FROM roles ORDER BY id ASC');
-        $roles = $stmtRoles->fetchAll(PDO::FETCH_ASSOC);
+        // 1. All roles ordered by hierarchy rank descending (Owner -> Admin -> Manager -> Developer -> Agent -> Analyst -> Viewer)
+        try {
+            $stmtRoles = $pdo->query('SELECT id, name, description, hierarchy_rank FROM roles ORDER BY hierarchy_rank DESC, id ASC');
+            $roles = $stmtRoles->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $stmtRoles = $pdo->query('SELECT id, name, description FROM roles ORDER BY id ASC');
+            $roles = $stmtRoles->fetchAll(PDO::FETCH_ASSOC);
+        }
 
         // 2. All permissions
         $stmtPerms = $pdo->query('SELECT id, permission_key, description FROM permissions ORDER BY id ASC');
@@ -173,6 +224,7 @@ class TeamService
                 'id' => $rId,
                 'name' => $r['name'],
                 'description' => $r['description'],
+                'hierarchy_rank' => isset($r['hierarchy_rank']) ? (int) $r['hierarchy_rank'] : self::getRoleRank($pdo, $rId),
                 'permissions_count' => count($perms),
                 'permissions' => $perms
             ];
@@ -213,11 +265,8 @@ class TeamService
             throw new Exception('Selected role does not exist.');
         }
 
-        // Privilege escalation check:
-        // Only Owner (role_id 1) can invite another Owner (1) or Admin (2).
-        if ($currentUserRoleId !== 1 && $roleId <= $currentUserRoleId) {
-            throw new Exception('You cannot invite a member with a role equal to or higher than your own.');
-        }
+        // Privilege escalation check via explicit hierarchy rank
+        self::assertRoleHierarchyAllowed($pdo, $currentUserRoleId, $roleId, 'invite');
 
         // Check if user already belongs to this organization
         $stmtExisting = $pdo->prepare('
@@ -444,9 +493,7 @@ class TeamService
             throw new Exception('Invitation not found or access denied.');
         }
 
-        if ($currentUserRoleId !== 1 && (int)$inv['role_id'] <= $currentUserRoleId) {
-            throw new Exception('You do not have permission to resend invitations for this role.');
-        }
+        self::assertRoleHierarchyAllowed($pdo, $currentUserRoleId, (int) $inv['role_id'], 'resend invitations for');
 
         $rawToken = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $rawToken);
@@ -565,21 +612,23 @@ class TeamService
             throw new Exception('Target role does not exist.');
         }
 
+        // Prevent self-escalation
+        if ($currentUserId === $targetUserId && self::getRoleRank($pdo, $newRoleId) > self::getRoleRank($pdo, $currentUserRoleId)) {
+            throw new Exception('You cannot escalate your own role.');
+        }
+
         // Prevent last Owner demotion
         if ($impact['is_last_owner'] && $newRoleId !== 1) {
             throw new Exception('Cannot demote the last remaining Owner of the organization. Promote another member to Owner first.');
         }
 
-        // Privilege escalation checks:
-        // Only an Owner (role 1) can promote someone to Owner (1) or Admin (2), or change an Owner's role
-        if ($currentUserRoleId !== 1) {
-            if ($impact['role_id'] === 1) {
-                throw new Exception('Only an Owner can modify an Owner account.');
-            }
-            if ($newRoleId <= $currentUserRoleId) {
-                throw new Exception('You cannot assign a role equal to or higher than your own.');
-            }
+        // Privilege escalation checks via explicit hierarchy rank:
+        $actorRank = self::getRoleRank($pdo, $currentUserRoleId);
+        $targetCurrentRank = self::getRoleRank($pdo, (int) $impact['role_id']);
+        if ($actorRank < 100 && $targetCurrentRank >= $actorRank) {
+            throw new Exception('You cannot modify a member with an equal or higher role than your own.');
         }
+        self::assertRoleHierarchyAllowed($pdo, $currentUserRoleId, $newRoleId, 'assign');
 
         // Update role
         $stmtUpdate = $pdo->prepare('
@@ -609,7 +658,7 @@ class TeamService
     }
 
     /**
-     * Update a team member's account status (active/inactive).
+     * Update a team member's account status (active/inactive/suspended).
      */
     public static function updateMemberStatus(
         PDO $pdo,
@@ -619,39 +668,80 @@ class TeamService
         int $targetUserId,
         string $newStatus
     ): array {
-        if (!in_array($newStatus, ['active', 'inactive'], true)) {
-            throw new Exception('Invalid status. Status must be active or inactive.');
+        if (!in_array($newStatus, ['active', 'inactive', 'suspended'], true)) {
+            throw new Exception('Invalid status. Status must be active, inactive, or suspended.');
         }
 
-        if ($currentUserId === $targetUserId && $newStatus === 'inactive') {
-            throw new Exception('You cannot deactivate your own account.');
+        if ($currentUserId === $targetUserId && $newStatus !== 'active') {
+            throw new Exception('You cannot deactivate or suspend your own account.');
         }
 
         $impact = self::getMemberImpact($pdo, $organizationId, $targetUserId);
 
-        if ($impact['is_last_owner'] && $newStatus === 'inactive') {
-            throw new Exception('Cannot deactivate the last remaining Owner of the organization.');
+        if ($impact['is_last_owner'] && $newStatus !== 'active') {
+            throw new Exception('Cannot deactivate or suspend the last remaining Owner of the organization.');
         }
 
-        if ($currentUserRoleId !== 1 && $impact['role_id'] === 1) {
-            throw new Exception('Only an Owner can modify another Owner account.');
+        $actorRank = self::getRoleRank($pdo, $currentUserRoleId);
+        $targetRank = self::getRoleRank($pdo, (int) $impact['role_id']);
+        if ($actorRank < 100 && $targetRank >= $actorRank) {
+            throw new Exception('You cannot modify a member with an equal or higher role than your own.');
         }
 
-        $stmtUpdate = $pdo->prepare('
-            UPDATE users
-            SET status = :status, updated_at = NOW()
-            WHERE id = :user_id
-        ');
-        $stmtUpdate->execute([
-            ':status' => $newStatus,
-            ':user_id' => $targetUserId
-        ]);
+        $pdo->beginTransaction();
+        try {
+            $stmtUpdate = $pdo->prepare('
+                UPDATE users
+                SET status = :status,
+                    session_version = CASE WHEN :status_check <> "active" THEN session_version + 1 ELSE session_version END,
+                    updated_at = NOW()
+                WHERE id = :user_id
+            ');
+            $stmtUpdate->execute([
+                ':status' => $newStatus,
+                ':status_check' => $newStatus,
+                ':user_id' => $targetUserId
+            ]);
 
-        self::logAudit($pdo, $organizationId, $currentUserId, 'team.member_status_updated', 'users', $targetUserId, [
-            'target_user_id' => $targetUserId,
-            'old_status' => $impact['status'],
-            'new_status' => $newStatus
-        ]);
+            try {
+                $pdo->prepare('
+                    UPDATE organization_members
+                    SET member_status = :mstatus, updated_at = NOW()
+                    WHERE organization_id = :org_id AND user_id = :user_id
+                ')->execute([
+                    ':mstatus' => $newStatus,
+                    ':org_id' => $organizationId,
+                    ':user_id' => $targetUserId,
+                ]);
+            } catch (Throwable $e) {
+                // Safe ignore on partial unit schemas
+            }
+
+            if ($newStatus !== 'active') {
+                try {
+                    $pdo->prepare('
+                        UPDATE user_sessions
+                        SET is_revoked = 1, revoked_at = COALESCE(revoked_at, NOW())
+                        WHERE user_id = :user_id AND is_revoked = 0
+                    ')->execute([':user_id' => $targetUserId]);
+                } catch (Throwable $e) {
+                    // Safe ignore
+                }
+            }
+
+            self::logAudit($pdo, $organizationId, $currentUserId, 'team.member_status_updated', 'users', $targetUserId, [
+                'target_user_id' => $targetUserId,
+                'old_status' => $impact['status'],
+                'new_status' => $newStatus
+            ]);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
 
         return [
             'user_id' => $targetUserId,
@@ -679,8 +769,10 @@ class TeamService
             throw new Exception('Cannot remove the last remaining Owner of the organization.');
         }
 
-        if ($currentUserRoleId !== 1 && $impact['role_id'] === 1) {
-            throw new Exception('Only an Owner can remove another Owner.');
+        $actorRank = self::getRoleRank($pdo, $currentUserRoleId);
+        $targetRank = self::getRoleRank($pdo, (int) $impact['role_id']);
+        if ($actorRank < 100 && $targetRank >= $actorRank) {
+            throw new Exception('You cannot remove a member with an equal or higher role than your own.');
         }
 
         // Safely remove organization membership only (preserves user, leads, messages, conversations, and audit trails)
@@ -692,6 +784,19 @@ class TeamService
             ':org_id' => $organizationId,
             ':user_id' => $targetUserId
         ]);
+
+        try {
+            $pdo->prepare('DELETE FROM organization_member_bot_assignments WHERE organization_id = ? AND user_id = ?')
+                ->execute([$organizationId, $targetUserId]);
+            $pdo->prepare('UPDATE user_sessions SET is_revoked = 1, revoked_at = COALESCE(revoked_at, NOW()) WHERE user_id = ? AND organization_id = ?')
+                ->execute([$targetUserId, $organizationId]);
+        } catch (Throwable $e) {
+            // Safe ignore on partial unit schemas
+        }
+
+        // Invalidate any active sessions of the removed member immediately
+        $stmtRevoke = $pdo->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = :user_id');
+        $stmtRevoke->execute([':user_id' => $targetUserId]);
 
         self::logAudit($pdo, $organizationId, $currentUserId, 'team.member_removed', 'organization_members', $targetUserId, [
             'target_user_id' => $targetUserId,
@@ -859,6 +964,127 @@ class TeamService
     }
 
     /**
+     * List AI bots/agents assigned to a specific organization member.
+     */
+    public static function getMemberBots(PDO $pdo, int $organizationId, int $targetUserId): array
+    {
+        $impact = self::getMemberImpact($pdo, $organizationId, $targetUserId);
+
+        $stmt = $pdo->prepare('
+            SELECT b.id AS bot_id, b.name, b.status, b.type,
+                   COALESCE(omba.can_manage, 0) AS can_manage,
+                   (omba.id IS NOT NULL) AS assigned,
+                   omba.created_at AS assigned_at
+            FROM bots b
+            LEFT JOIN organization_member_bot_assignments omba
+                ON omba.bot_id = b.id
+               AND omba.user_id = :user_id
+               AND omba.organization_id = :org_id_join
+            WHERE b.organization_id = :org_id
+            ORDER BY b.id ASC
+        ');
+        $stmt->execute([
+            ':user_id' => $targetUserId,
+            ':org_id_join' => $organizationId,
+            ':org_id' => $organizationId,
+        ]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $bots = array_map(static function (array $r): array {
+            return [
+                'bot_id' => (int) $r['bot_id'],
+                'name' => (string) $r['name'],
+                'status' => (string) $r['status'],
+                'type' => (string) ($r['type'] ?? 'Website Chat'),
+                'assigned' => (bool) $r['assigned'],
+                'can_manage' => (bool) $r['can_manage'],
+                'assigned_at' => $r['assigned_at'] ?: null,
+            ];
+        }, $rows);
+
+        return [
+            'member' => [
+                'user_id' => $impact['user_id'],
+                'name' => $impact['name'],
+                'email' => $impact['email'],
+                'role_name' => $impact['role_name'],
+            ],
+            'bots' => $bots,
+        ];
+    }
+
+    /**
+     * Replace assigned bots/agents for an organization member (enforcing strict tenant & hierarchy isolation).
+     */
+    public static function assignBotsToMember(
+        PDO $pdo,
+        int $organizationId,
+        int $currentUserId,
+        int $currentUserRoleId,
+        int $targetUserId,
+        array $botIds,
+        bool $canManage = false
+    ): array {
+        $impact = self::getMemberImpact($pdo, $organizationId, $targetUserId);
+        $actorRank = self::getRoleRank($pdo, $currentUserRoleId);
+        $targetRank = self::getRoleRank($pdo, (int) $impact['role_id']);
+        if ($actorRank < 100 && $targetRank >= $actorRank && $currentUserId !== $targetUserId) {
+            throw new Exception('You cannot modify bot assignments for a member with an equal or higher role.');
+        }
+
+        $cleanIds = [];
+        foreach ($botIds as $rawId) {
+            $bid = (int) $rawId;
+            if ($bid > 0) {
+                $cleanIds[$bid] = $bid;
+            }
+        }
+        $cleanIds = array_values($cleanIds);
+
+        // Verify ALL specified bots belong strictly to the current organization
+        if (!empty($cleanIds)) {
+            $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+            $stmtCheck = $pdo->prepare("SELECT id FROM bots WHERE organization_id = ? AND id IN ({$placeholders})");
+            $stmtCheck->execute(array_merge([$organizationId], $cleanIds));
+            $validIds = array_map('intval', $stmtCheck->fetchAll(PDO::FETCH_COLUMN));
+            if (count($validIds) !== count($cleanIds)) {
+                throw new Exception('One or more selected bots do not belong to your organization.');
+            }
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('DELETE FROM organization_member_bot_assignments WHERE organization_id = ? AND user_id = ?')
+                ->execute([$organizationId, $targetUserId]);
+
+            if (!empty($cleanIds)) {
+                $stmtIns = $pdo->prepare('
+                    INSERT INTO organization_member_bot_assignments (organization_id, bot_id, user_id, can_manage, assigned_by_user_id)
+                    VALUES (?, ?, ?, ?, ?)
+                ');
+                foreach ($cleanIds as $bid) {
+                    $stmtIns->execute([$organizationId, $bid, $targetUserId, $canManage ? 1 : 0, $currentUserId]);
+                }
+            }
+
+            self::logAudit($pdo, $organizationId, $currentUserId, 'team.member_bots_assigned', 'organization_members', $targetUserId, [
+                'target_user_id' => $targetUserId,
+                'bot_ids' => $cleanIds,
+                'can_manage' => $canManage,
+            ]);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        return self::getMemberBots($pdo, $organizationId, $targetUserId);
+    }
+
+    /**
      * Helper to log audit events into audit_logs table.
      */
     public static function logAudit(
@@ -870,46 +1096,6 @@ class TeamService
         ?int $resourceId = null,
         ?array $metadata = null
     ): void {
-        try {
-            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-            $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'CLI/System';
-            $metaJson = $metadata ? json_encode($metadata) : null;
-
-            $stmt = $pdo->prepare('
-                INSERT INTO audit_logs (
-                    organization_id,
-                    user_id,
-                    action,
-                    resource_type,
-                    resource_id,
-                    metadata,
-                    ip_address,
-                    user_agent,
-                    created_at
-                ) VALUES (
-                    :org_id,
-                    :user_id,
-                    :action,
-                    :res_type,
-                    :res_id,
-                    :metadata,
-                    :ip,
-                    :ua,
-                    NOW()
-                )
-            ');
-            $stmt->execute([
-                ':org_id' => $organizationId,
-                ':user_id' => $userId,
-                ':action' => $action,
-                ':res_type' => $resourceType,
-                ':res_id' => $resourceId,
-                ':metadata' => $metaJson,
-                ':ip' => $ip,
-                ':ua' => $ua
-            ]);
-        } catch (Throwable $e) {
-            error_log('Failed to write audit log: ' . $e->getMessage());
-        }
+        SettingsService::logAudit($pdo, $organizationId, $userId, $action, $resourceType, $resourceId, $metadata);
     }
 }

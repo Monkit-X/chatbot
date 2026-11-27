@@ -26,10 +26,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 header('Content-Type: application/json; charset=utf-8');
 
-    $pdo = \App\Database\Database::getConnection();
-    $orgId = SaaSAuth::organizationId();
-    \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($pdo, $orgId, 'api_access');
-
 try {
     $input = json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) {
@@ -37,6 +33,12 @@ try {
         echo json_encode(['success' => false, 'error' => 'Invalid JSON input.']);
         exit;
     }
+
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
+    $pdo = \App\Database\Database::getConnection();
+    $orgId = SaaSAuth::organizationId();
+    \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($pdo, $orgId, 'api_access');
 
     $name = trim((string)($input['name'] ?? ''));
     $scopes = $input['scopes'] ?? [];

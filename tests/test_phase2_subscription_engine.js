@@ -96,7 +96,7 @@ function runMysqlQuery(sql) {
     return execSync(cmd, { encoding: 'utf8' });
 }
 
-async function createAndLoginTestUser(prefix) {
+async function createAndLoginTestUser(prefix, cleanup = null) {
     const ts = Date.now() + '_' + Math.floor(Math.random() * 10000);
     const email = `${prefix}_${ts}@example.com`;
     const password = 'Password123!';
@@ -128,6 +128,12 @@ async function createAndLoginTestUser(prefix) {
     runMysqlQuery(`INSERT INTO bots (organization_id, name, slug, status, system_prompt, welcome_message, widget_settings, created_at, updated_at) VALUES (${orgId}, 'Assistant ${prefix}', '${botSlug}', 'active', 'You are an AI assistant', 'Hello', '{}', NOW(), NOW());`);
     const botIdRes = runMysqlQuery(`SELECT id FROM bots WHERE slug = '${botSlug}' LIMIT 1;`);
     const botId = parseInt(botIdRes.split('\n')[1].trim(), 10);
+
+    if (cleanup) {
+        cleanup.orgIds.push(orgId);
+        cleanup.userIds.push(userId);
+        cleanup.botIds.push(botId);
+    }
 
     // Login via API to get session cookie and CSRF token
     const loginRes = await requestRaw('POST', '/api/auth/login.php', {
@@ -167,10 +173,13 @@ async function runPhase2Tests() {
     console.log('PHASE 2 — CENTRALIZED SUBSCRIPTION & ENTITLEMENT ENGINE TESTS');
     console.log('================================================================\n');
 
+    const cleanup = { orgIds: [], userIds: [], botIds: [] };
+    runMysqlQuery('DELETE FROM rate_limits;');
+
     try {
         // SCENARIO 1 & 4: Free Trial Explicit Activation & Exact 72h Duration
         console.log('--- Scenario 1 & 4: Explicit Free Trial Activation & 72-Hour Duration ---');
-        const user1 = await createAndLoginTestUser('trial');
+        const user1 = await createAndLoginTestUser('trial', cleanup);
 
         const trialRes1 = await requestRaw('POST', '/api/billing/trial.php', {
             csrf_token: user1.csrfToken
@@ -213,7 +222,7 @@ async function runPhase2Tests() {
 
         // SCENARIO 3: Concurrency Protection (Atomic FOR UPDATE Locking)
         console.log('\n--- Scenario 3: Concurrency Protection on Trial Activation ---');
-        const userRace = await createAndLoginTestUser('race');
+        const userRace = await createAndLoginTestUser('race', cleanup);
 
         const [race1, race2] = await Promise.all([
             requestRaw('POST', '/api/billing/trial.php', { csrf_token: userRace.csrfToken }, { Cookie: userRace.cookieHeader, 'X-CSRF-Token': userRace.csrfToken }),
@@ -223,36 +232,36 @@ async function runPhase2Tests() {
         const raceStatuses = [race1.status, race2.status].sort();
         assert(raceStatuses[0] === 200 && raceStatuses[1] === 409, 'Concurrent trial activation: exactly one succeeds (200) and one is rejected (409)');
 
-        // SCENARIO 5: Direct Paid Razorpay Checkout Order Creation (Monthly & Yearly)
-        console.log('\n--- Scenario 5: Direct Paid Checkout Order Creation (Monthly & Yearly) ---');
-        const userPaid = await createAndLoginTestUser('paid');
+        // SCENARIO 5: Direct Paid Razorpay Checkout Order Creation (Monthly & Yearly with authoritative 18% GST)
+        console.log('\n--- Scenario 5: Direct Paid Checkout Order Creation (Monthly & Yearly, GST-Inclusive) ---');
+        const userPaid = await createAndLoginTestUser('paid', cleanup);
 
-        // Starter Monthly
+        // Starter Monthly: 199,900 base + 35,982 (18% GST) = 235,882 paise
         const starterMonthly = await requestRaw('POST', '/api/billing/create-order.php', { plan_id: 2, interval: 'monthly' }, { Cookie: userPaid.cookieHeader, 'X-CSRF-Token': userPaid.csrfToken });
         assert(starterMonthly.status === 200, 'Starter monthly order returns HTTP 200');
-        assert(starterMonthly.body.amount_paise === 199900, 'Starter monthly amount is 199,900 paise (₹1,999)');
+        assert(starterMonthly.body.base_amount_paise === 199900 && starterMonthly.body.tax_paise === 35982 && starterMonthly.body.amount_paise === 235882, `Starter monthly GST-inclusive amount is 235,882 paise (base 199,900 + 18% GST 35,982; got ${starterMonthly.body?.amount_paise})`);
         assert(starterMonthly.body.order_id.startsWith('order_'), 'Starter monthly returns valid Razorpay order_id');
 
-        // Starter Yearly
+        // Starter Yearly: 1,999,000 base + 359,820 (18% GST) = 2,358,820 paise
         const starterYearly = await requestRaw('POST', '/api/billing/create-order.php', { plan_id: 2, interval: 'yearly' }, { Cookie: userPaid.cookieHeader, 'X-CSRF-Token': userPaid.csrfToken });
         assert(starterYearly.status === 200, 'Starter yearly order returns HTTP 200');
-        assert(starterYearly.body.amount_paise === 1999000, 'Starter yearly amount is 1,999,000 paise (₹19,990)');
+        assert(starterYearly.body.base_amount_paise === 1999000 && starterYearly.body.tax_paise === 359820 && starterYearly.body.amount_paise === 2358820, `Starter yearly GST-inclusive amount is 2,358,820 paise (got ${starterYearly.body?.amount_paise})`);
 
-        // Pro Monthly
+        // Pro Monthly: 249,900 base + 44,982 (18% GST) = 294,882 paise
         const proMonthly = await requestRaw('POST', '/api/billing/create-order.php', { plan_id: 3, interval: 'monthly' }, { Cookie: userPaid.cookieHeader, 'X-CSRF-Token': userPaid.csrfToken });
-        assert(proMonthly.body.amount_paise === 249900, 'Pro monthly amount is 249,900 paise (₹2,499)');
+        assert(proMonthly.body.base_amount_paise === 249900 && proMonthly.body.tax_paise === 44982 && proMonthly.body.amount_paise === 294882, `Pro monthly GST-inclusive amount is 294,882 paise (got ${proMonthly.body?.amount_paise})`);
 
-        // Pro Yearly
+        // Pro Yearly: 2,499,000 base + 449,820 (18% GST) = 2,948,820 paise
         const proYearly = await requestRaw('POST', '/api/billing/create-order.php', { plan_id: 3, interval: 'yearly' }, { Cookie: userPaid.cookieHeader, 'X-CSRF-Token': userPaid.csrfToken });
-        assert(proYearly.body.amount_paise === 2499000, 'Pro yearly amount is 2,499,000 paise (₹24,990)');
+        assert(proYearly.body.base_amount_paise === 2499000 && proYearly.body.tax_paise === 449820 && proYearly.body.amount_paise === 2948820, `Pro yearly GST-inclusive amount is 2,948,820 paise (got ${proYearly.body?.amount_paise})`);
 
-        // Enterprise Monthly
+        // Enterprise Monthly: 799,900 base + 143,982 (18% GST) = 943,882 paise
         const entMonthly = await requestRaw('POST', '/api/billing/create-order.php', { plan_id: 4, interval: 'monthly' }, { Cookie: userPaid.cookieHeader, 'X-CSRF-Token': userPaid.csrfToken });
-        assert(entMonthly.body.amount_paise === 799900, 'Enterprise monthly amount is 799,900 paise (₹7,999)');
+        assert(entMonthly.body.base_amount_paise === 799900 && entMonthly.body.tax_paise === 143982 && entMonthly.body.amount_paise === 943882, `Enterprise monthly GST-inclusive amount is 943,882 paise (got ${entMonthly.body?.amount_paise})`);
 
-        // Enterprise Yearly
+        // Enterprise Yearly: 7,999,000 base + 1,439,820 (18% GST) = 9,438,820 paise
         const entYearly = await requestRaw('POST', '/api/billing/create-order.php', { plan_id: 4, interval: 'yearly' }, { Cookie: userPaid.cookieHeader, 'X-CSRF-Token': userPaid.csrfToken });
-        assert(entYearly.body.amount_paise === 7999000, 'Enterprise yearly amount is 7,999,000 paise (₹79,990)');
+        assert(entYearly.body.base_amount_paise === 7999000 && entYearly.body.tax_paise === 1439820 && entYearly.body.amount_paise === 9438820, `Enterprise yearly GST-inclusive amount is 9,438,820 paise (got ${entYearly.body?.amount_paise})`);
 
         // SCENARIO 6: Rejection of Free Plan Order Creation
         console.log('\n--- Scenario 6: Rejection of Free Plan Checkout Order Creation ---');
@@ -273,7 +282,7 @@ async function runPhase2Tests() {
 
         // SCENARIO 8: Duplicate Webhook Processing Idempotency
         console.log('\n--- Scenario 8: Duplicate Webhook Processing Idempotency ---');
-        const webhookSecret = 'monkitx_test_webhook_secret_2026';
+        const webhookSecret = execSync(`docker exec ai-chatbot-php-1 php -r "require '/var/www/html/vendor/autoload.php'; echo App\\Services\\BillingConfig::getWebhookSecret() ?? '';"`, { encoding: 'utf8' });
         const webhookPaymentId = 'pay_webhook_test_' + Date.now();
         const webhookPayload = JSON.stringify({
             event: 'payment.captured',
@@ -282,7 +291,7 @@ async function runPhase2Tests() {
                     entity: {
                         id: webhookPaymentId,
                         order_id: starterMonthly.body.order_id,
-                        amount: 199900,
+                        amount: starterMonthly.body.amount_paise,
                         currency: 'INR',
                         status: 'captured',
                         email: userPaid.email,
@@ -313,7 +322,7 @@ async function runPhase2Tests() {
 
         // SCENARIO 9: 72-Hour Trial Expiry Enforcement
         console.log('\n--- Scenario 9: 72-Hour Trial Expiry Enforcement ---');
-        const userExpire = await createAndLoginTestUser('expire');
+        const userExpire = await createAndLoginTestUser('expire', cleanup);
         
         // Activate trial
         await requestRaw('POST', '/api/billing/trial.php', { csrf_token: userExpire.csrfToken }, {
@@ -345,14 +354,14 @@ async function runPhase2Tests() {
 
         // SCENARIO 10: Paid Plan Payment Reactivation
         console.log('\n--- Scenario 10: Paid Plan Payment Reactivation ---');
-        // Simulate payment verification for the expired organization (purchasing Starter plan)
+        // Simulate payment verification for the expired organization (purchasing Starter plan with 18% GST)
         const reactivateOrderId = 'order_reactivate_' + Date.now();
         const reactivatePaymentId = 'pay_reactivate_' + Date.now();
-        const keySecret = 'JuebRnU5QldsMqnY3ocqKEyT';
+        const keySecret = execSync(`docker exec ai-chatbot-php-1 php -r "require '/var/www/html/vendor/autoload.php'; echo App\\Services\\BillingConfig::getKeySecret() ?? '';"`, { encoding: 'utf8' });
         const reactivateSig = crypto.createHmac('sha256', keySecret).update(reactivateOrderId + '|' + reactivatePaymentId).digest('hex');
 
         // Insert pending order in billing_payments
-        runMysqlQuery(`INSERT INTO billing_payments (organization_id, user_id, plan_id, razorpay_order_id, amount_paise, currency, status, created_at, updated_at) VALUES (${userExpire.orgId}, ${userExpire.userId}, 2, '${reactivateOrderId}', 199900, 'INR', 'created', NOW(), NOW());`);
+        runMysqlQuery(`INSERT INTO billing_payments (organization_id, user_id, plan_id, razorpay_order_id, amount_paise, base_amount_paise, tax_paise, gst_rate_percent, financial_snapshot_version, currency, status, created_at, updated_at) VALUES (${userExpire.orgId}, ${userExpire.userId}, 2, '${reactivateOrderId}', 235882, 199900, 35982, 18.00, 'v2_exclusive', 'INR', 'created', NOW(), NOW());`);
 
         const reactivateRes = await requestRaw('POST', '/api/billing/verify-payment.php', {
             razorpay_order_id: reactivateOrderId,
@@ -393,6 +402,15 @@ async function runPhase2Tests() {
     } catch (err) {
         console.error('\nTEST SUITE FAILED WITH EXCEPTION:', err);
         process.exit(1);
+    } finally {
+        try {
+            runMysqlQuery('DELETE FROM rate_limits;');
+            if (cleanup.orgIds.length > 0) {
+                const orgList = cleanup.orgIds.join(',');
+                const userList = cleanup.userIds.join(',');
+                runMysqlQuery(`DELETE FROM billing_invoices WHERE organization_id IN (${orgList}); DELETE FROM billing_payments WHERE organization_id IN (${orgList}); DELETE FROM bots WHERE organization_id IN (${orgList}); DELETE FROM organization_subscriptions WHERE organization_id IN (${orgList}); DELETE FROM organization_members WHERE organization_id IN (${orgList}); DELETE FROM organizations WHERE id IN (${orgList}); DELETE FROM users WHERE id IN (${userList});`);
+            }
+        } catch (_) {}
     }
 }
 

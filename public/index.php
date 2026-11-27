@@ -6,10 +6,13 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 use App\Database\Database;
 use App\Services\BillingService;
+use App\Services\SystemSettingsService;
 
 header('Cache-Control: no-cache, no-store, must-revalidate');
 header('Pragma: no-cache');
 header('Expires: 0');
+
+SystemSettingsService::enforceMaintenance(false, true);
 
 try {
     $htmlFile = __DIR__ . '/index.html';

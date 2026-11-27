@@ -29,6 +29,8 @@ try {
         throw new RuntimeException('Invalid JSON payload');
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $leadId = isset($input['lead_id']) ? (int) $input['lead_id'] : 0;
 
     $assignedUserId = array_key_exists('assigned_user_id', $input)

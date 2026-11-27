@@ -22,8 +22,13 @@ class BillingConfig
      */
     public static function getKeyId(): ?string
     {
-        $keyId = self::get('RAZORPAY_KEY_ID');
-        return !empty($keyId) ? trim($keyId) : null;
+        try {
+            $cfg = SystemSettingsService::resolveProviderConfig('razorpay');
+            $keyId = trim((string) ($cfg['key_id'] ?? ''));
+            return $keyId !== '' ? $keyId : null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -31,8 +36,13 @@ class BillingConfig
      */
     public static function getKeySecret(): ?string
     {
-        $secret = self::get('RAZORPAY_KEY_SECRET');
-        return !empty($secret) ? trim($secret) : null;
+        try {
+            $cfg = SystemSettingsService::resolveProviderConfig('razorpay');
+            $secret = trim((string) ($cfg['key_secret'] ?? ''));
+            return $secret !== '' ? $secret : null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -40,8 +50,13 @@ class BillingConfig
      */
     public static function getWebhookSecret(): ?string
     {
-        $secret = self::get('RAZORPAY_WEBHOOK_SECRET');
-        return !empty($secret) ? trim($secret) : null;
+        try {
+            $cfg = SystemSettingsService::resolveProviderConfig('razorpay');
+            $secret = trim((string) ($cfg['webhook_secret'] ?? ''));
+            return $secret !== '' ? $secret : null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -58,8 +73,13 @@ class BillingConfig
      */
     public static function getMode(): string
     {
-        $mode = strtolower((string) self::get('PAYMENT_GATEWAY_MODE', 'test'));
-        return $mode === 'live' ? 'live' : 'test';
+        try {
+            $cfg = SystemSettingsService::resolveProviderConfig('razorpay');
+            return ($cfg['mode'] ?? 'test') === 'live' ? 'live' : 'test';
+        } catch (\Throwable) {
+            $mode = strtolower((string) self::get('PAYMENT_GATEWAY_MODE', 'test'));
+            return $mode === 'live' ? 'live' : 'test';
+        }
     }
 
     /**
@@ -67,7 +87,15 @@ class BillingConfig
      */
     public static function getCurrency(): string
     {
-        return strtoupper((string) self::get('PAYMENT_CURRENCY', 'INR'));
+        return strtoupper(SystemSettingsService::getString('billing_currency', strtoupper((string) self::get('PAYMENT_CURRENCY', 'INR'))));
+    }
+
+    /**
+     * Get current credential source ('env' or 'db')
+     */
+    public static function getCredentialSource(): string
+    {
+        return SystemSettingsService::getString('razorpay_credentials_source', 'env') === 'db' ? 'db' : 'env';
     }
 
     /**

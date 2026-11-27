@@ -65,6 +65,8 @@ try {
             exit;
         }
 
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
         $botId = isset($input['bot_id']) ? (int)$input['bot_id'] : 0;
         $rawDomain = trim((string)($input['domain'] ?? ''));
 
@@ -146,6 +148,8 @@ try {
             echo json_encode(['success' => false, 'error' => 'Invalid JSON input']);
             exit;
         }
+
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $botId = isset($input['bot_id']) ? (int)$input['bot_id'] : 0;
         $domainId = isset($input['domain_id']) ? (int)$input['domain_id'] : 0;

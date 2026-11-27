@@ -27,6 +27,14 @@ try {
     $stmt->execute([$organizationId]);
     $contacts = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    $escapeCsvCell = static function ($value): string {
+        $str = (string) $value;
+        if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str)) {
+            return "'" . $str;
+        }
+        return $str;
+    };
+
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="contacts_export_' . date('Ymd_His') . '.csv"');
 
@@ -41,16 +49,16 @@ try {
         }
 
         fputcsv($output, [
-            $row['id'],
-            $row['name'] ?? '',
-            $row['email'] ?? '',
-            $row['phone'] ?? '',
-            $row['company'] ?? '',
-            $row['source'] ?? '',
-            $tagsStr,
-            $row['first_seen_at'] ?? '',
-            $row['last_seen_at'] ?? '',
-            $row['created_at'] ?? ''
+            $escapeCsvCell($row['id']),
+            $escapeCsvCell($row['name'] ?? ''),
+            $escapeCsvCell($row['email'] ?? ''),
+            $escapeCsvCell($row['phone'] ?? ''),
+            $escapeCsvCell($row['company'] ?? ''),
+            $escapeCsvCell($row['source'] ?? ''),
+            $escapeCsvCell($tagsStr),
+            $escapeCsvCell($row['first_seen_at'] ?? ''),
+            $escapeCsvCell($row['last_seen_at'] ?? ''),
+            $escapeCsvCell($row['created_at'] ?? '')
         ]);
     }
 
@@ -58,8 +66,9 @@ try {
     exit;
 
 } catch (Throwable $e) {
+    error_log('Contacts export error: ' . $e->getMessage());
     http_response_code(500);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to export contacts.']);
 }
 

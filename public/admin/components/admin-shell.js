@@ -119,7 +119,50 @@
             return headers;
         },
 
+        _installFetchCsrfWrapper() {
+            if (window.__adminFetchCsrfWrapped) return;
+            window.__adminFetchCsrfWrapped = true;
+            const _nativeFetch = window.fetch;
+            const self = this;
+            window.fetch = async function (resource, init = {}) {
+                const options = { ...init };
+                const method = (options.method || 'GET').toUpperCase();
+                if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
+                    const urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+                    const isAdminApi = urlStr.startsWith('/api/') || urlStr.startsWith(window.location.origin + '/api/');
+                    const isLoginEndpoint = urlStr.includes('/api/admin/auth/login.php') || urlStr.includes('/api/admin-login.php');
+                    if (isAdminApi && !isLoginEndpoint) {
+                        let token = self.getCsrfToken();
+                        if (!token) {
+                            try {
+                                await self.verifySession(false);
+                                token = self.getCsrfToken();
+                            } catch (_) {}
+                        }
+                        if (token) {
+                            if (options.headers instanceof Headers) {
+                                if (!options.headers.has('X-CSRF-Token')) {
+                                    options.headers.set('X-CSRF-Token', token);
+                                }
+                            } else if (Array.isArray(options.headers)) {
+                                if (!options.headers.some(([k]) => k.toLowerCase() === 'x-csrf-token')) {
+                                    options.headers.push(['X-CSRF-Token', token]);
+                                }
+                            } else {
+                                options.headers = options.headers || {};
+                                if (!options.headers['X-CSRF-Token'] && !options.headers['x-csrf-token']) {
+                                    options.headers['X-CSRF-Token'] = token;
+                                }
+                            }
+                        }
+                    }
+                }
+                return _nativeFetch.call(this, resource, options);
+            };
+        },
+
         async init(currentModule = 'overview') {
+            this._installFetchCsrfWrapper();
             this.activeModule = currentModule;
             const authenticated = await this.verifySession(false);
             if (!authenticated) return;

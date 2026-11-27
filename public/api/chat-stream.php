@@ -6,18 +6,27 @@ while (ob_get_level() > 0) {
 }
 
 header('Content-Type: text/event-stream; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
 header('Cache-Control: no-cache, no-transform');
 header('Connection: keep-alive');
 header('X-Accel-Buffering: no');
 header('Content-Encoding: none');
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
-    http_response_code(200);
-    exit;
-}
+require_once __DIR__ . '/../../vendor/autoload.php';
+require_once __DIR__ . '/../../app/Services/OllamaService.php';
+require_once __DIR__ . '/../../app/Services/RAGService.php';
+
+use App\Config\Config;
+use App\Security\RateLimiter;
+use App\Security\WidgetSecurity;
+use App\Services\SystemSettingsService;
+
+WidgetSecurity::handlePreflight('POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token');
+SystemSettingsService::enforceMaintenance(true);
+
+$streamSlotHandle = null;
+register_shutdown_function(static function () use (&$streamSlotHandle): void {
+    RateLimiter::releaseStreamSlot($streamSlotHandle);
+});
 
 ob_implicit_flush(true);
 
@@ -32,12 +41,6 @@ function sendEvent(array $data): void {
     }
     flush();
 }
-
-require_once __DIR__ . '/../../vendor/autoload.php';
-require_once __DIR__ . '/../../app/Services/OllamaService.php';
-require_once __DIR__ . '/../../app/Services/RAGService.php';
-
-use App\Security\RateLimiter;
 
 try {
     /*
@@ -71,10 +74,14 @@ try {
     $message = trim((string)($input['message'] ?? ''));
     $apiKey = trim((string)($input['api_key'] ?? ''));
 
-    // Rate Limiting: max 30 requests per minute per IP
+    // Rate Limiting & SSE Timeout via SystemSettingsService (concurrency slot acquired post-auth per tenant)
     $clientIp = RateLimiter::getClientIp();
     $rateLimitKey = 'chat_stream:' . $clientIp;
-    RateLimiter::enforce($rateLimitKey, 30, 60, true);
+    $chatRpmLimit = RateLimiter::limitFor('rate_limit_chat_rpm', 30);
+    RateLimiter::enforce($rateLimitKey, $chatRpmLimit, 60, true);
+
+    $sseTimeout = SystemSettingsService::getInteger('sse_timeout_seconds', 180);
+    @set_time_limit($sseTimeout);
 
     /*
      * ==========================================
@@ -99,14 +106,15 @@ try {
 
     $inputBotId = (int) ($input['bot_id'] ?? 0);
     $botId = 0;
+    $organizationId = 0;
 
-    // Check for explicit preview token
+    // Check for explicit preview token (requires configured APP_KEY, never hardcoded fallback)
     $previewToken = trim((string) ($input['preview_token'] ?? ($_SERVER['HTTP_X_PREVIEW_TOKEN'] ?? '')));
     $hasValidPreviewToken = false;
-    if ($previewToken !== '' && $inputBotId > 0 && str_contains($previewToken, '.')) {
+    $appKey = trim((string) Config::get('APP_KEY', ''));
+    if ($appKey !== '' && $previewToken !== '' && $inputBotId > 0 && str_contains($previewToken, '.')) {
         [$ts, $tokenHash] = explode('.', $previewToken, 2);
         $tokenTime = (int) $ts;
-        $appKey = getenv('APP_KEY') ?: 'monkitx-secret-key-32chars-min-len';
         if (abs(time() - $tokenTime) <= 7200) { // 2 hours validity
             $expectedHash = hash_hmac('sha256', "preview:{$inputBotId}:{$tokenTime}", $appKey);
             if (hash_equals($expectedHash, $tokenHash)) {
@@ -117,10 +125,11 @@ try {
 
     if ($apiKey !== '') {
         $stmt = $pdo->prepare(
-            'SELECT bot_id
-             FROM api_keys
-             WHERE public_key = ?
-             AND status = "active"
+            'SELECT ak.bot_id, b.organization_id
+             FROM api_keys ak
+             INNER JOIN bots b ON b.id = ak.bot_id
+             WHERE ak.public_key = ?
+             AND ak.status = "active"
              LIMIT 1'
         );
         $stmt->execute([$apiKey]);
@@ -136,26 +145,33 @@ try {
         }
 
         $botId = (int) $apiKeyRecord['bot_id'];
+        $organizationId = (int) ($apiKeyRecord['organization_id'] ?? 0);
     } elseif ($inputBotId > 0) {
         // Authenticated customer dashboard session, admin session, or validated preview token
         if (\App\Auth\SaaSAuth::isLoggedIn()) {
             $userOrgId = \App\Auth\SaaSAuth::organizationId();
-            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');
+            $bStmt = $pdo->prepare('SELECT id, organization_id FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');
             $bStmt->execute([$inputBotId, $userOrgId]);
-            if ($bStmt->fetch()) {
-                $botId = $inputBotId;
+            $bRow = $bStmt->fetch();
+            if ($bRow) {
+                $botId = (int) $bRow['id'];
+                $organizationId = (int) ($bRow['organization_id'] ?? $userOrgId);
             }
         } elseif (\App\Auth\AdminAuth::check()) {
-            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? LIMIT 1');
+            $bStmt = $pdo->prepare('SELECT id, organization_id FROM bots WHERE id = ? LIMIT 1');
             $bStmt->execute([$inputBotId]);
-            if ($bStmt->fetch()) {
-                $botId = $inputBotId;
+            $bRow = $bStmt->fetch();
+            if ($bRow) {
+                $botId = (int) $bRow['id'];
+                $organizationId = (int) ($bRow['organization_id'] ?? 0);
             }
         } elseif ($hasValidPreviewToken) {
-            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? LIMIT 1');
+            $bStmt = $pdo->prepare('SELECT id, organization_id FROM bots WHERE id = ? LIMIT 1');
             $bStmt->execute([$inputBotId]);
-            if ($bStmt->fetch()) {
-                $botId = $inputBotId;
+            $bRow = $bStmt->fetch();
+            if ($bRow) {
+                $botId = (int) $bRow['id'];
+                $organizationId = (int) ($bRow['organization_id'] ?? 0);
             }
         }
     }
@@ -173,6 +189,31 @@ try {
         ]);
         exit;
     }
+
+    // Tenant-isolated concurrent SSE stream guard (fail-closed if shared locking unavailable)
+    $maxConcurrent = RateLimiter::limitFor('max_concurrent_streams', 10);
+    $slotBucket = $organizationId > 0
+        ? ('tenant:' . $organizationId)
+        : ('bot:' . $botId . ':ip:' . $clientIp);
+    $slotResult = RateLimiter::tryAcquireStreamSlot($slotBucket, $maxConcurrent);
+    if (!$slotResult['acquired']) {
+        if ($slotResult['reason'] === 'lock_unavailable') {
+            http_response_code(503);
+            sendEvent([
+                'type' => 'error',
+                'code' => 'STREAM_CONCURRENCY_UNAVAILABLE',
+                'error' => 'Streaming concurrency control is temporarily unavailable. Please retry shortly.'
+            ]);
+        } else {
+            http_response_code(429);
+            sendEvent([
+                'type' => 'error',
+                'error' => 'Too many concurrent chat streams. Please retry momentarily.'
+            ]);
+        }
+        exit;
+    }
+    $streamSlotHandle = $slotResult['handle'];
 
     // Immediately signal understanding to the client for instant UI feedback
     sendEvent([
@@ -193,44 +234,10 @@ try {
 
     /*
      * ==========================================
-     * DOMAIN VERIFICATION
+     * DOMAIN VERIFICATION & CORS
      * ==========================================
      */
-    $origin = trim($_SERVER['HTTP_ORIGIN'] ?? '');
-    if ($origin !== '') {
-        $originHost = parse_url($origin, PHP_URL_HOST);
-        if (!$originHost) {
-            http_response_code(403);
-            sendEvent([
-                'type' => 'error',
-                'error' => 'Invalid request origin.'
-            ]);
-            exit;
-        }
-
-        $originClean = strtolower($originHost);
-        $isLocalHost = in_array($originClean, ['localhost', '127.0.0.1', '::1'], true);
-
-        if (!$isLocalHost) {
-            $stmt = $pdo->prepare(
-                'SELECT id
-                 FROM bot_domains
-                 WHERE bot_id = ?
-                 AND domain = ?
-                 AND verified = 1
-                 LIMIT 1'
-            );
-            $stmt->execute([$botId, $originClean]);
-            if (!$stmt->fetch()) {
-                http_response_code(403);
-                sendEvent([
-                    'type' => 'error',
-                    'error' => 'This domain is not authorized for this chatbot.'
-                ]);
-                exit;
-            }
-        }
-    }
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token', true);
 
     /*
      * ==========================================
@@ -539,9 +546,9 @@ try {
 
     try {
         $rag = new RAGService();
-        $retrievedDocs = $rag->retrieve($message, $botId, 3);
-        $ragContext = $rag->buildContext($retrievedDocs, 0.45, 1400);
-        $sources = $rag->getSources($retrievedDocs, 0.45);
+        $retrievedDocs = $rag->retrieve($message, $botId);
+        $ragContext = $rag->buildContext($retrievedDocs);
+        $sources = $rag->getSources($retrievedDocs);
     } catch (Throwable $ragError) {
         $ragContext = '';
         $sources = [];
@@ -703,4 +710,7 @@ try {
         'type' => 'error',
         'error' => $e->getMessage()
     ]);
+} finally {
+    RateLimiter::releaseStreamSlot($streamSlotHandle);
+    $streamSlotHandle = null;
 }

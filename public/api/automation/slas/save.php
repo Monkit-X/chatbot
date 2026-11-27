@@ -32,6 +32,8 @@ try {
         $input = $_POST;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $policy = SLAService::savePolicy($db, $organizationId, $input);
 
     echo json_encode([

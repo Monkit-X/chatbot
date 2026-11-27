@@ -2,6 +2,26 @@
 
     "use strict";
 
+    let adminCsrfToken = "";
+    const _nativeFetch = window.fetch;
+    window.fetch = async function (resource, init = {}) {
+        const options = { ...init };
+        const method = (options.method || "GET").toUpperCase();
+        if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+            if (!adminCsrfToken) {
+                try {
+                    const sRes = await _nativeFetch("/api/admin-session.php", { credentials: "same-origin" });
+                    const sData = await sRes.json().catch(() => ({}));
+                    adminCsrfToken = sData.csrf_token || "";
+                } catch (_) {}
+            }
+            if (adminCsrfToken) {
+                options.headers = { ...(options.headers || {}), "X-CSRF-Token": adminCsrfToken };
+            }
+        }
+        return _nativeFetch.call(this, resource, options);
+    };
+
     const botSelect =
         document.getElementById("botSelect");
 

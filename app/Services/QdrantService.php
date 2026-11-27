@@ -4,12 +4,19 @@ class QdrantService
 {
     private string $baseUrl;
     private string $collection = 'chatbot_knowledge';
+    private int $dimension = 768;
 
     public function __construct(?string $host = null, ?int $port = null)
     {
         $h = $host ?? \App\Config\Config::get('QDRANT_HOST', 'qdrant');
         $p = $port ?? \App\Config\Config::getInt('QDRANT_PORT', 6333);
         $this->baseUrl = "http://{$h}:{$p}";
+
+        $dim = \App\Services\SystemSettingsService::getInteger('vector_dimension', 768);
+        if ($dim !== 768) {
+            throw new \RuntimeException('Vector dimension mismatch: chatbot_knowledge collection is fixed at 768 dimensions.');
+        }
+        $this->dimension = $dim;
     }
 
     public function upsert(
@@ -17,9 +24,9 @@ class QdrantService
         array $vector,
         array $payload
     ): void {
-        if (count($vector) !== 768) {
+        if (count($vector) !== $this->dimension) {
             throw new InvalidArgumentException(
-                'Invalid vector dimensions. Expected 768.'
+                "Invalid vector dimensions. Expected {$this->dimension}."
             );
         }
 
@@ -45,9 +52,9 @@ class QdrantService
         int $botId,
         int $limit = 5
     ): array {
-        if (count($vector) !== 768) {
+        if (count($vector) !== $this->dimension) {
             throw new InvalidArgumentException(
-                'Invalid vector dimensions. Expected 768.'
+                "Invalid vector dimensions. Expected {$this->dimension}."
             );
         }
 

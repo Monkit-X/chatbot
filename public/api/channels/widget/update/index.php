@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Services\SubscriptionEntitlementService;
 
 SaaSAuth::requireLogin();
 SaaSAuth::requireOperationalSubscription();
@@ -36,6 +37,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $botId = isset($input['bot_id']) ? (int)$input['bot_id'] : 0;
 
     if ($botId <= 0) {
@@ -49,6 +52,7 @@ try {
 
     $db = Database::getConnection();
     $organizationId = SaaSAuth::organizationId();
+    SubscriptionEntitlementService::enforceFeatureAccess($db, $organizationId, 'widget_customization');
 
     // Input sanitization & validation
     $enabled = isset($input['enabled']) ? (bool)$input['enabled'] : true;

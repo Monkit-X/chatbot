@@ -3,20 +3,20 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit;
-}
 
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Database\Database;
+use App\Security\RateLimiter;
+use App\Security\WidgetSecurity;
+use App\Services\SystemSettingsService;
+
+WidgetSecurity::handlePreflight('GET, OPTIONS', 'Content-Type');
+SystemSettingsService::enforceMaintenance(false);
 
 try {
+    RateLimiter::enforce('widget_messages:' . RateLimiter::getClientIp(), RateLimiter::limitFor('rate_limit_rpm', 60), 60, false);
+
     $apiKey = trim((string) ($_GET['key'] ?? $_GET['api_key'] ?? ''));
     $sessionId = trim((string) ($_GET['session_id'] ?? ''));
     $afterId = isset($_GET['after_id']) ? (int) $_GET['after_id'] : 0;
@@ -53,6 +53,7 @@ try {
     }
 
     $botId = (int) $bot['bot_id'];
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'GET, OPTIONS', 'Content-Type');
 
     // Resolve conversation
     $convoStmt = $pdo->prepare(

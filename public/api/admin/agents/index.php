@@ -254,8 +254,9 @@ try {
             exit;
         }
 
-        // Action 2: Update Agent info
+        // Action 2: Update Agent info (Super Admin only)
         if ($action === 'update_agent') {
+            AdminAuth::requireSuperAdmin();
             $name = trim((string) ($input['name'] ?? ''));
             $slug = trim((string) ($input['slug'] ?? ''));
             $welcome = (string) ($input['welcome_message'] ?? '');
@@ -269,12 +270,16 @@ try {
             $stmt = $pdo->prepare('UPDATE bots SET name = ?, slug = COALESCE(NULLIF(?, ""), slug), welcome_message = ?, updated_at = NOW() WHERE id = ?');
             $stmt->execute([$name, $slug, $welcome, $botId]);
 
+            $pdo->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, NULL, "admin_agent_update", "bot", ?, ?, ?, NOW())')
+                ->execute([$botId, json_encode(['admin_id' => AdminAuth::adminId(), 'name' => $name]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
+
             echo json_encode(['success' => true, 'message' => 'Agent profile updated successfully']);
             exit;
         }
 
-        // Action 3: Toggle status (active, paused, inactive)
+        // Action 3: Toggle status (Super Admin only)
         if ($action === 'toggle_status') {
+            AdminAuth::requireSuperAdmin();
             $newStatus = (string) ($input['status'] ?? '');
             if (!in_array($newStatus, ['active', 'paused', 'inactive'], true)) {
                 http_response_code(400);
@@ -285,12 +290,16 @@ try {
             $stmt = $pdo->prepare('UPDATE bots SET status = ?, updated_at = NOW() WHERE id = ?');
             $stmt->execute([$newStatus, $botId]);
 
+            $pdo->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, NULL, "admin_agent_status", "bot", ?, ?, ?, NOW())')
+                ->execute([$botId, json_encode(['admin_id' => AdminAuth::adminId(), 'status' => $newStatus]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
+
             echo json_encode(['success' => true, 'message' => "Agent status updated to {$newStatus}"]);
             exit;
         }
 
-        // Action 4: Configure Model & Prompt
+        // Action 4: Configure Model & Prompt (Super Admin only)
         if ($action === 'update_model' || $action === 'update_prompt') {
+            AdminAuth::requireSuperAdmin();
             $model = trim((string) ($input['model'] ?? ''));
             $prompt = (string) ($input['system_prompt'] ?? '');
             $welcome = (string) ($input['welcome_message'] ?? '');
@@ -321,8 +330,9 @@ try {
             exit;
         }
 
-        // Action 5: Manage Channels
+        // Action 5: Manage Channels (Super Admin only)
         if ($action === 'manage_channels') {
+            AdminAuth::requireSuperAdmin();
             $channels = (array) ($input['channels'] ?? []);
             // Support toggling whatsapp or telegram
             $stmtBot = $pdo->prepare('SELECT organization_id FROM bots WHERE id = ? LIMIT 1');
@@ -390,11 +400,15 @@ try {
             exit;
         }
 
-        // Action 7: Restart / Retry Failed Jobs
+        // Action 7: Restart / Retry Failed Jobs (Super Admin only)
         if ($action === 'retry_jobs') {
+            AdminAuth::requireSuperAdmin();
             // Update document embeddings or vector status if applicable
             $stmt = $pdo->prepare('UPDATE documents SET updated_at = NOW() WHERE bot_id = ?');
             $stmt->execute([$botId]);
+
+            $pdo->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, NULL, "admin_agent_retry_jobs", "bot", ?, ?, ?, NOW())')
+                ->execute([$botId, json_encode(['admin_id' => AdminAuth::adminId()]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
             echo json_encode(['success' => true, 'message' => 'Knowledge base vector indexing jobs restarted']);
             exit;
@@ -471,9 +485,8 @@ try {
     }
     error_log('Admin agents error: ' . $e->getMessage());
     http_response_code(500);
-    $isDev = in_array(getenv('APP_ENV'), ['local', 'testing'], true);
     echo json_encode([
         'success' => false,
-        'error' => $isDev ? $e->getMessage() : 'An internal server error occurred'
+        'error' => 'An internal server error occurred'
     ]);
 }

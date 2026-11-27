@@ -167,9 +167,9 @@ try {
             $orgId = (int) ($input['organization_id'] ?? 0);
             $roleId = (int) ($input['role_id'] ?? 4); // Default to Agent
 
-            if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6 || $orgId <= 0) {
+            if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8 || $orgId <= 0) {
                 http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'Valid name, email, password (min 6 chars), and organization are required']);
+                echo json_encode(['success' => false, 'error' => 'Valid name, email, password (min 8 chars), and organization are required']);
                 exit;
             }
 
@@ -215,8 +215,9 @@ try {
             exit;
         }
 
-        // Action 2: Update User Name & Email
+        // Action 2: Update User Name & Email (Super Admin only)
         if ($action === 'update_user') {
+            AdminAuth::requireSuperAdmin();
             $name = trim((string) ($input['name'] ?? ''));
             $email = trim(strtolower((string) ($input['email'] ?? '')));
 
@@ -237,12 +238,16 @@ try {
             $stmt = $pdo->prepare('UPDATE users SET name = ?, email = ?, updated_at = NOW() WHERE id = ?');
             $stmt->execute([$name, $email, $userId]);
 
+            $pdo->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, ?, "admin_user_update", "user", ?, ?, ?, NOW())')
+                ->execute([$userId, $userId, json_encode(['admin_id' => AdminAuth::adminId(), 'email' => $email]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
+
             echo json_encode(['success' => true, 'message' => 'User profile updated successfully']);
             exit;
         }
 
-        // Action 3: Update Status (Active / Inactive / Suspended)
+        // Action 3: Update Status (Active / Inactive / Suspended) (Super Admin only)
         if ($action === 'update_status') {
+            AdminAuth::requireSuperAdmin();
             $newStatus = (string) ($input['status'] ?? '');
             if (!in_array($newStatus, ['active', 'inactive', 'suspended'], true)) {
                 http_response_code(400);
@@ -250,8 +255,17 @@ try {
                 exit;
             }
 
-            $stmt = $pdo->prepare('UPDATE users SET status = ?, updated_at = NOW() WHERE id = ?');
-            $stmt->execute([$newStatus, $userId]);
+            $stmt = $pdo->prepare('
+                UPDATE users
+                SET status = ?,
+                    session_version = CASE WHEN ? <> "active" THEN session_version + 1 ELSE session_version END,
+                    updated_at = NOW()
+                WHERE id = ?
+            ');
+            $stmt->execute([$newStatus, $newStatus, $userId]);
+
+            $pdo->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, ?, "admin_user_status_update", "user", ?, ?, ?, NOW())')
+                ->execute([$userId, $userId, json_encode(['admin_id' => AdminAuth::adminId(), 'status' => $newStatus]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
             echo json_encode(['success' => true, 'message' => "User status updated to {$newStatus}"]);
             exit;
@@ -284,22 +298,26 @@ try {
         if ($action === 'reset_password') {
             AdminAuth::requireSuperAdmin();
             $newPassword = (string) ($input['password'] ?? '');
-            if (strlen($newPassword) < 6) {
+            if (strlen($newPassword) < 8) {
                 http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'Password must be at least 6 characters']);
+                echo json_encode(['success' => false, 'error' => 'Password must be at least 8 characters']);
                 exit;
             }
 
             $hash = password_hash($newPassword, PASSWORD_BCRYPT);
-            $stmt = $pdo->prepare('UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?');
+            $stmt = $pdo->prepare('UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = NOW() WHERE id = ?');
             $stmt->execute([$hash, $userId]);
+
+            $pdo->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, ?, "admin_user_reset_password", "user", ?, ?, ?, NOW())')
+                ->execute([$userId, $userId, json_encode(['admin_id' => AdminAuth::adminId()]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
             echo json_encode(['success' => true, 'message' => 'Password reset successfully']);
             exit;
         }
 
-        // Action 6: Resend Invitation
+        // Action 6: Resend Invitation (Super Admin only)
         if ($action === 'resend_invitation') {
+            AdminAuth::requireSuperAdmin();
             $stmt = $pdo->prepare('SELECT id, name, email FROM users WHERE id = ? LIMIT 1');
             $stmt->execute([$userId]);
             $user = $stmt->fetch();
@@ -361,10 +379,14 @@ try {
             exit;
         }
 
-        // Action 9: Revoke Sessions / Force Logout
+        // Action 9: Revoke Sessions / Force Logout (Super Admin only)
         if ($action === 'revoke_sessions' || $action === 'force_logout') {
-            $stmt = $pdo->prepare('UPDATE users SET updated_at = NOW() WHERE id = ?');
+            AdminAuth::requireSuperAdmin();
+            $stmt = $pdo->prepare('UPDATE users SET session_version = session_version + 1, updated_at = NOW() WHERE id = ?');
             $stmt->execute([$userId]);
+
+            $pdo->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, ?, "admin_user_revoke_sessions", "user", ?, ?, ?, NOW())')
+                ->execute([$userId, $userId, json_encode(['admin_id' => AdminAuth::adminId()]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
             echo json_encode(['success' => true, 'message' => 'User active sessions revoked']);
             exit;
@@ -442,9 +464,8 @@ try {
     }
     error_log('Admin users error: ' . $e->getMessage());
     http_response_code(500);
-    $isDev = in_array(getenv('APP_ENV'), ['local', 'testing'], true);
     echo json_encode([
         'success' => false,
-        'error' => $isDev ? $e->getMessage() : 'An internal server error occurred'
+        'error' => 'An internal server error occurred'
     ]);
 }

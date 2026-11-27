@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../../../vendor/autoload.php';
 
+use App\Security\RateLimiter;
 use App\Services\TelegramService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -13,6 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['success' => false, 'error' => 'Method not allowed']);
     exit;
 }
+
+RateLimiter::enforce('tg_webhook:' . RateLimiter::getClientIp(), 120, 60, false);
 
 $raw = file_get_contents('php://input');
 $payload = json_decode($raw, true);

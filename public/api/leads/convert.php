@@ -27,6 +27,8 @@ try {
         $input = $_POST;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $leadId = filter_var($input['lead_id'] ?? null, FILTER_VALIDATE_INT);
     if (!$leadId || $leadId < 1) {
         http_response_code(422);

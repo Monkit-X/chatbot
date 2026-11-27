@@ -28,6 +28,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $email = trim((string) ($input['email'] ?? ''));
     $roleId = (int) ($input['role_id'] ?? 0);
 

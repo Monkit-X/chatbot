@@ -12,6 +12,7 @@ header('Content-Type: application/json; charset=utf-8');
 try {
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
+    SaaSAuth::requirePermission('dashboard.view');
 
     $pdo = Database::getConnection();
     $organizationId = SaaSAuth::organizationId();
@@ -21,6 +22,7 @@ try {
     // Handle POST: Mark notifications as read
     if ($method === 'POST') {
         $input = json_decode(file_get_contents('php://input'), true) ?? [];
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
         $action = $input['action'] ?? '';
         $notifId = trim((string)($input['id'] ?? ''));
 

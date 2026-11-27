@@ -172,6 +172,13 @@ try {
                 (int) $user['organization_id'],
                 (int) ($user['role_id'] ?? 1)
             );
+            SaaSAuth::recordLoginHistory(
+                (int) $user['id'],
+                (int) $user['organization_id'],
+                $email,
+                'success',
+                'otp'
+            );
         }
 
         // Send welcome email on first verification

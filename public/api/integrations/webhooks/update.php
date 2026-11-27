@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Services\SubscriptionEntitlementService;
 use App\Services\WebhookService;
 
 SaaSAuth::requireLogin();
@@ -34,6 +35,11 @@ try {
         echo json_encode(['success' => false, 'error' => 'Invalid JSON input.']);
         exit;
     }
+
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+    $orgId = SaaSAuth::organizationId();
+    $db = Database::getConnection();
+    SubscriptionEntitlementService::enforceFeatureAccess($db, $orgId, 'webhooks');
 
     $id = isset($input['id']) ? (int)$input['id'] : 0;
     $name = trim((string)($input['name'] ?? ''));

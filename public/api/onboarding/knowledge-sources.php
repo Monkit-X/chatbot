@@ -18,6 +18,7 @@ try {
 
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
+    SaaSAuth::requirePermission('agents.create');
 
     $pdo = Database::getConnection();
     $organizationId = SaaSAuth::organizationId();

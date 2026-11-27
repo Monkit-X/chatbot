@@ -15,7 +15,13 @@ header('Content-Type: application/json; charset=utf-8');
 try {
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
-    SaaSAuth::requirePermission('leads.view');
+    SaaSAuth::requirePermission('leads.update');
+
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
 
     $organizationId = SaaSAuth::organizationId();
     $db = Database::getConnection();
@@ -26,6 +32,7 @@ try {
     if (!is_array($input)) {
         $input = $_POST;
     }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
     $leadId = isset($input['lead_id']) ? (int)$input['lead_id'] : 0;
     $leadData = $input['lead_data'] ?? $input['lead'] ?? [];
@@ -79,9 +86,10 @@ try {
         'breakdown' => $result['breakdown']
     ]);
 } catch (Throwable $e) {
+    error_log('Lead score calculation error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Failed to calculate lead score: ' . $e->getMessage()
+        'error' => 'Failed to calculate lead score.'
     ]);
 }

@@ -125,10 +125,7 @@ async function submitCreateTicket() {
         const res = await fetch('/api/admin/support/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'create_ticket',
                 organization_id: orgId,
@@ -228,7 +225,7 @@ async function updateTicketStatus() {
         await fetch('/api/admin/support/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'update_status', ticket_id: activeTicketId, status })
         });
         AdminShell.showToast('Status updated');
@@ -241,7 +238,7 @@ async function updateTicketPriority() {
         await fetch('/api/admin/support/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'update_priority', ticket_id: activeTicketId, priority })
         });
         AdminShell.showToast('Priority updated');
@@ -254,7 +251,7 @@ async function updateTicketAssignee() {
         await fetch('/api/admin/support/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'assign', ticket_id: activeTicketId, admin_id: adminId })
         });
         AdminShell.showToast('Assignee updated');
@@ -267,7 +264,7 @@ async function saveInternalNotes() {
         await fetch('/api/admin/support/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({ action: 'update_internal_notes', ticket_id: activeTicketId, internal_notes: notes })
         });
         AdminShell.showToast('Internal note saved');
@@ -286,7 +283,7 @@ async function submitReply() {
         const res = await fetch('/api/admin/support/index.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
+            headers: AdminShell.getCsrfHeaders(),
             body: JSON.stringify({
                 action: 'reply',
                 ticket_id: activeTicketId,

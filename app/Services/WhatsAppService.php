@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Security\CryptoService;
 use App\Services\ContactService;
+use App\Services\SubscriptionEntitlementService;
 use App\Services\WebhookService;
 use OllamaService;
 use PDO;
@@ -144,7 +146,19 @@ class WhatsAppService
 
         $botId = (int) $integration['bot_id'];
         $organizationId = (int) $integration['organization_id'];
+
+        $quotaCheck = SubscriptionEntitlementService::canSendMessage($pdo, $organizationId);
+        if (empty($quotaCheck['allowed'])) {
+            return [
+                'success' => false,
+                'blocked' => true,
+                'code' => $quotaCheck['code'] ?? 'QUOTA_EXCEEDED',
+                'error' => $quotaCheck['reason'] ?? 'Subscription inactive or monthly message quota reached.'
+            ];
+        }
+
         $creds = json_decode((string) $integration['credentials'], true) ?: [];
+        $creds = CryptoService::decryptFields($creds, ['access_token', 'verify_token', 'app_secret']);
         $accessToken = (string) ($creds['access_token'] ?? '');
         $systemPrompt = (string) ($integration['system_prompt'] ?? 'You are a helpful customer assistant.');
         $botModel = (string) ($integration['model'] ?? 'qwen3:1.7b');

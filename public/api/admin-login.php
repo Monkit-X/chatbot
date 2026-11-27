@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../app/Database/Database.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Security\RateLimiter;
+use App\Services\SystemSettingsService;
 
 AdminAuth::startSession();
 
@@ -63,6 +65,21 @@ try {
         exit;
     }
 
+    $rateLimitKey = 'admin_login:' . RateLimiter::getClientIp();
+    $maxFailed = RateLimiter::limitFor('max_failed_logins', 5);
+    $lockoutSec = RateLimiter::limitFor('lockout_minutes', 5) * 60;
+    if (RateLimiter::tooManyAttempts($rateLimitKey, $maxFailed)) {
+        $retryAfter = max(1, RateLimiter::availableIn($rateLimitKey));
+        http_response_code(429);
+        header("Retry-After: {$retryAfter}");
+        echo json_encode([
+            'success' => false,
+            'error' => "Too many failed login attempts. Please try again in {$retryAfter} seconds.",
+            'retry_after' => $retryAfter
+        ]);
+        exit;
+    }
+
     $pdo = Database::getConnection();
 
     $stmt = $pdo->prepare(
@@ -92,6 +109,7 @@ try {
             $admin['password_hash']
         )
     ) {
+        RateLimiter::hit($rateLimitKey, $lockoutSec);
         http_response_code(401);
 
         echo json_encode([
@@ -101,6 +119,8 @@ try {
 
         exit;
     }
+
+    RateLimiter::reset($rateLimitKey);
 
     $role = (string) ($admin['role'] ?? 'sub_admin');
     AdminAuth::login((int) $admin['id'], (string) $admin['name'], (string) $admin['email'], $role);

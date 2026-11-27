@@ -16,10 +16,16 @@
  */
 
 const http = require('http');
+const { execSync } = require('child_process');
 
 const BASE_URL = 'http://localhost:8080';
 let totalTests = 0;
 let passedTests = 0;
+
+function runMysql(sql) {
+    const clean = sql.replace(/\s+/g, ' ').trim().replace(/"/g, '\\"');
+    return execSync(`docker exec -e MYSQL_PWD=chatbot_password ai-chatbot-mysql-1 mysql -u chatbot_user chatbot -N -e "${clean}"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
 
 function assert(condition, message) {
     totalTests++;
@@ -95,7 +101,14 @@ async function runStep2CsrfTestSuite() {
 
     let adminCookie = '';
     let csrfToken = '';
+    const runTs = Date.now();
+    const adminEmail = `step2_csrf_admin_${runTs}@example.com`;
+    const adminPass = 'StrongAdmin#2026!';
+    const adminHash = execSync(`docker exec ai-chatbot-php-1 php -r "echo password_hash('${adminPass}', PASSWORD_BCRYPT);"`, { encoding: 'utf8' }).trim();
+    runMysql('DELETE FROM rate_limits;');
+    runMysql(`INSERT INTO admins (name, email, role, password_hash, status, session_version, created_at, updated_at) VALUES ('Step2 CSRF Admin', '${adminEmail}', 'super_admin', '${adminHash}', 'active', 1, NOW(), NOW());`);
 
+    try {
     // =========================================================================
     // SECTION 1: AUTHENTICATION & CSRF TOKEN GENERATION
     // =========================================================================
@@ -105,10 +118,10 @@ async function runStep2CsrfTestSuite() {
     const unauthRes = await requestRaw('POST', '/api/admin/tenants/index.php', { action: 'update_status', organization_id: 1, status: 'active' });
     assert(unauthRes.status === 401, 'Unauthenticated POST to /api/admin/tenants/index.php returns HTTP 401');
 
-    // 2. Super Admin login
+    // 2. Super Admin login using isolated test admin fixture
     const loginRes = await requestRaw('POST', '/api/admin/auth/login.php', {
-        email: 'taruun93@gmail.com',
-        password: 'Password123!'
+        email: adminEmail,
+        password: adminPass
     });
     assert(loginRes.status === 200, 'Super Admin login returns HTTP 200');
     assert(loginRes.json?.success === true, 'Login response confirms success: true');
@@ -116,7 +129,12 @@ async function runStep2CsrfTestSuite() {
 
     const adminSessionId = extractCookie(loginRes.cookies, 'monkitx_admin_session') || extractCookie(loginRes.cookies, 'PHPSESSID');
     assert(!!adminSessionId, 'Isolated admin session cookie established');
-    adminCookie = `monkitx_admin_session=${adminSessionId}; PHPSESSID=${adminSessionId}`;
+    adminCookie = `monkitx_admin_session=${adminSessionId}`;
+
+    // Verify encrypted system_settings GET returns masked placeholders safely
+    const sysSettingsRes = await requestRaw('GET', '/api/admin/settings/index.php', null, { 'Cookie': adminCookie });
+    assert(sysSettingsRes.status === 200 && sysSettingsRes.json?.success === true, 'GET /api/admin/settings/index.php returns HTTP 200');
+    assert(sysSettingsRes.json?.settings?.razorpay_key_secret === '••••••••••••••••', 'GET system settings masks encrypted razorpay_key_secret');
 
     // 3. Admin session endpoint returns valid CSRF token
     const sessionRes = await requestRaw('GET', '/api/admin/auth/session.php', null, { 'Cookie': adminCookie });
@@ -460,6 +478,11 @@ async function runStep2CsrfTestSuite() {
     console.log('\n========================================================================');
     console.log(`STEP 2 VERIFICATION COMPLETE: ${passedTests}/${totalTests} TESTS PASSED (100%)`);
     console.log('========================================================================\n');
+    } finally {
+        try {
+            runMysql(`DELETE FROM audit_logs WHERE user_id IS NULL AND metadata LIKE '%${adminEmail}%'; DELETE FROM admins WHERE email = '${adminEmail}'; DELETE FROM rate_limits;`);
+        } catch (_) {}
+    }
 }
 
 runStep2CsrfTestSuite().catch(err => {

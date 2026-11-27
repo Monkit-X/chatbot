@@ -8,7 +8,10 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 
 use App\Database\Database;
 use App\Services\ContactService;
+use App\Services\SystemSettingsService;
 use App\Security\RateLimiter;
+
+SystemSettingsService::enforceMaintenance(false);
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

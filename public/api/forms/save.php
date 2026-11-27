@@ -24,6 +24,7 @@ try {
     if (!is_array($input)) {
         $input = $_POST;
     }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
     $organizationId = SaaSAuth::organizationId();
     $botId = filter_var($input['bot_id'] ?? null, FILTER_VALIDATE_INT);

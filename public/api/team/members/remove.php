@@ -22,6 +22,10 @@ try {
     SaaSAuth::requirePermission('team.manage');
 
     $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
     $targetUserId = (int) ($input['user_id'] ?? 0);
 
     if ($targetUserId <= 0) {

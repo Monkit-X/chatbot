@@ -4,34 +4,42 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../../../vendor/autoload.php';
 
+use App\Config\Config;
 use App\Database\Database;
+use App\Security\CryptoService;
+use App\Security\RateLimiter;
 use App\Services\WhatsAppService;
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 // 1. Meta Webhook Verification (GET)
 if ($method === 'GET') {
-    $verifyToken = $_GET['hub_verify_token'] ?? ($_GET['hub.verify_token'] ?? '');
+    $verifyToken = trim((string) ($_GET['hub_verify_token'] ?? ($_GET['hub.verify_token'] ?? '')));
 
-    // Check if token matches any active WhatsApp integration
-    $pdo = Database::getConnection();
-    $stmt = $pdo->prepare(
-        'SELECT id FROM channel_integrations
-         WHERE channel_type = "whatsapp"
-           AND status = "active"
-           AND (webhook_secret = ? OR JSON_UNQUOTE(JSON_EXTRACT(credentials, "$.verify_token")) = ?)
-         LIMIT 1'
-    );
-    $stmt->execute([(string) $verifyToken, (string) $verifyToken]);
-    $matched = (bool) $stmt->fetchColumn();
+    if ($verifyToken !== '') {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->query(
+            'SELECT credentials, webhook_secret FROM channel_integrations
+             WHERE channel_type = "whatsapp"
+               AND status = "active"'
+        );
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $creds = json_decode((string) $row['credentials'], true) ?: [];
+            $creds = CryptoService::decryptFields($creds, ['verify_token']);
+            $secretPlain = (string) (CryptoService::decryptValue($row['webhook_secret'] ?? null) ?? '');
+            $credsVerify = (string) ($creds['verify_token'] ?? '');
 
-    if ($matched && !empty($verifyToken)) {
-        $challenge = WhatsAppService::verifyWebhook($_GET, (string) $verifyToken);
-        if ($challenge !== null) {
-            header('Content-Type: text/plain');
-            http_response_code(200);
-            echo $challenge;
-            exit;
+            if (($secretPlain !== '' && hash_equals($secretPlain, $verifyToken)) ||
+                ($credsVerify !== '' && hash_equals($credsVerify, $verifyToken))) {
+                $challenge = WhatsAppService::verifyWebhook($_GET, $verifyToken);
+                if ($challenge !== null) {
+                    header('Content-Type: text/plain');
+                    http_response_code(200);
+                    echo $challenge;
+                    exit;
+                }
+            }
         }
     }
 
@@ -42,6 +50,8 @@ if ($method === 'GET') {
 
 // 2. Meta Incoming Message Webhook (POST)
 if ($method === 'POST') {
+    RateLimiter::enforce('wa_webhook:' . RateLimiter::getClientIp(), 120, 60, false);
+
     $raw = file_get_contents('php://input');
     $payload = json_decode($raw, true);
 
@@ -74,17 +84,27 @@ if ($method === 'POST') {
     $integrationWh = $stmtWh->fetch();
 
     $creds = $integrationWh ? (json_decode((string) $integrationWh['credentials'], true) ?: []) : [];
-    $appSecret = !empty($integrationWh['webhook_secret'])
-        ? (string) $integrationWh['webhook_secret']
-        : (!empty($creds['app_secret']) ? (string) $creds['app_secret'] : (getenv('WHATSAPP_APP_SECRET') ?: ''));
+    $creds = CryptoService::decryptFields($creds, ['access_token', 'verify_token', 'app_secret']);
+    $webhookSecret = $integrationWh ? (string) (CryptoService::decryptValue($integrationWh['webhook_secret'] ?? null) ?? '') : '';
 
-    $sigHeader = $_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '';
-    $isProd = (getenv('APP_ENV') === 'production');
+    $appSecret = $webhookSecret !== ''
+        ? $webhookSecret
+        : (!empty($creds['app_secret']) ? (string) $creds['app_secret'] : (string) Config::get('WHATSAPP_APP_SECRET', ''));
 
-    if ($appSecret !== '' || $sigHeader !== '' || $isProd) {
+    $sigHeader = (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
+    $isProd = Config::isProduction();
+    $requireSig = $isProd || Config::getBool('WHATSAPP_REQUIRE_SIGNATURE', false);
+
+    if ($appSecret !== '' || $sigHeader !== '' || $requireSig) {
         if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=')) {
             http_response_code(401);
             echo json_encode(['error' => 'Missing or malformed X-Hub-Signature-256 header']);
+            exit;
+        }
+
+        if ($appSecret === '') {
+            http_response_code(403);
+            echo json_encode(['error' => 'Invalid webhook signature or secret not configured']);
             exit;
         }
 
@@ -104,7 +124,7 @@ if ($method === 'POST') {
     } catch (Throwable $e) {
         error_log('WhatsApp Webhook handler error: ' . $e->getMessage());
         http_response_code(200);
-        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        echo json_encode(['status' => 'error', 'message' => 'Internal webhook processing error']);
     }
     exit;
 }

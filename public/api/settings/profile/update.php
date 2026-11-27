@@ -25,6 +25,7 @@ try {
         echo json_encode(['success' => false, 'error' => 'Invalid JSON payload']);
         exit;
     }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
     $pdo = Database::getConnection();
     $userId = SaaSAuth::userId();

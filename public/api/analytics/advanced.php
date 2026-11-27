@@ -93,13 +93,14 @@ try {
         FROM users u
         INNER JOIN organization_members om ON om.user_id = u.id
         LEFT JOIN conversations c ON c.assigned_user_id = u.id
+            AND c.bot_id IN (SELECT id FROM bots WHERE organization_id = :org_id_c)
             AND c.created_at >= :start AND c.created_at <= :end
         WHERE om.organization_id = :org_id
           AND u.status = 'active'
         GROUP BY u.id, u.name, u.email
         ORDER BY conversations_handled DESC, u.name ASC
     ");
-    $tpStmt->execute([':org_id' => $organizationId, ':start' => $startUtc, ':end' => $endUtc]);
+    $tpStmt->execute([':org_id_c' => $organizationId, ':org_id' => $organizationId, ':start' => $startUtc, ':end' => $endUtc]);
     $teamPerformance = $tpStmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($teamPerformance as &$tp) {
@@ -214,9 +215,10 @@ try {
         'data' => $data
     ], $data), JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
+    error_log('Advanced analytics error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Failed to load advanced analytics: ' . $e->getMessage()
+        'error' => 'Failed to load advanced analytics.'
     ]);
 }

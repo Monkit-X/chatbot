@@ -5,6 +5,8 @@ require_once __DIR__ . '/../../../app/Services/DocumentIngestionService.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\RateLimiter;
+use App\Services\SystemSettingsService;
 header('Content-Type: application/json');
 
 try {
@@ -23,6 +25,9 @@ try {
 
         exit;
     }
+
+    SaaSAuth::requireCsrfToken($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));
+    RateLimiter::enforce('knowledge_upload:' . SaaSAuth::organizationId(), RateLimiter::limitFor('rate_limit_upload_per_5m', 20), 300, false);
 
     $botId = (int) ($_POST['bot_id'] ?? 0);
 
@@ -81,6 +86,17 @@ try {
             'error' => 'Uploaded file is empty'
         ]);
 
+        exit;
+    }
+
+    $maxUploadMb = SystemSettingsService::getInteger('max_upload_size_mb', 10);
+    $maxUploadBytes = $maxUploadMb * 1024 * 1024;
+    if ((int) $file['size'] > $maxUploadBytes) {
+        http_response_code(413);
+        echo json_encode([
+            'success' => false,
+            'error' => "File size exceeds configured platform limit of {$maxUploadMb} MB"
+        ]);
         exit;
     }
 

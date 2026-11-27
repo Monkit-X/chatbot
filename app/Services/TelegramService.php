@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Security\CryptoService;
 use App\Services\ContactService;
+use App\Services\SubscriptionEntitlementService;
 use App\Services\WebhookService;
 use OllamaService;
 use PDO;
@@ -182,7 +184,7 @@ class TelegramService
     {
         $pdo = Database::getConnection();
 
-        // 1. Resolve bot mapped to this Telegram bot token or secret token (never fallback to arbitrary bots)
+        // 1. Resolve bot mapped to this Telegram bot token or secret token (supporting encrypted secrets)
         if ($botToken === null || trim($botToken) === '') {
             return [
                 'success' => false,
@@ -190,26 +192,36 @@ class TelegramService
             ];
         }
 
-        $stmt = $pdo->prepare(
-            'SELECT ci.bot_id, ci.organization_id, ci.credentials, b.name AS bot_name, b.system_prompt, b.model
+        $cleanToken = trim($botToken);
+        $stmt = $pdo->query(
+            'SELECT ci.bot_id, ci.organization_id, ci.credentials, ci.webhook_secret, b.name AS bot_name, b.system_prompt, b.model
              FROM channel_integrations ci
              INNER JOIN bots b ON b.id = ci.bot_id
              WHERE ci.channel_type = "telegram"
-               AND ci.status = "active"
-               AND (
-                   JSON_UNQUOTE(JSON_EXTRACT(ci.credentials, "$.bot_token")) = :token1
-                   OR JSON_UNQUOTE(JSON_EXTRACT(ci.credentials, "$.secret_token")) = :token2
-                   OR ci.webhook_secret = :token3
-               )
-             LIMIT 1'
+               AND ci.status = "active"'
         );
-        $cleanToken = trim($botToken);
-        $stmt->execute([
-            ':token1' => $cleanToken,
-            ':token2' => $cleanToken,
-            ':token3' => $cleanToken
-        ]);
-        $integration = $stmt->fetch(PDO::FETCH_ASSOC);
+        $candidates = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $integration = null;
+        $decryptedCreds = [];
+        foreach ($candidates as $row) {
+            $rowCreds = json_decode((string) $row['credentials'], true) ?: [];
+            $rowCreds = CryptoService::decryptFields($rowCreds, ['bot_token', 'secret_token', 'verify_token']);
+            $rowWebhookSecret = (string) (CryptoService::decryptValue($row['webhook_secret'] ?? null) ?? '');
+
+            $storedBotToken = (string) ($rowCreds['bot_token'] ?? '');
+            $storedSecretToken = (string) ($rowCreds['secret_token'] ?? '');
+
+            $matches = ($storedSecretToken !== '' && hash_equals($storedSecretToken, $cleanToken))
+                || ($rowWebhookSecret !== '' && hash_equals($rowWebhookSecret, $cleanToken))
+                || ($storedBotToken !== '' && hash_equals($storedBotToken, $cleanToken));
+
+            if ($matches) {
+                $integration = $row;
+                $decryptedCreds = $rowCreds;
+                break;
+            }
+        }
 
         if (!$integration) {
             return [
@@ -220,8 +232,19 @@ class TelegramService
 
         $botId = (int) $integration['bot_id'];
         $organizationId = (int) $integration['organization_id'];
-        $creds = json_decode((string) $integration['credentials'], true) ?: [];
-        $activeToken = $botToken ?: (string) ($creds['bot_token'] ?? '');
+
+        $quotaCheck = SubscriptionEntitlementService::canSendMessage($pdo, $organizationId);
+        if (empty($quotaCheck['allowed'])) {
+            return [
+                'success' => false,
+                'blocked' => true,
+                'code' => $quotaCheck['code'] ?? 'QUOTA_EXCEEDED',
+                'error' => $quotaCheck['reason'] ?? 'Subscription inactive or monthly message quota reached.'
+            ];
+        }
+
+        $creds = $decryptedCreds;
+        $activeToken = (string) ($creds['bot_token'] ?? $cleanToken);
         $systemPrompt = (string) ($integration['system_prompt'] ?? 'You are a helpful customer assistant.');
         $botModel = (string) ($integration['model'] ?? 'qwen3:1.7b');
 

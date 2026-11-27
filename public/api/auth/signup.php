@@ -7,7 +7,9 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 use App\Auth\SaaSAuth;
 use App\Config\Config;
 use App\Database\Database;
+use App\Security\RateLimiter;
 use App\Services\MailService;
+use App\Services\SystemSettingsService;
 
 SaaSAuth::startSession();
 
@@ -22,6 +24,14 @@ try {
         ]);
         exit;
     }
+
+    if (!SystemSettingsService::getBoolean('allow_self_serve_signup', true)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Self-serve registration is currently disabled.']);
+        exit;
+    }
+
+    RateLimiter::enforce('signup:' . RateLimiter::getClientIp(), RateLimiter::limitFor('rate_limit_signup_per_5m', 10), 300, false);
 
     $input = json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) {
@@ -45,9 +55,9 @@ try {
         exit;
     }
 
-    if (strlen($password) < 6) {
+    if (strlen($password) < 8) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'error' => 'Password must be at least 6 characters']);
+        echo json_encode(['success' => false, 'error' => 'Password must be at least 8 characters']);
         exit;
     }
 
@@ -69,7 +79,7 @@ try {
         exit;
     }
 
-    $verificationRequired = Config::getBool('MAIL_VERIFICATION_REQUIRED', true);
+    $verificationRequired = SystemSettingsService::getBoolean('require_email_verify', Config::getBool('MAIL_VERIFICATION_REQUIRED', true));
 
     // Begin atomic onboarding transaction
     $pdo->beginTransaction();
@@ -118,54 +128,68 @@ try {
     );
     $stmtMember->execute([$orgId, $userId]);
 
+    $defaultTz = SystemSettingsService::getString('default_timezone', 'UTC');
+    $defaultDateFmt = SystemSettingsService::getString('default_date_format', 'YYYY-MM-DD');
+    if (!in_array($defaultDateFmt, ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'], true)) {
+        $defaultDateFmt = 'YYYY-MM-DD';
+    }
+
     // 5. Initialize Organization Settings
     $stmtSettings = $pdo->prepare(
         'INSERT INTO organization_settings (organization_id, support_email, timezone, date_format, notification_preferences, created_at, updated_at)
-         VALUES (?, ?, "UTC", "YYYY-MM-DD", ?, NOW(), NOW())'
+         VALUES (?, ?, ?, ?, ?, NOW(), NOW())'
     );
     $defaultNotifs = json_encode([
         'email_daily_digest' => true,
         'email_hot_leads' => true,
         'email_system_alerts' => true
     ]);
-    $stmtSettings->execute([$orgId, $email, $defaultNotifs]);
+    $stmtSettings->execute([$orgId, $email, $defaultTz, $defaultDateFmt, $defaultNotifs]);
 
     // 6. Subscriptions and trials are not auto-assigned on registration.
     // Customers activate trials or paid plans explicitly.
 
-    // 7. Provision Default AI Bot
-    $botName = $orgName . ' AI Assistant';
-    $botSlug = 'assistant-' . bin2hex(random_bytes(4));
-    $systemPrompt = "You are a professional, helpful AI customer support representative for {$orgName}. Answer customer questions accurately using the knowledge base. Be concise, polite, and assist visitors with product queries and scheduling.";
-    $welcomeMessage = "Hello! 👋 Welcome to {$orgName}. How can I assist you today?";
-    $widgetSettings = json_encode([
-        'primary_color' => '#2563eb',
-        'position' => 'bottom-right',
-        'bot_avatar' => '🤖',
-        'require_email' => false
-    ]);
+    $defaultLanguage = SystemSettingsService::getString('default_language', 'en');
+    $defaultLlm = SystemSettingsService::resolveLlmModel(null);
 
-    $stmtBot = $pdo->prepare(
-        'INSERT INTO bots (organization_id, name, slug, status, system_prompt, welcome_message, widget_settings, created_at, updated_at)
-         VALUES (?, ?, ?, "active", ?, ?, ?, NOW(), NOW())'
-    );
-    $stmtBot->execute([$orgId, $botName, $botSlug, $systemPrompt, $welcomeMessage, $widgetSettings]);
-    $botId = (int) $pdo->lastInsertId();
+    // 7. Provision Default AI Bot (respecting auto_provision_bot policy)
+    $botId = 0;
+    $botName = null;
+    $apiKey = null;
+    if (SystemSettingsService::getBoolean('auto_provision_bot', true)) {
+        $botName = $orgName . ' AI Assistant';
+        $botSlug = 'assistant-' . bin2hex(random_bytes(4));
+        $systemPrompt = "You are a professional, helpful AI customer support representative for {$orgName}. Answer customer questions accurately using the knowledge base. Be concise, polite, and assist visitors with product queries and scheduling.";
+        $welcomeMessage = "Hello! 👋 Welcome to {$orgName}. How can I assist you today?";
+        $widgetSettings = json_encode([
+            'primary_color' => '#2563eb',
+            'position' => 'bottom-right',
+            'bot_avatar' => '🤖',
+            'require_email' => false
+        ]);
 
-    // 8. Generate Public API Key for Widget
-    $apiKey = 'pk_live_' . bin2hex(random_bytes(24));
-    $stmtKey = $pdo->prepare(
-        'INSERT INTO api_keys (bot_id, public_key, status, created_at)
-         VALUES (?, ?, "active", NOW())'
-    );
-    $stmtKey->execute([$botId, $apiKey]);
+        $stmtBot = $pdo->prepare(
+            'INSERT INTO bots (organization_id, name, slug, status, system_prompt, model, language, welcome_message, widget_settings, created_at, updated_at)
+             VALUES (?, ?, ?, "active", ?, ?, ?, ?, ?, NOW(), NOW())'
+        );
+        $stmtBot->execute([$orgId, $botName, $botSlug, $systemPrompt, $defaultLlm, $defaultLanguage, $welcomeMessage, $widgetSettings]);
+        $botId = (int) $pdo->lastInsertId();
 
-    // 9. Auto-authorize localhost and 127.0.0.1 in bot_domains
-    $stmtDomain = $pdo->prepare(
-        'INSERT INTO bot_domains (bot_id, domain, verified, created_at)
-         VALUES (?, "localhost", 1, NOW()), (?, "127.0.0.1", 1, NOW())'
-    );
-    $stmtDomain->execute([$botId, $botId]);
+        // 8. Generate Public API Key for Widget
+        $apiKey = 'pk_live_' . bin2hex(random_bytes(24));
+        $stmtKey = $pdo->prepare(
+            'INSERT INTO api_keys (bot_id, public_key, status, created_at)
+             VALUES (?, ?, "active", NOW())'
+        );
+        $stmtKey->execute([$botId, $apiKey]);
+
+        // 9. Auto-authorize localhost and 127.0.0.1 in bot_domains
+        $stmtDomain = $pdo->prepare(
+            'INSERT INTO bot_domains (bot_id, domain, verified, created_at)
+             VALUES (?, "localhost", 1, NOW()), (?, "127.0.0.1", 1, NOW())'
+        );
+        $stmtDomain->execute([$botId, $botId]);
+    }
 
     // 10. Audit Log Entry
     $stmtAudit = $pdo->prepare(
@@ -249,7 +273,7 @@ try {
     SaaSAuth::login($userId, $orgId, 1);
 
     try {
-        MailService::sendWelcome($email, $name, $orgName, $botName);
+        MailService::sendWelcome($email, $name, $orgName, $botName ?? ($orgName . ' AI Assistant'));
     } catch (\Throwable $e) {
         // Keep going
     }

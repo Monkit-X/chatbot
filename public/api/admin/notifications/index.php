@@ -19,6 +19,7 @@ try {
     // Handle POST: Mark notifications as read for this admin
     if ($method === 'POST') {
         $input = json_decode(file_get_contents('php://input'), true) ?? [];
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
         $action = $input['action'] ?? '';
         $notifId = trim((string)($input['id'] ?? ''));
 

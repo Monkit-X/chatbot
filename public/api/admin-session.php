@@ -2,14 +2,9 @@
 
 header('Content-Type: application/json');
 
-require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
+require_once __DIR__ . '/../../vendor/autoload.php';
 
-AdminAuth::startSession();
-
-if (
-    empty($_SESSION['admin_authenticated']) ||
-    empty($_SESSION['admin_id'])
-) {
+if (!\App\Auth\AdminAuth::check()) {
     http_response_code(401);
 
     echo json_encode([
@@ -23,14 +18,12 @@ if (
 echo json_encode([
     'success' => true,
     'authenticated' => true,
+    'csrf_token' => \App\Auth\AdminAuth::csrfToken(),
     'admin' => [
-        'id' =>
-            (int) $_SESSION['admin_id'],
-
-        'name' =>
-            $_SESSION['admin_name'] ?? '',
-
-        'email' =>
-            $_SESSION['admin_email'] ?? ''
+        'id' => \App\Auth\AdminAuth::adminId(),
+        'name' => \App\Auth\AdminAuth::adminName(),
+        'email' => \App\Auth\AdminAuth::adminEmail(),
+        'role' => \App\Auth\AdminAuth::adminRole(),
+        'is_super_admin' => \App\Auth\AdminAuth::isSuperAdmin()
     ]
 ]);

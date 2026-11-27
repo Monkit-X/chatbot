@@ -206,7 +206,7 @@ async function runTestSuite() {
         company: 'Wonderland Global Corp',
         tags: ['vip', 'enterprise', 'e-commerce'],
         custom_fields: { industry: 'Entertainment', annual_revenue: '$5M+' }
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(updateRes.status === 200, 'Contact updated with HTTP 200');
     assert(updateRes.body.success === true, 'Contact update returns success: true');
 
@@ -214,7 +214,7 @@ async function runTestSuite() {
     const noteRes = await requestRaw('POST', '/api/contacts/notes.php', {
         contact_id: contactId1,
         note: 'Customer requested a customized multi-channel quote.'
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(noteRes.status === 200, 'Contact note added with HTTP 200');
     assert(noteRes.body.note.note.includes('quote'), 'Contact note content saved');
 
@@ -240,13 +240,13 @@ async function runTestSuite() {
     const assignRes = await requestRaw('POST', '/api/leads/assign/index.php', {
         lead_id: leadId1,
         assigned_user_id: user1.userId
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(assignRes.status === 200, 'Lead assigned to team member with HTTP 200');
 
     const leadNoteRes = await requestRaw('POST', '/api/leads/notes.php', {
         lead_id: leadId1,
         note: 'Lead qualified during onboarding demo.'
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(leadNoteRes.status === 200, 'Lead note created with HTTP 200');
 
     // 1.7 Lead Conversion into Contact
@@ -262,7 +262,7 @@ async function runTestSuite() {
 
     const convertRes = await requestRaw('POST', '/api/leads/convert.php', {
         lead_id: unlinkedLeadId
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(convertRes.status === 200, 'POST /api/leads/convert.php returns HTTP 200');
     assert(convertRes.body.success === true, 'Lead conversion returns success: true');
     assert(convertRes.body.status === 'CONVERTED', 'Lead status transitioned to CONVERTED');
@@ -313,7 +313,7 @@ async function runTestSuite() {
         success_message: 'Thank you! We will reach out within 2 hours.',
         status: 'published',
         fields: formFieldsV1
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
 
     assert(saveFormRes1.status === 200, 'POST /api/forms/save.php returns HTTP 200');
     assert(saveFormRes1.body.success === true, 'Form publishing returns success: true');
@@ -335,7 +335,7 @@ async function runTestSuite() {
         success_message: 'Demo confirmed.',
         status: 'published',
         fields: formFieldsV2
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
 
     assert(saveFormRes2.status === 200, 'Form update v2 returns HTTP 200');
     assert(saveFormRes2.body.version === 2, 'Form version incremented to v2');
@@ -393,7 +393,7 @@ async function runTestSuite() {
             access_token: 'mock_wa_access_token_super_secret_xyz123',
             verify_token: testVerifyToken
         }
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(waConfigRes.status === 200, 'WhatsApp channel configured with HTTP 200');
     assert(waConfigRes.body.status === 'active', 'WhatsApp channel marked active');
 
@@ -456,7 +456,7 @@ async function runTestSuite() {
     await requestRaw('POST', '/api/conversations/status/index.php', {
         conversation_id: waConvoId,
         action: 'transfer_to_human'
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
 
     // Send another WhatsApp message while in human mode
     const waHandoverPayload = {
@@ -490,7 +490,7 @@ async function runTestSuite() {
     const waReplyRes = await requestRaw('POST', '/api/conversations/reply.php', {
         conversation_id: waConvoId,
         message: 'Hello Dr. Watson, a live agent has taken over your inquiry.'
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(waReplyRes.status === 200, 'Human agent reply succeeds with HTTP 200');
     assert(waReplyRes.body.message.channel === 'whatsapp', 'Reply routed through WhatsApp channel');
     assert(waReplyRes.body.message.delivered_external === true, 'Message delivered via mock WhatsApp API');
@@ -509,7 +509,7 @@ async function runTestSuite() {
         credentials: {
             bot_token: testTgToken
         }
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(tgConfigRes.status === 200, 'Telegram channel configured with HTTP 200');
     assert(tgConfigRes.body.status === 'active', 'Telegram channel marked active');
 
@@ -548,7 +548,7 @@ async function runTestSuite() {
     await requestRaw('POST', '/api/conversations/status/index.php', {
         conversation_id: tgConvoId,
         action: 'transfer_to_human'
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
 
     const tgHandoverRes = await requestRaw('POST', `/api/channels/telegram/webhook.php?token=${encodeURIComponent(testTgToken)}`, {
         update_id: 10002,
@@ -567,7 +567,7 @@ async function runTestSuite() {
     const tgReplyRes = await requestRaw('POST', '/api/conversations/reply.php', {
         conversation_id: tgConvoId,
         message: 'Understood, Mr. Holmes. I am investigating now.'
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(tgReplyRes.status === 200, 'Human agent reply to Telegram succeeds with HTTP 200');
     assert(tgReplyRes.body.message.channel === 'telegram', 'Reply routed through Telegram channel');
     assert(tgReplyRes.body.message.delivered_external === true, 'Message delivered via mock Telegram API');
@@ -583,7 +583,7 @@ async function runTestSuite() {
         name: 'Free Webhook',
         url: 'https://example.com/webhook',
         events: ['lead.created']
-    }, { Cookie: userFree.cookieHeader });
+    }, { Cookie: userFree.cookieHeader, 'X-CSRF-Token': userFree.csrfToken });
     assert(freeWhRes.status === 403, 'Webhook creation on Free plan rejected with HTTP 403');
     assert(freeWhRes.body.code === 'FEATURE_RESTRICTED', 'Rejection code is FEATURE_RESTRICTED');
 
@@ -600,7 +600,7 @@ async function runTestSuite() {
             name: 'SSRF Test',
             url: badUrl,
             events: ['lead.created']
-        }, { Cookie: user1.cookieHeader });
+        }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
         assert(ssrfRes.status === 422, `SSRF target ${badUrl} strictly rejected with HTTP 422`);
         assert(ssrfRes.body.error.includes('blocked') || ssrfRes.body.error.includes('private'), 'Error explicitly mentions security block');
     }
@@ -610,7 +610,7 @@ async function runTestSuite() {
         name: 'CRM Sync Webhook',
         url: 'https://mock.webhook.site/test-endpoint',
         events: ['conversation.created', 'conversation.resolved', 'message.received', 'message.sent', 'lead.created', 'contact.updated', 'ticket.created']
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(whCreateRes.status === 200, 'Webhook created successfully with HTTP 200');
     assert(whCreateRes.body.success === true, 'Webhook create returns success: true');
     const webhookId = whCreateRes.body.webhook.id;
@@ -621,7 +621,7 @@ async function runTestSuite() {
     // 5.4 Rotate Signing Secret
     const rotateRes = await requestRaw('POST', '/api/integrations/webhooks/rotate-secret.php', {
         id: webhookId
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(rotateRes.status === 200, 'Signing secret rotated successfully with HTTP 200');
     const newSecret = rotateRes.body.secret;
     assert(newSecret !== initialSecret, 'Rotated secret differs from initial secret');
@@ -629,7 +629,7 @@ async function runTestSuite() {
     // 5.5 Test Delivery Execution & HMAC Signature Verification
     const testDeliverRes = await requestRaw('POST', '/api/integrations/webhooks/test.php', {
         id: webhookId
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(testDeliverRes.status === 200, 'Webhook test delivery initiated with HTTP 200');
     assert(testDeliverRes.body.event_id !== undefined, 'Delivery includes unique event_id for idempotency');
 
@@ -641,7 +641,7 @@ async function runTestSuite() {
     // 5.6 Retry Failed Delivery with Exponential Backoff
     const retryRes = await requestRaw('POST', '/api/integrations/webhooks/retry.php', {
         delivery_id: deliveryId
-    }, { Cookie: user1.cookieHeader });
+    }, { Cookie: user1.cookieHeader, 'X-CSRF-Token': user1.csrfToken });
     assert(retryRes.status === 200, 'Webhook retry executed with HTTP 200');
     assert(retryRes.body.attempts >= 2, 'Delivery attempts counter incremented (>= 2)');
     assert(retryRes.body.next_retry_at !== undefined, 'Next retry timestamp calculated with exponential backoff');

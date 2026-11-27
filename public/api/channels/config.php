@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\CryptoService;
 use App\Services\TelegramService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -34,24 +35,42 @@ try {
         foreach ($rows as $row) {
             $type = $row['channel_type'];
             $creds = json_decode((string) $row['credentials'], true) ?: [];
+            $creds = CryptoService::decryptFields($creds, ['access_token', 'bot_token', 'verify_token', 'secret_token', 'app_secret']);
 
-            // Mask sensitive tokens
+            // Mask sensitive tokens (never expose raw secrets on GET)
             if (!empty($creds['access_token'])) {
-                $creds['access_token_masked'] = substr($creds['access_token'], 0, 6) . '...' . substr($creds['access_token'], -4);
+                $creds['access_token_masked'] = CryptoService::maskSecret((string) $creds['access_token'], 6, 4);
+                $creds['has_access_token'] = true;
                 unset($creds['access_token']);
             }
             if (!empty($creds['bot_token'])) {
-                $creds['bot_token_masked'] = substr($creds['bot_token'], 0, 8) . '...' . substr($creds['bot_token'], -4);
+                $creds['bot_token_masked'] = CryptoService::maskSecret((string) $creds['bot_token'], 8, 4);
+                $creds['has_bot_token'] = true;
                 unset($creds['bot_token']);
             }
+            if (!empty($creds['verify_token'])) {
+                $creds['verify_token_masked'] = CryptoService::maskSecret((string) $creds['verify_token'], 4, 4);
+                $creds['has_verify_token'] = true;
+                unset($creds['verify_token']);
+            }
+            if (!empty($creds['secret_token'])) {
+                $creds['has_secret_token'] = true;
+                unset($creds['secret_token']);
+            }
+            if (!empty($creds['app_secret'])) {
+                $creds['has_app_secret'] = true;
+                unset($creds['app_secret']);
+            }
 
+            $rawWebhookSecret = (string) (CryptoService::decryptValue($row['webhook_secret'] ?? null) ?? '');
             $configs[$type] = [
                 'id' => (int) $row['id'],
                 'bot_id' => (int) $row['bot_id'],
                 'bot_name' => $row['bot_name'],
                 'status' => $row['status'],
                 'credentials' => $creds,
-                'webhook_secret' => $row['webhook_secret'],
+                'has_webhook_secret' => ($rawWebhookSecret !== ''),
+                'webhook_secret_masked' => $rawWebhookSecret !== '' ? CryptoService::maskSecret($rawWebhookSecret, 4, 4) : null,
                 'updated_at' => $row['updated_at']
             ];
         }
@@ -71,6 +90,7 @@ try {
         if (!is_array($input)) {
             $input = $_POST;
         }
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $channelType = trim((string) ($input['channel_type'] ?? ''));
         $botId = (int) ($input['bot_id'] ?? 0);
@@ -115,8 +135,10 @@ try {
             }
         }
 
-        $credsJson = json_encode($credentials);
-        $webhookSecret = $credentials['verify_token'] ?? bin2hex(random_bytes(16));
+        $rawWebhookSecret = (string) ($credentials['verify_token'] ?? bin2hex(random_bytes(16)));
+        $encryptedCreds = CryptoService::encryptFields($credentials, ['access_token', 'bot_token', 'verify_token', 'secret_token', 'app_secret']);
+        $credsJson = json_encode($encryptedCreds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $webhookSecret = CryptoService::encryptForStorage($rawWebhookSecret);
 
         $stmt = $pdo->prepare(
             'INSERT INTO channel_integrations (organization_id, bot_id, channel_type, status, credentials, webhook_secret)
@@ -144,6 +166,10 @@ try {
         SaaSAuth::requirePermission('channels.manage');
 
         $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            $input = [];
+        }
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
         $channelType = trim((string) ($input['channel_type'] ?? ($_GET['channel_type'] ?? '')));
 
         if (!in_array($channelType, ['whatsapp', 'telegram'], true)) {
@@ -168,6 +194,7 @@ try {
     echo json_encode(['success' => false, 'error' => 'Method not allowed']);
 
 } catch (Throwable $e) {
+    error_log('Channel config error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to process channel configuration.']);
 }

@@ -43,6 +43,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $botId = filter_var(
         $input['bot_id'] ?? null,
         FILTER_VALIDATE_INT

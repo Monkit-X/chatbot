@@ -1,7 +1,9 @@
 <?php
 
-require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
-require_once __DIR__ . '/../../app/Database/Database.php';
+require_once __DIR__ . '/../../vendor/autoload.php';
+
+use App\Auth\AdminAuth;
+use App\Database\Database;
 
 AdminAuth::requireLogin();
 

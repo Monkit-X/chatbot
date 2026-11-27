@@ -13,6 +13,7 @@ header('Content-Type: application/json; charset=utf-8');
 try {
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
+    SaaSAuth::requirePermission('dashboard.view');
 
     $organizationId = SaaSAuth::organizationId();
     $userId = SaaSAuth::userId();
@@ -111,10 +112,17 @@ try {
     }
 
     if ($method === 'POST') {
+        if (!SaaSAuth::hasPermission('conversations.manage') && !SaaSAuth::hasPermission('settings.manage')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Permission denied. Support management rights required.']);
+            exit;
+        }
+
         $input = json_decode(file_get_contents('php://input'), true);
         if (!is_array($input)) {
             $input = $_POST;
         }
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $action = trim((string) ($input['action'] ?? 'create_ticket'));
 
@@ -244,10 +252,11 @@ try {
     echo json_encode(['success' => false, 'error' => 'Method not allowed']);
 
 } catch (Throwable $e) {
+    error_log('Support API error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to process support request.'
     ]);
 }
 

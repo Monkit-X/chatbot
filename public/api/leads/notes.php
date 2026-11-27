@@ -17,6 +17,10 @@ try {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $pdo = Database::getConnection();
 
+    if ($method === 'POST') {
+        SaaSAuth::requireCsrfToken();
+    }
+
     if ($method === 'GET') {
         SaaSAuth::requirePermission('leads.view');
         $leadId = filter_var($_GET['lead_id'] ?? null, FILTER_VALIDATE_INT);

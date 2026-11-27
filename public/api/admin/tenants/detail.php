@@ -38,8 +38,9 @@ try {
             exit;
         }
 
-        // Action 1: Update Profile (Name, Slug, Support Email, Website, Timezone)
+        // Action 1: Update Profile (Super Admin only)
         if ($action === 'update_profile') {
+            AdminAuth::requireSuperAdmin();
             $name = trim((string) ($input['name'] ?? ''));
             $slug = trim((string) ($input['slug'] ?? ''));
             $supportEmail = trim((string) ($input['support_email'] ?? ''));
@@ -143,6 +144,8 @@ try {
             if ($newStatus === 'suspended') {
                 $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "suspended", suspended_at = NOW(), suspension_reason = ?, updated_at = NOW() WHERE organization_id = ?');
                 $stmtSub->execute([$reason !== '' ? $reason : 'Suspended by Super Admin', $orgId]);
+                $pdo->prepare('UPDATE users u INNER JOIN organization_members om ON om.user_id = u.id SET u.session_version = u.session_version + 1 WHERE om.organization_id = ?')
+                    ->execute([$orgId]);
             } elseif ($newStatus === 'active') {
                 $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "active", suspended_at = NULL, suspension_reason = NULL, updated_at = NOW() WHERE organization_id = ?');
                 $stmtSub->execute([$orgId]);

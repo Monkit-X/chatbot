@@ -168,6 +168,7 @@ try {
         $orgId = (int) $existingUser['organization_id'];
 
         SaaSAuth::login((int) $existingUser['user_id'], $orgId, $roleId);
+        SaaSAuth::recordLoginHistory((int) $existingUser['user_id'], $orgId, $email, 'success', 'google');
 
         echo json_encode([
             'success' => true,

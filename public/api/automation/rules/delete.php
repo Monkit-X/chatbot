@@ -25,6 +25,8 @@ try {
         $input = $_GET;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $id = (int)($input['id'] ?? 0);
     if ($id <= 0) {
         http_response_code(422);

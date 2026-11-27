@@ -19,6 +19,7 @@ try {
 
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
+    SaaSAuth::requirePermission('agents.create');
     SaaSAuth::requireCsrfToken();
 
     $pdo = Database::getConnection();

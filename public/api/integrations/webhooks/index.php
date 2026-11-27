@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\CryptoService;
 use App\Services\WebhookService;
 
 SaaSAuth::requireLogin();
@@ -67,9 +68,9 @@ try {
             $events = [];
         }
 
-        $secret = (string)$row['secret'];
+        $secret = (string)(CryptoService::decryptValue($row['secret'] ?? null) ?? '');
         $maskedSecret = strlen($secret) > 10
-            ? substr($secret, 0, 8) . '...' . substr($secret, -4)
+            ? CryptoService::maskSecret($secret, 8, 4)
             : 'whsec_••••••••';
 
         $total = (int)$row['total_deliveries'];

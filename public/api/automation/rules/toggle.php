@@ -27,6 +27,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $id = (int)($input['id'] ?? 0);
     $isActive = isset($input['is_active']) ? (int)(bool)$input['is_active'] : null;
 

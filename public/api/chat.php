@@ -6,6 +6,16 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../app/Database/Database.php';
 require_once __DIR__ . '/../../app/Services/OllamaService.php';
 
+use App\Auth\AdminAuth;
+use App\Auth\SaaSAuth;
+use App\Config\Config;
+use App\Security\RateLimiter;
+use App\Security\WidgetSecurity;
+use App\Services\SystemSettingsService;
+
+WidgetSecurity::handlePreflight('POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token');
+SystemSettingsService::enforceMaintenance(false);
+
 try {
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -19,13 +29,23 @@ try {
         exit;
     }
 
+    $clientIp = RateLimiter::getClientIp();
+    $chatRpmLimit = RateLimiter::limitFor('rate_limit_chat_rpm', 30);
+    RateLimiter::enforce('chat_api:' . $clientIp, $chatRpmLimit, 60, false);
+
     $input = json_decode(
         file_get_contents('php://input'),
         true
     );
+    if (!is_array($input)) {
+        $input = [];
+    }
 
-    $message = trim($input['message'] ?? '');
-    $sessionId = trim($input['session_id'] ?? '');
+    $message = trim((string) ($input['message'] ?? ''));
+    $sessionId = trim((string) ($input['session_id'] ?? ''));
+    $apiKey = trim((string) ($input['api_key'] ?? ($input['key'] ?? ($_SERVER['HTTP_X_API_KEY'] ?? ''))));
+    $inputBotId = (int) ($input['bot_id'] ?? 0);
+    $previewToken = trim((string) ($input['preview_token'] ?? ($_SERVER['HTTP_X_PREVIEW_TOKEN'] ?? '')));
 
     if ($message === '') {
         http_response_code(400);
@@ -52,11 +72,75 @@ try {
 
     /*
     |--------------------------------------------------------------------------
-    | Bot
+    | Authenticate Caller & Resolve Bot
     |--------------------------------------------------------------------------
     */
 
-    $botId = (int) ($input['bot_id'] ?? 1);
+    $botId = 0;
+
+    $hasValidPreviewToken = false;
+    $appKey = trim((string) Config::get('APP_KEY', ''));
+    if ($appKey !== '' && $previewToken !== '' && $inputBotId > 0 && str_contains($previewToken, '.')) {
+        [$ts, $tokenHash] = explode('.', $previewToken, 2);
+        $tokenTime = (int) $ts;
+        if (abs(time() - $tokenTime) <= 7200) {
+            $expectedHash = hash_hmac('sha256', "preview:{$inputBotId}:{$tokenTime}", $appKey);
+            if (hash_equals($expectedHash, $tokenHash)) {
+                $hasValidPreviewToken = true;
+            }
+        }
+    }
+
+    if ($apiKey !== '') {
+        $kStmt = $pdo->prepare(
+            'SELECT bot_id
+             FROM api_keys
+             WHERE public_key = ?
+               AND status = "active"
+             LIMIT 1'
+        );
+        $kStmt->execute([$apiKey]);
+        $kRow = $kStmt->fetch();
+        if (!$kRow) {
+            error_log('[Security][chat.php] Denied request: invalid API key from ' . $clientIp);
+            http_response_code(401);
+            echo json_encode([
+                'success' => false,
+                'error' => 'Invalid or inactive API key'
+            ]);
+            exit;
+        }
+        $botId = (int) $kRow['bot_id'];
+    } elseif ($inputBotId > 0) {
+        if (SaaSAuth::isLoggedIn()) {
+            $userOrgId = SaaSAuth::organizationId();
+            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');
+            $bStmt->execute([$inputBotId, $userOrgId]);
+            if ($bStmt->fetch()) {
+                $botId = $inputBotId;
+            }
+        } elseif (AdminAuth::check()) {
+            $bStmt = $pdo->prepare('SELECT id FROM bots WHERE id = ? LIMIT 1');
+            $bStmt->execute([$inputBotId]);
+            if ($bStmt->fetch()) {
+                $botId = $inputBotId;
+            }
+        } elseif ($hasValidPreviewToken) {
+            $botId = $inputBotId;
+        }
+    }
+
+    if ($botId <= 0) {
+        error_log('[Security][chat.php] Denied unauthenticated chat request from ' . $clientIp);
+        http_response_code(401);
+        echo json_encode([
+            'success' => false,
+            'error' => 'API key or authorized session is required'
+        ]);
+        exit;
+    }
+
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token');
 
     $stmt = $pdo->prepare(
         'SELECT id, organization_id, system_prompt
@@ -71,7 +155,12 @@ try {
     $bot = $stmt->fetch();
 
     if (!$bot) {
-        throw new Exception('Bot not found.');
+        http_response_code(404);
+        echo json_encode([
+            'success' => false,
+            'error' => 'Bot not found or inactive.'
+        ]);
+        exit;
     }
 
     $botOrgId = (int) ($bot['organization_id'] ?? 1);
@@ -254,11 +343,11 @@ try {
     ]);
 
 } catch (Throwable $e) {
-
+    error_log('Chat API error: ' . $e->getMessage());
     http_response_code(500);
 
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to process chat request.'
     ]);
 }

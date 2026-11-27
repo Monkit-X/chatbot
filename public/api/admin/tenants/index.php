@@ -304,8 +304,9 @@ try {
             exit;
         }
 
-        // Action 2: Update Tenant Info
+        // Action 2: Update Tenant Info (Super Admin only)
         if ($action === 'update_tenant') {
+            AdminAuth::requireSuperAdmin();
             $name = trim((string) ($input['name'] ?? ''));
             $slug = trim((string) ($input['slug'] ?? ''));
             $supportEmail = trim((string) ($input['support_email'] ?? ''));
@@ -341,6 +342,17 @@ try {
                 $stmtSet->execute([$orgId, $supportEmail !== '' ? $supportEmail : null, $website !== '' ? $website : null]);
             }
 
+            $stmtAudit = $pdo->prepare('
+                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
+                VALUES (?, NULL, "admin_tenant_update", "organization", ?, ?, ?, NOW())
+            ');
+            $stmtAudit->execute([
+                $orgId,
+                $orgId,
+                json_encode(['admin_id' => AdminAuth::adminId(), 'name' => $name, 'slug' => $slug]),
+                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
+            ]);
+
             echo json_encode(['success' => true, 'message' => "Tenant details updated successfully"]);
             exit;
         }
@@ -367,6 +379,8 @@ try {
             } elseif ($newStatus === 'suspended') {
                 $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "suspended", suspended_at = NOW(), suspension_reason = ?, updated_at = NOW() WHERE organization_id = ?');
                 $stmtSub->execute([$reason !== '' ? $reason : 'Suspended by Super Admin', $orgId]);
+                $pdo->prepare('UPDATE users u INNER JOIN organization_members om ON om.user_id = u.id SET u.session_version = u.session_version + 1 WHERE om.organization_id = ?')
+                    ->execute([$orgId]);
             } elseif ($newStatus === 'active') {
                 $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "active", suspended_at = NULL, suspension_reason = NULL, updated_at = NOW() WHERE organization_id = ?');
                 $stmtSub->execute([$orgId]);
@@ -536,9 +550,8 @@ try {
     }
     error_log('Admin tenants error: ' . $e->getMessage());
     http_response_code(500);
-    $isDev = in_array(getenv('APP_ENV'), ['local', 'testing'], true);
     echo json_encode([
         'success' => false,
-        'error' => $isDev ? $e->getMessage() : 'An internal server error occurred'
+        'error' => 'An internal server error occurred'
     ]);
 }

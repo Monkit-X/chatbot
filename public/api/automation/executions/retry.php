@@ -23,6 +23,10 @@ try {
     }
 
     $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
     $executionId = (int)($input['execution_id'] ?? $input['id'] ?? 0);
 
     if ($executionId <= 0) {

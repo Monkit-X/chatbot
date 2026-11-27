@@ -153,6 +153,7 @@ try {
         if (!is_array($input)) {
             $input = [];
         }
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $action = (string) ($input['action'] ?? '');
         $orgId = (int) ($input['organization_id'] ?? 0);

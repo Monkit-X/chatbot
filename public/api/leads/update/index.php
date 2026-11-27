@@ -35,6 +35,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $leadId = filter_var($input['lead_id'] ?? null, FILTER_VALIDATE_INT);
 
     if (!$leadId || $leadId < 1) {

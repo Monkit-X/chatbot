@@ -1,7 +1,9 @@
 <?php
 
-require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
-require_once __DIR__ . '/../../app/Database/Database.php';
+require_once __DIR__ . '/../../vendor/autoload.php';
+
+use App\Auth\AdminAuth;
+use App\Database\Database;
 
 AdminAuth::requireLogin();
 
@@ -168,11 +170,17 @@ try {
      * PATCH — Activate / deactivate key
      */
     if ($method === 'PATCH') {
+        AdminAuth::requireSuperAdmin();
 
         $input = json_decode(
             file_get_contents('php://input'),
             true
         );
+        if (!is_array($input)) {
+            $input = [];
+        }
+
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $keyId = isset($input['id'])
             ? (int) $input['id']
@@ -203,6 +211,9 @@ try {
             $status,
             $keyId
         ]);
+
+        $db->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, NULL, "admin_legacy_api_key_status", "api_key", ?, ?, ?, NOW())')
+            ->execute([$keyId, json_encode(['admin_id' => AdminAuth::adminId(), 'status' => $status]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
         echo json_encode([
             'success' => true,

@@ -30,9 +30,10 @@ class MailService
             ];
         }
 
-        $mailEnabled = Config::getBool('MAIL_ENABLED', false);
-        $fromEmail = Config::get('MAIL_FROM_ADDRESS') ?: 'no-reply@monkitx.com';
-        $fromName = Config::get('MAIL_FROM_NAME') ?: 'Monk IT X';
+        $smtpCfg = SystemSettingsService::resolveProviderConfig('smtp');
+        $mailEnabled = !empty($smtpCfg['mail_enabled']);
+        $fromEmail = (string) ($smtpCfg['from_address'] ?: 'no-reply@monkitx.com');
+        $fromName = (string) ($smtpCfg['from_name'] ?: 'Monk IT X');
 
         if (!$mailEnabled) {
             self::logMail(
@@ -53,11 +54,11 @@ class MailService
 
         // Live SMTP delivery
         try {
-            $host = Config::get('MAIL_HOST');
-            $port = Config::getInt('MAIL_PORT', 587);
-            $username = Config::get('MAIL_USERNAME');
-            $password = Config::get('MAIL_PASSWORD');
-            $encryption = strtolower((string) Config::get('MAIL_ENCRYPTION', 'tls'));
+            $host = (string) ($smtpCfg['host'] ?? '');
+            $port = (int) ($smtpCfg['port'] ?? 587);
+            $username = (string) ($smtpCfg['username'] ?? '');
+            $password = (string) ($smtpCfg['password'] ?? '');
+            $encryption = strtolower((string) ($smtpCfg['encryption'] ?? 'tls'));
 
             if (empty($host)) {
                 throw new \RuntimeException('MAIL_HOST is not configured');
@@ -102,7 +103,7 @@ class MailService
     }
 
     /**
-     * Send Signup OTP Verification Email
+     * Send Signup OTP Verification Email (never includes OTP in subject or logs)
      */
     public static function sendSignupOtp(
         string $toEmail,
@@ -110,15 +111,17 @@ class MailService
         string $otpCode,
         int $expiryMinutes = 15
     ): array {
-        $subject = "Your Monk IT X Verification Code: {$otpCode}";
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeOtp = htmlspecialchars($otpCode, ENT_QUOTES, 'UTF-8');
+        $subject = 'Your Monk IT X Email Verification Code';
         $content = <<<HTML
             <h2 style="margin: 0 0 12px; color: #111827; font-size: 22px; font-weight: 700;">Verify Your Email Address</h2>
             <p style="margin: 0 0 20px; color: #4b5563; font-size: 15px; line-height: 1.5;">
-                Hi <strong>{$toName}</strong>, thank you for signing up for Monk IT X. Use the verification code below to confirm your account:
+                Hi <strong>{$safeName}</strong>, thank you for signing up for Monk IT X. Use the verification code below to confirm your account:
             </p>
             <div style="text-align: center; margin: 28px 0;">
                 <div style="display: inline-block; background: #f3f4f6; border: 2px dashed #4f46e5; border-radius: 12px; padding: 16px 36px; font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #4f46e5; font-family: monospace;">
-                    {$otpCode}
+                    {$safeOtp}
                 </div>
             </div>
             <p style="margin: 0 0 8px; color: #6b7280; font-size: 13px; text-align: center;">
@@ -126,8 +129,9 @@ class MailService
             </p>
 HTML;
 
+        $textBody = "Hi {$toName},\n\nYour Monk IT X email verification code is: {$otpCode}\n\nThis code expires in {$expiryMinutes} minutes. Never share this code with anyone.";
         $html = self::wrapTemplate($subject, $content);
-        return self::sendRaw($toEmail, $toName, $subject, $html);
+        return self::sendRaw($toEmail, $toName, $subject, $html, $textBody, true);
     }
 
     /**
@@ -167,6 +171,38 @@ HTML;
     }
 
     /**
+     * Send Email Change Verification OTP (never includes OTP in subject or logs)
+     */
+    public static function sendEmailChangeOtp(
+        string $toEmail,
+        string $toName,
+        string $otpCode,
+        int $expiryMinutes = 5
+    ): array {
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeOtp = htmlspecialchars($otpCode, ENT_QUOTES, 'UTF-8');
+        $subject = 'Your Monk IT X Email Change Verification Code';
+        $content = <<<HTML
+            <h2 style="margin: 0 0 12px; color: #111827; font-size: 22px; font-weight: 700;">Confirm Your New Email Address</h2>
+            <p style="margin: 0 0 16px; color: #4b5563; font-size: 15px; line-height: 1.5;">
+                Hi <strong>{$safeName}</strong>, use the verification code below to confirm changing your Monk IT X account email address:
+            </p>
+            <div style="text-align: center; margin: 28px 0;">
+                <div style="display: inline-block; background: #f3f4f6; border: 2px dashed #4f46e5; border-radius: 12px; padding: 16px 36px; font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #4f46e5; font-family: monospace;">
+                    {$safeOtp}
+                </div>
+            </div>
+            <p style="margin: 0 0 8px; color: #6b7280; font-size: 13px; text-align: center;">
+                This code expires in <strong>{$expiryMinutes} minutes</strong> and can only be used once.
+            </p>
+HTML;
+
+        $textBody = "Hi {$toName},\n\nYour Monk IT X email change verification code is: {$otpCode}\n\nThis code expires in {$expiryMinutes} minutes and can only be used once.";
+        $html = self::wrapTemplate($subject, $content);
+        return self::sendRaw($toEmail, $toName, $subject, $html, $textBody, true);
+    }
+
+    /**
      * Send Welcome Email
      */
     public static function sendWelcome(
@@ -199,7 +235,7 @@ HTML;
 HTML;
 
         $html = self::wrapTemplate($subject, $content);
-        return self::sendRaw($toEmail, $toName, $subject, $html);
+        return self::sendRaw($toEmail, $toName, $subject, $html, true);
     }
 
     /**
@@ -230,7 +266,7 @@ HTML;
 HTML;
 
         $html = self::wrapTemplate($subject, $content);
-        return self::sendRaw($toEmail, $toName, $subject, $html);
+        return self::sendRaw($toEmail, $toName, $subject, $html, true);
     }
 
     /**
@@ -315,7 +351,7 @@ HTML : '';
 HTML;
 
         $html = self::wrapTemplate($subject, $content);
-        return self::sendRaw($toEmail, $toName, $subject, $html);
+        return self::sendRaw($toEmail, $toName, $subject, $html, true);
     }
 
     /**

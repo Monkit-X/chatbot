@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\CryptoService;
 
 SaaSAuth::requireLogin();
 SaaSAuth::requireOperationalSubscription();
@@ -27,11 +28,16 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 header('Content-Type: application/json; charset=utf-8');
 
 try {
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $pdo = Database::getConnection();
     $orgId = SaaSAuth::organizationId();
     \App\Services\SubscriptionEntitlementService::enforceFeatureAccess($pdo, $orgId, 'webhooks');
 
-    $input = json_decode(file_get_contents('php://input'), true);
     $id = isset($input['id']) ? (int)$input['id'] : 0;
 
     if ($id <= 0) {
@@ -42,6 +48,7 @@ try {
 
     $orgId = SaaSAuth::organizationId();
     $newSecret = 'whsec_' . bin2hex(random_bytes(24));
+    $storedSecret = CryptoService::encryptForStorage($newSecret);
 
     $db = Database::getConnection();
     $stmt = $db->prepare('
@@ -50,7 +57,7 @@ try {
         WHERE id = :id AND organization_id = :org_id
     ');
     $stmt->execute([
-        ':secret' => $newSecret,
+        ':secret' => $storedSecret,
         ':id' => $id,
         ':org_id' => $orgId
     ]);

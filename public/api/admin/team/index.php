@@ -47,6 +47,8 @@ try {
             $input = [];
         }
 
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
         $action = (string) ($input['action'] ?? '');
 
         if ($action === 'invite_sub_admin') {
@@ -59,9 +61,9 @@ try {
                 $role = 'sub_admin';
             }
 
-            if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
+            if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8) {
                 http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'Valid name, work email, and password (min 6 chars) are required']);
+                echo json_encode(['success' => false, 'error' => 'Valid name, work email, and password (min 8 chars) are required']);
                 exit;
             }
 
@@ -169,8 +171,24 @@ try {
                 exit;
             }
 
-            $stmt = $pdo->prepare('UPDATE admins SET status = ?, updated_at = NOW() WHERE id = ?');
-            $stmt->execute([$newStatus, $targetId]);
+            $stmt = $pdo->prepare('
+                UPDATE admins
+                SET status = ?,
+                    session_version = CASE WHEN ? <> "active" THEN session_version + 1 ELSE session_version END,
+                    updated_at = NOW()
+                WHERE id = ?
+            ');
+            $stmt->execute([$newStatus, $newStatus, $targetId]);
+
+            $stmtAudit = $pdo->prepare('
+                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
+                VALUES (NULL, NULL, "admin_toggle_status", "admin", ?, ?, ?, NOW())
+            ');
+            $stmtAudit->execute([
+                $targetId,
+                json_encode(['super_admin_id' => AdminAuth::adminId(), 'status' => $newStatus]),
+                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
+            ]);
 
             echo json_encode(['success' => true, 'message' => "Administrator status set to {$newStatus}"]);
             exit;
@@ -184,7 +202,8 @@ try {
     http_response_code(405);
     echo json_encode(['success' => false, 'error' => 'Method not allowed']);
 } catch (\Throwable $e) {
+    error_log('Admin team error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to process team management request.']);
 }
 

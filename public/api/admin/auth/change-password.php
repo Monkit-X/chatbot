@@ -45,6 +45,8 @@ try {
         $input = [];
     }
 
+    AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $currentPassword = (string) ($input['current_password'] ?? '');
     $newPassword = (string) ($input['new_password'] ?? '');
     $confirmPassword = (string) ($input['confirm_password'] ?? '');
@@ -94,8 +96,13 @@ try {
     RateLimiter::reset($rateLimitKey);
 
     $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-    $updateStmt = $pdo->prepare('UPDATE admins SET password_hash = ?, updated_at = NOW() WHERE id = ?');
+    $updateStmt = $pdo->prepare('UPDATE admins SET password_hash = ?, session_version = session_version + 1, updated_at = NOW() WHERE id = ?');
     $updateStmt->execute([$newHash, $adminId]);
+
+    $verStmt = $pdo->prepare('SELECT session_version FROM admins WHERE id = ? LIMIT 1');
+    $verStmt->execute([$adminId]);
+    $newVersion = (int) ($verStmt->fetchColumn() ?: 1);
+    AdminAuth::refreshSessionVersion($newVersion);
 
     // Audit log
     $stmtAudit = $pdo->prepare('
@@ -114,7 +121,8 @@ try {
         'message' => 'Admin password changed successfully'
     ]);
 } catch (\Throwable $e) {
+    error_log('Admin change password error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => 'Server error: ' . $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to change administrator password.']);
 }
 

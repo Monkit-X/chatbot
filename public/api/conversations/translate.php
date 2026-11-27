@@ -14,7 +14,7 @@ header('Content-Type: application/json; charset=utf-8');
 try {
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
-    SaaSAuth::requirePermission('conversations.view');
+    SaaSAuth::requirePermission('conversations.manage');
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         http_response_code(405);
@@ -29,6 +29,7 @@ try {
     if (!is_array($input)) {
         $input = $_POST;
     }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
     $messageId = isset($input['message_id']) ? (int) $input['message_id'] : 0;
     $targetLanguage = strtolower(trim((string) ($input['target_language'] ?? 'en')));

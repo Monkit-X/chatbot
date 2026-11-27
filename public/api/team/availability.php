@@ -36,6 +36,7 @@ try {
         if (!is_array($input)) {
             $input = $_POST;
         }
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $userId = isset($input['user_id']) ? (int)$input['user_id'] : SaaSAuth::userId();
         $isAvailable = isset($input['is_available']) ? ((bool)$input['is_available'] ? 1 : 0) : 1;

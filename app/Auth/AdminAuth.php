@@ -27,21 +27,65 @@ class AdminAuth
         }
     }
 
-    public static function login(int $id, string $name, string $email, string $role = 'sub_admin'): void
+    private static ?int $verifiedAdminId = null;
+    private static ?int $verifiedAdminVersion = null;
+    private static ?string $verifiedAdminRole = null;
+
+    public static function login(int $id, string $name, string $email, string $role = 'sub_admin', int $sessionVersion = 1): void
     {
         self::startSession();
         session_regenerate_id(true);
+
+        try {
+            $pdo = \App\Database\Database::getConnection();
+            $stmt = $pdo->prepare('SELECT session_version FROM admins WHERE id = ? LIMIT 1');
+            $stmt->execute([$id]);
+            $dbVer = $stmt->fetchColumn();
+            if ($dbVer !== false) {
+                $sessionVersion = max(1, (int) $dbVer);
+            }
+            $pdo->prepare('UPDATE admins SET last_login_at = NOW() WHERE id = ?')->execute([$id]);
+        } catch (\Throwable) {
+            // Keep login resilient if last_login_at is unavailable
+        }
+
         $_SESSION['admin_authenticated'] = true;
         $_SESSION['admin_id'] = $id;
         $_SESSION['admin_name'] = $name;
         $_SESSION['admin_email'] = $email;
         $_SESSION['admin_role'] = $role;
+        $_SESSION['admin_session_version'] = $sessionVersion;
+        $_SESSION['admin_last_activity'] = time();
+
+        self::$verifiedAdminId = $id;
+        self::$verifiedAdminVersion = $sessionVersion;
+        self::$verifiedAdminRole = $role;
+    }
+
+    public static function clearSessionValidationCache(): void
+    {
+        self::$verifiedAdminId = null;
+        self::$verifiedAdminVersion = null;
+        self::$verifiedAdminRole = null;
+    }
+
+    public static function refreshSessionVersion(int $newVersion): void
+    {
+        self::startSession();
+        $_SESSION['admin_session_version'] = max(1, $newVersion);
+        $_SESSION['admin_last_activity'] = time();
+        $id = (int) ($_SESSION['admin_id'] ?? 0);
+        if ($id > 0) {
+            self::$verifiedAdminId = $id;
+            self::$verifiedAdminVersion = max(1, $newVersion);
+        }
     }
 
     public static function logout(): void
     {
         self::startSession();
 
+        self::clearSessionValidationCache();
         $_SESSION = [];
 
         if (ini_get('session.use_cookies')) {
@@ -66,20 +110,85 @@ class AdminAuth
         }
     }
 
+    private static function getInactivityTimeoutSeconds(): int
+    {
+        $minutes = \App\Services\SystemSettingsService::getInteger('session_timeout_minutes', 1440);
+        if ($minutes < 5) {
+            $minutes = 1440;
+        }
+        return min(43200, $minutes) * 60;
+    }
+
+    private static function hasValidAdminSession(): bool
+    {
+        if (empty($_SESSION['admin_authenticated']) || empty($_SESSION['admin_id'])) {
+            return false;
+        }
+
+        $adminId = (int) $_SESSION['admin_id'];
+        $sessionVer = (int) ($_SESSION['admin_session_version'] ?? 1);
+        $lastActivity = (int) ($_SESSION['admin_last_activity'] ?? time());
+
+        if ((time() - $lastActivity) > self::getInactivityTimeoutSeconds()) {
+            return false;
+        }
+
+        if (self::$verifiedAdminId === $adminId && self::$verifiedAdminVersion !== null) {
+            if (self::$verifiedAdminVersion !== $sessionVer) {
+                return false;
+            }
+            $_SESSION['admin_last_activity'] = time();
+            return true;
+        }
+
+        try {
+            $pdo = \App\Database\Database::getConnection();
+            $stmt = $pdo->prepare('SELECT status, role, session_version FROM admins WHERE id = ? LIMIT 1');
+            $stmt->execute([$adminId]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$row || ($row['status'] ?? '') !== 'active') {
+                return false;
+            }
+
+            $dbVer = (int) ($row['session_version'] ?? 1);
+            if ($dbVer !== $sessionVer) {
+                return false;
+            }
+
+            $_SESSION['admin_role'] = (string) ($row['role'] ?? ($_SESSION['admin_role'] ?? 'sub_admin'));
+            $_SESSION['admin_last_activity'] = time();
+            self::$verifiedAdminId = $adminId;
+            self::$verifiedAdminVersion = $dbVer;
+            self::$verifiedAdminRole = $_SESSION['admin_role'];
+
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     public static function check(): bool
     {
         self::startSession();
-        return !empty($_SESSION['admin_authenticated']) && !empty($_SESSION['admin_id']);
+        if (empty($_SESSION['admin_authenticated']) || empty($_SESSION['admin_id'])) {
+            return false;
+        }
+        if (!self::hasValidAdminSession()) {
+            self::logout();
+            return false;
+        }
+        return true;
     }
 
     public static function requireLogin(): void
     {
         self::startSession();
 
-        if (
-            empty($_SESSION['admin_authenticated']) ||
-            empty($_SESSION['admin_id'])
-        ) {
+        if (!self::hasValidAdminSession()) {
+            if (!empty($_SESSION['admin_authenticated'])) {
+                self::logout();
+            }
             http_response_code(401);
             header('Content-Type: application/json');
             echo json_encode([
@@ -156,10 +265,6 @@ class AdminAuth
     public static function requireCsrfToken(?string $token = null): void
     {
         self::startSession();
-
-        if (!empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['HTTP_X_API_KEY'])) {
-            return;
-        }
 
         if ($token === null || $token === '') {
             $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));

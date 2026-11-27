@@ -39,6 +39,7 @@ try {
         if (!is_array($input)) {
             $input = $_POST;
         }
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $id = isset($input['id']) ? (int)$input['id'] : 0;
         $name = trim((string)($input['name'] ?? $input['rule_name'] ?? ''));

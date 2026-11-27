@@ -8,7 +8,7 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Database\Database;
 
-AdminAuth::requireLogin();
+AdminAuth::requireSuperAdmin();
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -30,6 +30,8 @@ try {
         ]);
         exit;
     }
+
+    AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
     $leadId = filter_var(
         $input['lead_id'] ?? null,
@@ -128,6 +130,9 @@ try {
         ':lead_id' => $leadId,
         ':bot_id' => (int) $lead['bot_id']
     ]);
+
+    $db->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, NULL, "admin_update_lead_status", "lead", ?, ?, ?, NOW())')
+        ->execute([$leadId, json_encode(['admin_id' => $adminId, 'bot_id' => (int) $lead['bot_id'], 'status' => $status]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
     echo json_encode([
         'success' => true,

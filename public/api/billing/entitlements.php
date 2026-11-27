@@ -20,6 +20,7 @@ try {
     }
 
     SaaSAuth::requireLogin();
+    SaaSAuth::requirePermission('dashboard.view');
 
     $pdo = Database::getConnection();
     $organizationId = SaaSAuth::organizationId();
@@ -33,10 +34,11 @@ try {
         'data' => $entitlements
     ]);
 } catch (Throwable $e) {
+    error_log('Entitlements API error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to retrieve entitlements.'
     ]);
 }
 

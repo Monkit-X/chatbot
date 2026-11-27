@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\RateLimiter;
 use App\Services\SettingsService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -25,6 +26,9 @@ try {
         echo json_encode(['success' => false, 'error' => 'Invalid JSON payload']);
         exit;
     }
+
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+    RateLimiter::enforce('change_password:' . SaaSAuth::userId(), 10, 300, false);
 
     $currentPassword = (string) ($input['current_password'] ?? '');
     $newPassword = (string) ($input['new_password'] ?? '');

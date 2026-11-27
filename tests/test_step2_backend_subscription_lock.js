@@ -99,7 +99,7 @@ async function loginUser(email, password = 'Password123!') {
         throw new Error(`Login failed for ${email}: ${JSON.stringify(res.body)}`);
     }
     const cookieHeader = res.cookies.map(c => c.split(';')[0]).join('; ');
-    return { cookieHeader, user: res.body.user, org: res.body.organization };
+    return { cookieHeader, user: res.body.user, org: res.body.organization, csrfToken: res.body.csrf_token || '' };
 }
 
 async function runStep2TestSuite() {
@@ -130,18 +130,20 @@ async function runStep2TestSuite() {
     // Link user as organization Owner (role_id = 1)
     execDb(`INSERT INTO organization_members (organization_id, user_id, role_id, created_at) VALUES (${testOrgId}, ${testUserId}, 1, NOW());`);
 
-    // Create test bot for this organization
+    // Create test bot and active public API key for this organization
     const botSlug = 'step2-test-bot-' + Date.now();
     execDb(`INSERT INTO bots (organization_id, user_id, name, slug, status, created_at, updated_at) VALUES (${testOrgId}, ${testUserId}, 'Test Expiry Bot', '${botSlug}', 'active', NOW(), NOW());`);
     const botIdStr = queryDb(`SELECT id FROM bots WHERE organization_id = ${testOrgId} LIMIT 1;`).split('\n')[1].trim();
     const testBotId = parseInt(botIdStr, 10);
+    const testBotApiKey = 'pk_live_step2_' + Date.now();
+    execDb(`INSERT INTO api_keys (bot_id, public_key, status, created_at) VALUES (${testBotId}, '${testBotApiKey}', 'active', NOW());`);
 
     console.log(`Initialized Test Environment: Org ID ${testOrgId}, User ID ${testUserId}, Bot ID ${testBotId}`);
 
     try {
         // Authenticate test user
         let session = await loginUser(testEmail);
-        let authHeader = { 'Cookie': session.cookieHeader };
+        let authHeader = { 'Cookie': session.cookieHeader, 'X-CSRF-Token': session.csrfToken };
 
         // Helper to test protected endpoints
         async function testProtectedEndpoint(endpoint, method = 'GET', body = null) {
@@ -227,28 +229,28 @@ async function runStep2TestSuite() {
         assert(resAgents.body.code === 'SUBSCRIPTION_EXPIRED', 'No-plan organization: Returns code SUBSCRIPTION_EXPIRED');
 
         // -----------------------------------------------------------------
-        // Condition 6: Suspended Organization
+        // Condition 6: Suspended Organization (Session Invalidated at Auth Layer)
         // -----------------------------------------------------------------
         console.log('\n--- Condition 6: Suspended Organization ---');
         execDb(`INSERT INTO organization_subscriptions (organization_id, plan_id, billing_cycle, status, current_period_start, current_period_end, cancel_at_period_end, created_at, updated_at) VALUES (${testOrgId}, 4, 'monthly', 'active', NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), 0, NOW(), NOW());`);
         execDb(`UPDATE organizations SET status = 'suspended' WHERE id = ${testOrgId};`);
 
         resAgents = await testProtectedEndpoint('/api/agents/');
-        assert(resAgents.status === 403, 'Suspended organization: GET /api/agents/ returns HTTP 403');
-        assert(resAgents.body.code === 'SUBSCRIPTION_EXPIRED', 'Suspended organization: Returns code SUBSCRIPTION_EXPIRED');
+        assert(resAgents.status === 401 || resAgents.status === 403, 'Suspended organization: GET /api/agents/ rejected with HTTP 401/403 (got ' + resAgents.status + ')');
 
         // -----------------------------------------------------------------
-        // Condition 7: Deleted Organization
+        // Condition 7: Deleted Organization (Session Invalidated at Auth Layer)
         // -----------------------------------------------------------------
         console.log('\n--- Condition 7: Deleted Organization ---');
         execDb(`UPDATE organizations SET status = 'deleted' WHERE id = ${testOrgId};`);
 
         resAgents = await testProtectedEndpoint('/api/agents/');
-        assert(resAgents.status === 403, 'Deleted organization: GET /api/agents/ returns HTTP 403');
-        assert(resAgents.body.code === 'SUBSCRIPTION_EXPIRED', 'Deleted organization: Returns code SUBSCRIPTION_EXPIRED');
+        assert(resAgents.status === 401 || resAgents.status === 403, 'Deleted organization: GET /api/agents/ rejected with HTTP 401/403 (got ' + resAgents.status + ')');
 
-        // Restore organization status to active
+        // Restore organization status to active and re-authenticate (previous session invalidated on suspension)
         execDb(`UPDATE organizations SET status = 'active' WHERE id = ${testOrgId};`);
+        session = await loginUser(testEmail);
+        authHeader = { 'Cookie': session.cookieHeader, 'X-CSRF-Token': session.csrfToken };
 
         // -----------------------------------------------------------------
         // Condition 8: Canceled Paid Subscription with Future Period End
@@ -393,7 +395,7 @@ async function runStep2TestSuite() {
 
         // Re-login
         session = await loginUser(testEmail);
-        authHeader = { 'Cookie': session.cookieHeader };
+        authHeader = { 'Cookie': session.cookieHeader, 'X-CSRF-Token': session.csrfToken };
 
         // -----------------------------------------------------------------
         // Condition 15: Razorpay Webhook Functional (Independent of Session)
@@ -448,11 +450,17 @@ async function runStep2TestSuite() {
         execDb(`UPDATE organization_subscriptions SET status = 'expired' WHERE organization_id = ${testOrgId};`);
         execDb(`UPDATE bots SET status = 'active' WHERE id = ${testBotId};`);
 
-        const resChat = await requestRaw('POST', '/api/chat.php', {
+        const resChatUnauth = await requestRaw('POST', '/api/chat.php', {
             bot_id: testBotId,
             message: 'Hello'
         });
-        assert(resChat.status === 403, 'Public chat request for expired org bot rejected with HTTP 403 (got ' + resChat.status + ')');
+        assert(resChatUnauth.status === 401, 'Public chat request with bare bot_id and no key rejected with HTTP 401 (got ' + resChatUnauth.status + ')');
+
+        const resChat = await requestRaw('POST', '/api/chat.php', {
+            api_key: testBotApiKey,
+            message: 'Hello'
+        });
+        assert(resChat.status === 403, 'Public chat request with valid key for expired org bot rejected with HTTP 403 (got ' + resChat.status + ')');
         assert(resChat.body.error && resChat.body.error.includes('expired'), 'Error message indicates inactive or expired subscription');
 
     } finally {

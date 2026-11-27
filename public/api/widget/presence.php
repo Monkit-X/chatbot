@@ -3,19 +3,16 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit;
-}
 
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Database\Database;
 use App\Security\RateLimiter;
+use App\Security\WidgetSecurity;
+use App\Services\SystemSettingsService;
+
+WidgetSecurity::handlePreflight('GET, POST, OPTIONS', 'Content-Type');
+SystemSettingsService::enforceMaintenance(false);
 
 try {
     $rawInput = file_get_contents('php://input');
@@ -38,9 +35,9 @@ try {
         exit;
     }
 
-    // Rate limit per IP: max 120 presence pings per minute
+    // Rate limit per IP from centralized settings (default 120/min)
     $clientIp = RateLimiter::getClientIp();
-    RateLimiter::enforce('presence:' . $clientIp, 120, 60, true);
+    RateLimiter::enforce('presence:' . $clientIp, RateLimiter::limitFor('rate_limit_presence_rpm', 120), 60, true);
 
     $pdo = Database::getConnection();
 
@@ -65,6 +62,7 @@ try {
     }
 
     $botId = (int) $bot['bot_id'];
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'GET, POST, OPTIONS', 'Content-Type');
     $orgId = (int) $bot['organization_id'];
     $userAgent = substr(trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? '')), 0, 512);
     $currentUrl = substr($currentUrl, 0, 2048);

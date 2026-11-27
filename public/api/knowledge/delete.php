@@ -34,6 +34,8 @@ try {
         $input = [];
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $documentId = (int) ($input['document_id'] ?? 0);
 
     if ($documentId <= 0) {

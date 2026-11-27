@@ -21,8 +21,15 @@ try {
 
     SubscriptionEntitlementService::enforceFeatureAccess($db, $organizationId, 'automations');
 
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
+
     $input = json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) $input = [];
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
     $limit = (int)($input['limit'] ?? $_GET['limit'] ?? 50);
     $limit = max(1, min(100, $limit));
 

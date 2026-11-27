@@ -6,8 +6,9 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Logging\Logger;
 
-AdminAuth::requireLogin();
+AdminAuth::requireSuperAdmin();
 
 header('Content-Type: application/json');
 
@@ -77,6 +78,16 @@ try {
     ");
     $stmtRows->execute($params);
     $logs = $stmtRows->fetchAll();
+
+    foreach ($logs as &$log) {
+        if (!empty($log['metadata']) && is_string($log['metadata'])) {
+            $decoded = json_decode($log['metadata'], true);
+            if (is_array($decoded)) {
+                $log['metadata'] = json_encode(Logger::redact($decoded), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+        }
+    }
+    unset($log);
 
     $distinctActions = $pdo->query('SELECT DISTINCT action FROM audit_logs ORDER BY action ASC')->fetchAll(PDO::FETCH_COLUMN);
     $orgs = $pdo->query('SELECT id, name FROM organizations ORDER BY name ASC')->fetchAll();

@@ -1,158 +1,104 @@
 (() => {
     'use strict';
 
-    // State
-    let currentUser = null;
-    let currentOrg = null;
-    let currentUserRole = '';
-    let userPermissions = [];
-    let isSubmitting = false;
-    let currentTopTab = 'profile';
-    let currentSubTab = 'profile';
+    const HASH_ALIASES = {
+        profile: 'profile',
+        preferences: 'profile',
+        language: 'profile',
+        password: 'password',
+        workspace: 'workspace',
+        organization: 'workspace',
+        team: 'team',
+        notifications: 'notifications',
+        security: 'security',
+        privacy: 'privacy',
+        'delete-account': 'privacy',
+        activity: 'activity',
+        modules: 'modules',
+        billing: 'modules',
+        integrations: 'modules',
+        'api-access': 'modules',
+        aiprefs: 'modules',
+    };
 
-    // Elements
-    const toastContainer = document.getElementById('toastContainer');
-    const migrationNoticeBanner = document.getElementById('migrationNoticeBanner');
-    const migrationNoticeText = document.getElementById('migrationNoticeText');
+    const state = {
+        session: null,
+        user: null,
+        organization: null,
+        roleName: '',
+        roleId: 0,
+        permissions: [],
+        activeSection: 'profile',
+        profile: null,
+        orgSettings: null,
+        notifPreferences: null,
+        emailCooldownTimer: null,
+        loadedSections: new Set(),
+        modules: {},
+    };
 
-    // Forms
-    const formProfile = document.getElementById('formProfile');
-    const formSecurity = document.getElementById('formSecurity');
-    const formPreferences = document.getElementById('formPreferences');
-    const formLangRegion = document.getElementById('formLangRegion');
-    const formOrganization = document.getElementById('formOrganization');
-    const formNotifications = document.getElementById('formNotifications');
-    const formAiPrefs = document.getElementById('formAiPrefs');
+    function hasPermission(perm) {
+        return Array.isArray(state.permissions) && state.permissions.includes(perm);
+    }
 
-    // Buttons
-    const btnSaveProfile = document.getElementById('btnSaveProfile');
-    const btnChangePassword = document.getElementById('btnChangePassword');
-    const btnSavePreferences = document.getElementById('btnSavePreferences');
-    const btnSavePreferencesTop = document.getElementById('btnSavePreferencesTop');
-    const btnSaveLangRegion = document.getElementById('btnSaveLangRegion');
-    const btnSaveOrg = document.getElementById('btnSaveOrg');
-    const btnSaveNotifications = document.getElementById('btnSaveNotifications');
-    const btnSaveAiPrefs = document.getElementById('btnSaveAiPrefs');
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
 
-    // Inputs - Profile
-    const profileNameInput = document.getElementById('profileName');
-    const profileEmailInput = document.getElementById('profileEmail');
-    const profilePhoneCountry = document.getElementById('profilePhoneCountry');
-    const profilePhoneInput = document.getElementById('profilePhone');
-    const profileJobTitleInput = document.getElementById('profileJobTitle');
-    const profileAboutInput = document.getElementById('profileAbout');
-    const aboutCharCounter = document.getElementById('aboutCharCounter');
-    const profileRoleBadge = document.getElementById('profileRoleBadge');
-    const profileInitialsAvatar = document.getElementById('profileInitialsAvatar');
-    const profilePhotoInput = document.getElementById('profilePhotoInput');
-    const btnRemovePhoto = document.getElementById('btnRemovePhoto');
+    function getCsrfToken() {
+        if (typeof window.getCsrfToken === 'function' && window.getCsrfToken()) {
+            return window.getCsrfToken();
+        }
+        return (state.session && state.session.csrf_token) || '';
+    }
 
-    // Inputs - Security
-    const currentPasswordInput = document.getElementById('currentPassword');
-    const newPasswordInput = document.getElementById('newPassword');
-    const confirmPasswordInput = document.getElementById('confirmPassword');
-    const passwordStrengthWrap = document.getElementById('passwordStrengthWrap');
-    const passwordStrengthIndicator = document.getElementById('passwordStrengthIndicator');
+    function announceAria(message) {
+        const announcer = document.getElementById('settingsAriaAnnouncer');
+        if (!announcer) return;
+        announcer.textContent = '';
+        setTimeout(() => {
+            announcer.textContent = message;
+        }, 50);
+    }
 
-    // Inputs - Preferences
-    const prefDefaultDashboard = document.getElementById('prefDefaultDashboard');
-    const prefDefaultBot = document.getElementById('prefDefaultBot');
-    const prefLanguage = document.getElementById('prefLanguage');
-    const prefDateFormat = document.getElementById('prefDateFormat');
-    const prefTimezone = document.getElementById('prefTimezone');
-
-    // Inputs - Language & Region
-    const langSelect = document.getElementById('langSelect');
-    const regionDateFormat = document.getElementById('regionDateFormat');
-    const regionTimezone = document.getElementById('regionTimezone');
-
-    // Inputs - Organization
-    const orgNameInput = document.getElementById('orgName');
-    const orgSlugInput = document.getElementById('orgSlug');
-    const orgSupportEmailInput = document.getElementById('orgSupportEmail');
-    const orgWebsiteInput = document.getElementById('orgWebsite');
-    const orgTimezoneSelect = document.getElementById('orgTimezone');
-    const orgDateFormatSelect = document.getElementById('orgDateFormat');
-    const orgReadOnlyNotice = document.getElementById('orgReadOnlyNotice');
-    const orgActionsWrap = document.getElementById('orgActionsWrap');
-    const orgStatusBadge = document.getElementById('orgStatusBadge');
-
-    // Inputs - Notifications
-    const notifLeadAlerts = document.getElementById('notifLeadAlerts');
-    const notifConvAlerts = document.getElementById('notifConvAlerts');
-    const notifQuotaAlerts = document.getElementById('notifQuotaAlerts');
-    const notifSoundToggle = document.getElementById('notifSoundToggle');
-    const notifSoundTone = document.getElementById('notifSoundTone');
-    const btnTestSound = document.getElementById('btnTestSound');
-    const notifReadOnlyNotice = document.getElementById('notifReadOnlyNotice');
-    const notifActionsWrap = document.getElementById('notifActionsWrap');
-
-    // Inputs - AI Preferences
-    const aiPrefDefaultBot = document.getElementById('aiPrefDefaultBot');
-    const toggleStreaming = document.getElementById('toggleStreaming');
-    const toggleLeadQualify = document.getElementById('toggleLeadQualify');
-
-    // API Access & Copy
-    const publicWidgetKeyInput = document.getElementById('publicWidgetKeyInput');
-    const btnCopyWidgetKey = document.getElementById('btnCopyWidgetKey');
-
-    // Data & Privacy
-    const btnExportData = document.getElementById('btnExportData');
-    const btnTriggerDeleteAccount = document.getElementById('btnTriggerDeleteAccount');
-    const btnToggleGoogle = document.getElementById('btnToggleGoogle');
-
-    // Summary Elements
-    const topWebhooksCount = document.getElementById('topWebhooksCount');
-    const billingCardPlanName = document.getElementById('billingCardPlanName');
-    const billingCardPlanStatus = document.getElementById('billingCardPlanStatus');
-    const modulePlanName = document.getElementById('modulePlanName');
-    const modulePlanStatus = document.getElementById('modulePlanStatus');
-    const moduleTeamCount = document.getElementById('moduleTeamCount');
-    const moduleWebhooksCount = document.getElementById('moduleWebhooksCount');
-
-    /* ==========================================================================
-       TOAST NOTIFICATIONS
-       ========================================================================== */
     function showToast(message, type = 'success') {
-        if (!toastContainer) return;
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
 
         const toast = document.createElement('div');
         toast.className = `toast toast-${type}`;
         toast.setAttribute('role', 'status');
-
-        let iconSvg = '';
-        if (type === 'success') {
-            iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-        } else if (type === 'error') {
-            iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
-        } else if (type === 'warning') {
-            iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
-        } else {
-            iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
-        }
-
-        toast.innerHTML = `${iconSvg}<span>${escapeHtml(message)}</span>`;
-        toastContainer.appendChild(toast);
+        toast.textContent = message;
+        container.appendChild(toast);
 
         setTimeout(() => {
             toast.style.opacity = '0';
-            toast.style.transform = 'translateY(8px)';
-            toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
-            setTimeout(() => toast.remove(), 250);
+            toast.style.transition = 'opacity 0.2s ease';
+            setTimeout(() => toast.remove(), 220);
         }, 4000);
     }
     window.showToast = showToast;
 
-    function escapeHtml(str) {
-        if (!str) return '';
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
+    function showInlineStatus(elementId, message, isSuccess) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        el.textContent = message;
+        el.className = `form-status-msg ${isSuccess ? 'status-success' : 'status-error'}`;
+        if (!isSuccess) {
+            announceAria(message);
+        }
+        setTimeout(() => {
+            if (el.textContent === message) {
+                el.textContent = '';
+            }
+        }, 6000);
     }
 
-    /* ==========================================================================
-       BUTTON SPINNERS & FORM HELPERS
-       ========================================================================== */
     function setButtonLoading(button, isLoading, loadingText = 'Saving...') {
         if (!button) return;
         const textSpan = button.querySelector('.btn-text');
@@ -160,1138 +106,1249 @@
 
         button.disabled = isLoading;
         if (isLoading) {
-            if (textSpan) textSpan.dataset.originalText = textSpan.textContent;
+            if (textSpan && !textSpan.dataset.originalText) {
+                textSpan.dataset.originalText = textSpan.textContent;
+            }
             if (textSpan) textSpan.textContent = loadingText;
-            if (spinner) spinner.style.display = 'inline-block';
+            if (spinner) spinner.hidden = false;
         } else {
             if (textSpan && textSpan.dataset.originalText) {
                 textSpan.textContent = textSpan.dataset.originalText;
             }
-            if (spinner) spinner.style.display = 'none';
+            if (spinner) spinner.hidden = true;
         }
     }
 
-    function showInlineStatus(elementId, message, isSuccess) {
-        const el = document.getElementById(elementId);
-        if (!el) return;
-        el.textContent = message;
-        el.className = `form-status-msg ${isSuccess ? 'status-success' : 'status-error'}`;
-        setTimeout(() => {
-            el.textContent = '';
-        }, 5000);
+    function formatDateTime(value) {
+        if (!value) return '—';
+        const d = new Date(String(value).replace(' ', 'T') + (String(value).includes('T') || String(value).endsWith('Z') ? '' : ''));
+        if (Number.isNaN(d.getTime())) return String(value);
+        return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
     }
 
-    /* ==========================================================================
-       NAVIGATION: TOP TABS & SUBSECTIONS
-       Critical Requirement: Only the currently selected settings section is displayed.
-       ========================================================================== */
-    const TOP_TABS = {
-        profile: 'paneTopProfile',
-        organization: 'paneTopOrganization',
-        aiprefs: 'paneTopAiPrefs',
-        integrations: 'paneTopIntegrations',
-        notifications: 'paneTopNotifications',
-        security: 'paneTopSecurity',
-        billing: 'paneTopBilling'
-    };
-
-    const SUB_PANES = {
-        profile: 'subpaneProfile',
-        password: 'subpanePassword',
-        preferences: 'subpanePreferences',
-        language: 'subpaneLanguage',
-        connected: 'subpaneConnected',
-        'api-access': 'subpaneApiAccess',
-        privacy: 'subpanePrivacy',
-        'delete-account': 'subpaneDeleteAccount'
-    };
-
-    function switchTopTab(tabId, updateUrl = true) {
-        if (!TOP_TABS[tabId]) tabId = 'profile';
-        currentTopTab = tabId;
-
-        // 1. Update top nav buttons
-        document.querySelectorAll('.top-nav-btn[data-top-tab]').forEach(btn => {
-            const isActive = btn.dataset.topTab === tabId;
-            btn.classList.toggle('active', isActive);
-            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-        });
-
-        // 2. Hide all top panes and show only the target top pane
-        document.querySelectorAll('.top-pane').forEach(pane => {
-            const targetPaneId = TOP_TABS[tabId];
-            pane.classList.toggle('active', pane.id === targetPaneId);
-        });
-
-        // 3. If switching to profile, enforce that ONLY the active subsection is displayed
-        if (tabId === 'profile') {
-            switchSubTab(currentSubTab || 'profile', false);
-        }
-
-        // 4. Update URL hash
-        if (updateUrl && history.replaceState) {
-            const hash = tabId === 'profile' ? currentSubTab : tabId;
-            history.replaceState(null, null, '#' + hash);
-        }
+    function formatBytes(bytes) {
+        const n = Number(bytes);
+        if (!Number.isFinite(n) || n <= 0) return '0 B';
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(2)} MB`;
     }
 
-    function switchSubTab(subId, updateUrl = true) {
-        if (!SUB_PANES[subId]) subId = 'profile';
-        currentSubTab = subId;
+    async function apiFetch(url, options = {}) {
+        const method = (options.method || 'GET').toUpperCase();
+        const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+        const headers = {
+            Accept: 'application/json',
+            ...(options.headers || {}),
+        };
 
-        // Ensure top tab is profile
-        if (currentTopTab !== 'profile') {
-            switchTopTab('profile', false);
+        const csrf = getCsrfToken();
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+            if (csrf && !headers['X-CSRF-Token']) {
+                headers['X-CSRF-Token'] = csrf;
+            }
+            if (!isFormData && !headers['Content-Type']) {
+                headers['Content-Type'] = 'application/json';
+            }
         }
 
-        // 1. Update subnav buttons
-        document.querySelectorAll('.subnav-btn[data-sub]').forEach(btn => {
-            const isActive = btn.dataset.sub === subId;
-            btn.classList.toggle('active', isActive);
-            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-        });
-
-        // 2. CRITICAL: Hide all sub-panes and display ONLY the selected sub-pane
-        document.querySelectorAll('.sub-pane').forEach(pane => {
-            const targetSubPaneId = SUB_PANES[subId];
-            pane.classList.toggle('active', pane.id === targetSubPaneId);
-        });
-
-        // 3. Update URL hash
-        if (updateUrl && history.replaceState) {
-            history.replaceState(null, null, '#' + subId);
+        let body = options.body;
+        if (isFormData && csrf && !body.has('_csrf_token')) {
+            body.append('_csrf_token', csrf);
+        } else if (body && typeof body === 'object' && !isFormData && !(body instanceof Blob)) {
+            body = JSON.stringify(csrf && !body._csrf_token ? { ...body, _csrf_token: csrf } : body);
         }
+
+        const res = await fetch(url, {
+            ...options,
+            method,
+            credentials: 'same-origin',
+            cache: options.cache || 'no-store',
+            headers,
+            body,
+        });
+
+        let data = null;
+        try {
+            data = await res.json();
+        } catch (_) {
+            data = null;
+        }
+        return { res, data };
     }
-    window.navigateToSubTab = switchSubTab;
 
-    function initNavigation() {
-        // Top-level tab click events
-        document.querySelectorAll('.top-nav-btn[data-top-tab]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                e.preventDefault();
-                switchTopTab(btn.dataset.topTab);
-            });
-        });
-
-        // Subsection tab click events
-        document.querySelectorAll('.subnav-btn[data-sub]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                e.preventDefault();
-                switchSubTab(btn.dataset.sub);
-            });
-        });
-
-        // Handle initial URL hash or back/forward
-        function handleHash() {
-            const rawHash = (window.location.hash || '').replace('#', '').trim();
-            if (!rawHash) {
-                // Default: Profile & Account -> Profile Information ONLY
-                switchTopTab('profile', false);
-                switchSubTab('profile', false);
+    function openConfirmDialog({ title, message, confirmText = 'Confirm', danger = true }) {
+        return new Promise((resolve) => {
+            const dialog = document.getElementById('dialogConfirmAction');
+            const titleEl = document.getElementById('confirmDialogTitle');
+            const msgEl = document.getElementById('confirmDialogMessage');
+            const btnProceed = document.getElementById('btnConfirmDialogProceed');
+            if (!dialog || typeof dialog.showModal !== 'function') {
+                resolve(false);
                 return;
             }
 
-            if (SUB_PANES[rawHash]) {
-                switchSubTab(rawHash, false);
-            } else if (TOP_TABS[rawHash]) {
-                switchTopTab(rawHash, false);
-            } else {
-                switchTopTab('profile', false);
-                switchSubTab('profile', false);
+            if (titleEl) titleEl.textContent = title || 'Confirm Action';
+            if (msgEl) msgEl.textContent = message || 'Are you sure?';
+            if (btnProceed) {
+                btnProceed.textContent = confirmText;
+                btnProceed.className = danger ? 'btn btn-danger btn-sm' : 'btn btn-primary btn-sm';
             }
-        }
 
-        window.addEventListener('hashchange', handleHash);
-        handleHash();
+            dialog.returnValue = '';
+            const onClose = () => {
+                dialog.removeEventListener('close', onClose);
+                const result = dialog.returnValue === 'confirm';
+                dialog.returnValue = '';
+                resolve(result);
+            };
+            dialog.addEventListener('close', onClose);
+            dialog.showModal();
+        });
     }
 
-    /* ==========================================================================
-       PASSWORD VISIBILITY & STRENGTH
-       ========================================================================== */
-    function initPasswordControls() {
-        document.querySelectorAll('.btn-toggle-password').forEach(btn => {
+    function renderPagination(containerId, pagination, onPageChange) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        if (!pagination || pagination.total_pages <= 1) {
+            container.innerHTML = pagination && pagination.total > 0
+                ? `<span>Showing ${pagination.total} record${pagination.total === 1 ? '' : 's'}</span>`
+                : '';
+            return;
+        }
+
+        const page = Number(pagination.page) || 1;
+        const totalPages = Number(pagination.total_pages) || 1;
+        const total = Number(pagination.total) || 0;
+
+        container.innerHTML = `
+            <span>Page ${page} of ${totalPages} (${total} total)</span>
+            <div class="pagination-controls">
+                <button type="button" class="btn btn-outline btn-sm" data-pg="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Previous</button>
+                <button type="button" class="btn btn-outline btn-sm" data-pg="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>Next</button>
+            </div>
+        `;
+        container.querySelectorAll('button[data-pg]').forEach((btn) => {
             btn.addEventListener('click', () => {
-                const targetId = btn.dataset.target;
-                const input = document.getElementById(targetId);
-                if (!input) return;
-
-                const isPassword = input.type === 'password';
-                input.type = isPassword ? 'text' : 'password';
-
-                btn.innerHTML = isPassword
-                    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`
-                    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+                const next = Number(btn.dataset.pg);
+                if (next >= 1 && next <= totalPages) {
+                    onPageChange(next);
+                }
             });
         });
-
-        if (newPasswordInput && passwordStrengthWrap && passwordStrengthIndicator) {
-            newPasswordInput.addEventListener('input', () => {
-                const val = newPasswordInput.value;
-                if (!val) {
-                    passwordStrengthWrap.style.display = 'none';
-                    return;
-                }
-
-                passwordStrengthWrap.style.display = 'block';
-                let score = 0;
-                if (val.length >= 8) score++;
-                if (/[A-Z]/.test(val) && /[a-z]/.test(val)) score++;
-                if (/[0-9]/.test(val) || /[^A-Za-z0-9]/.test(val)) score++;
-
-                passwordStrengthIndicator.className = 'strength-meter';
-                if (score <= 1) {
-                    passwordStrengthIndicator.classList.add('strength-weak');
-                } else if (score === 2) {
-                    passwordStrengthIndicator.classList.add('strength-medium');
-                } else {
-                    passwordStrengthIndicator.classList.add('strength-strong');
-                }
-            });
-        }
     }
 
     /* ==========================================================================
-       SESSION & PERMISSIONS BOOTSTRAP
+       ACCESSIBLE CLIENT-SIDE VALIDATION SYNC (:user-invalid + ARIA)
+       ========================================================================== */
+    function initAriaValidationSync() {
+        const supportsUserInvalid = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('selector(:user-invalid)');
+        const dirty = new WeakSet();
+
+        const syncField = (el, onBlur = false) => {
+            if (!el || !el.matches || !el.matches('input, select, textarea')) return;
+            if (!el.willValidate) return;
+            const valid = el.validity.valid;
+            if (!supportsUserInvalid && (onBlur || dirty.has(el))) {
+                el.classList.toggle('user-invalid-fallback', !valid);
+            }
+            const showInvalid = !valid && (supportsUserInvalid ? el.matches(':user-invalid') : (onBlur || dirty.has(el)));
+            el.setAttribute('aria-invalid', showInvalid ? 'true' : 'false');
+            const errId = el.dataset.error;
+            if (errId) {
+                const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter((x) => x && x !== errId);
+                if (showInvalid) ids.push(errId);
+                if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+                else el.removeAttribute('aria-describedby');
+            }
+        };
+
+        document.querySelectorAll('.settings-page input, .settings-page select, .settings-page textarea').forEach((el) => {
+            el.setAttribute('aria-invalid', 'false');
+        });
+        document.addEventListener('blur', (e) => {
+            dirty.add(e.target);
+            syncField(e.target, true);
+        }, true);
+        document.addEventListener('input', (e) => {
+            if (e.target.hasAttribute('aria-invalid')) syncField(e.target, false);
+        });
+        document.addEventListener('invalid', (e) => {
+            dirty.add(e.target);
+            syncField(e.target, true);
+        }, true);
+    }
+
+    /* ==========================================================================
+       NAVIGATION & LIVE SEARCH
+       ========================================================================== */
+    function switchSection(sectionId, updateHash = true) {
+        const normalized = HASH_ALIASES[sectionId] || 'profile';
+        state.activeSection = normalized;
+
+        document.querySelectorAll('.settings-nav-btn[data-section]').forEach((btn) => {
+            const active = btn.dataset.section === normalized;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        const mobileSelect = document.getElementById('mobileCategorySelect');
+        if (mobileSelect && mobileSelect.value !== normalized) {
+            mobileSelect.value = normalized;
+        }
+
+        document.querySelectorAll('.settings-section').forEach((panel) => {
+            panel.hidden = panel.id !== `section-${normalized}`;
+        });
+
+        if (updateHash && window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', `#${normalized}`);
+        }
+
+        onSectionActivated(normalized);
+    }
+
+    function onSectionActivated(section) {
+        if (section === 'team' && !state.loadedSections.has('team') && state.modules.loadTeam) {
+            state.loadedSections.add('team');
+            state.modules.loadTeam();
+        } else if (section === 'security' && !state.loadedSections.has('security') && state.modules.loadSecurity) {
+            state.loadedSections.add('security');
+            state.modules.loadSecurity();
+        } else if (section === 'privacy' && !state.loadedSections.has('privacy') && state.modules.loadPrivacy) {
+            state.loadedSections.add('privacy');
+            state.modules.loadPrivacy();
+        } else if (section === 'activity' && !state.loadedSections.has('activity') && state.modules.loadActivity) {
+            state.loadedSections.add('activity');
+            state.modules.loadActivity();
+        }
+    }
+
+    function initNavigationAndSearch() {
+        document.querySelectorAll('.settings-nav-btn[data-section]').forEach((btn) => {
+            btn.addEventListener('click', () => switchSection(btn.dataset.section, true));
+        });
+
+        const mobileSelect = document.getElementById('mobileCategorySelect');
+        if (mobileSelect) {
+            mobileSelect.addEventListener('change', () => switchSection(mobileSelect.value, true));
+        }
+
+        const searchInput = document.getElementById('settingsSearchInput');
+        const emptyNotice = document.getElementById('settingsSearchEmpty');
+        if (searchInput) {
+            searchInput.addEventListener('input', () => {
+                const q = searchInput.value.trim().toLowerCase();
+                let visibleCount = 0;
+                document.querySelectorAll('.settings-nav-btn[data-section]').forEach((btn) => {
+                    const text = (btn.textContent + ' ' + (btn.dataset.keywords || '')).toLowerCase();
+                    const match = !q || text.includes(q);
+                    btn.hidden = !match;
+                    if (match) visibleCount++;
+                });
+                if (emptyNotice) {
+                    emptyNotice.hidden = visibleCount > 0;
+                }
+            });
+        }
+
+        const applyHash = () => {
+            const raw = (window.location.hash || '').replace('#', '').trim().toLowerCase();
+            const target = HASH_ALIASES[raw] || 'profile';
+            switchSection(target, false);
+            if (raw === 'delete-account') {
+                const delCard = document.getElementById('privacyDeleteCard');
+                if (delCard) setTimeout(() => delCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+            }
+        };
+
+        window.addEventListener('hashchange', applyHash);
+        applyHash();
+    }
+
+    /* ==========================================================================
+       SESSION BOOTSTRAP
        ========================================================================== */
     async function loadSession() {
         try {
-            const res = await fetch('/api/auth/session.php', {
-                method: 'GET',
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: { 'Accept': 'application/json' }
-            });
+            let data = null;
+            if (typeof window.__getSaasSession === 'function') {
+                data = await window.__getSaasSession();
+            } else {
+                const out = await apiFetch('/api/auth/session.php');
+                if (!out.res.ok) throw new Error('Unauthenticated');
+                data = out.data;
+            }
 
-            if (!res.ok) {
+            if (!data || !data.success || data.authenticated === false || !data.user) {
                 window.location.replace('/login/');
                 return false;
             }
 
-            const data = await res.json();
-            if (!data.success || !data.authenticated) {
-                window.location.replace('/login/');
-                return false;
-            }
+            state.session = data;
+            state.user = data.user;
+            state.organization = data.organization || {};
+            state.roleName = data.role && data.role.name ? String(data.role.name) : '';
+            state.roleId = data.role && data.role.id ? Number(data.role.id) : 0;
+            state.permissions = Array.isArray(data.permissions) ? data.permissions : [];
 
-            currentUser = data.user;
-            currentOrg = data.organization;
-            currentUserRole = data.role ? (typeof data.role === 'object' ? data.role.name : data.role) : '';
-            userPermissions = Array.isArray(data.permissions) ? data.permissions : [];
+            const lockWs = document.getElementById('navLockWorkspace');
+            if (lockWs) lockWs.hidden = hasPermission('settings.view');
 
-            // Apply RBAC permissions to Organization and Notification sections
-            const canManage = userPermissions.includes('settings.manage');
-
-            if (!canManage) {
-                if (orgReadOnlyNotice) orgReadOnlyNotice.style.display = 'flex';
-                if (notifReadOnlyNotice) notifReadOnlyNotice.style.display = 'flex';
-                if (orgActionsWrap) orgActionsWrap.style.display = 'none';
-                if (notifActionsWrap) notifActionsWrap.style.display = 'none';
-
-                [orgNameInput, orgSupportEmailInput, orgWebsiteInput, orgTimezoneSelect, orgDateFormatSelect].forEach(input => {
-                    if (input) {
-                        input.disabled = true;
-                        input.classList.add('input-readonly');
-                    }
-                });
-
-                [notifLeadAlerts, notifConvAlerts, notifQuotaAlerts].forEach(toggle => {
-                    if (toggle) toggle.disabled = true;
-                });
-            }
+            const lockAct = document.getElementById('navLockActivity');
+            if (lockAct) lockAct.hidden = hasPermission('activity.view');
 
             return true;
-        } catch (e) {
-            console.error('Session loading failed:', e);
+        } catch (err) {
+            console.error('Settings session check failed:', err);
             window.location.replace('/login/');
             return false;
         }
     }
 
     /* ==========================================================================
-       API LOADER: PROFILE
+       MODULE 2: ACCOUNT, PROFILE, AVATAR, EMAIL OTP, PHONE & PASSWORD
        ========================================================================== */
-    function updateAvatarInitials(name) {
-        if (!profileInitialsAvatar) return;
-        const initials = (name || 'User')
-            .trim()
-            .split(/\s+/)
-            .map(n => n[0])
-            .join('')
-            .toUpperCase()
-            .slice(0, 2);
+    function renderAvatar(profile) {
+        const initialsEl = document.getElementById('profileAvatarInitials');
+        const imgEl = document.getElementById('profileAvatarImg');
+        const btnRemove = document.getElementById('btnRemoveAvatar');
 
-        const span = profileInitialsAvatar.querySelector('span:first-child');
-        if (span) span.textContent = initials || 'U';
+        const name = (profile && profile.name) || (state.user && state.user.name) || 'User';
+        const initials = typeof window.getInitials === 'function'
+            ? window.getInitials(name)
+            : name.trim().slice(0, 2).toUpperCase();
+
+        if (initialsEl) initialsEl.textContent = initials;
+
+        if (profile && profile.has_uploaded_avatar && profile.avatar_url && imgEl) {
+            imgEl.src = `${profile.avatar_url}?t=${Date.now()}`;
+            imgEl.hidden = false;
+            if (initialsEl) initialsEl.hidden = true;
+            if (btnRemove) btnRemove.disabled = false;
+        } else {
+            if (imgEl) {
+                imgEl.src = '';
+                imgEl.hidden = true;
+            }
+            if (initialsEl) initialsEl.hidden = false;
+            if (btnRemove) btnRemove.disabled = true;
+        }
+    }
+
+    function applyProfileToUI(p) {
+        state.profile = p;
+        const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val ?? '';
+        };
+
+        setVal('profileName', p.name || '');
+        setVal('profileJobTitle', p.job_title || '');
+        setVal('profileLanguage', p.preferred_language || 'en');
+        setVal('profileTimezone', p.preferred_timezone || '');
+        setVal('profileBio', p.bio || '');
+        setVal('profilePhoneInput', p.phone || '');
+
+        const bioCounter = document.getElementById('bioCharCounter');
+        if (bioCounter) bioCounter.textContent = `${(p.bio || '').length}/500`;
+
+        const roleBadge = document.getElementById('profileRoleBadge');
+        if (roleBadge) roleBadge.textContent = p.role_name || state.roleName || 'Member';
+
+        const createdEl = document.getElementById('profileCreatedAt');
+        if (createdEl) createdEl.textContent = formatDateTime(p.created_at);
+
+        const lastLoginEl = document.getElementById('profileLastLoginAt');
+        if (lastLoginEl) lastLoginEl.textContent = formatDateTime(p.last_login_at);
+
+        const currentEmailEl = document.getElementById('profileCurrentEmail');
+        if (currentEmailEl) currentEmailEl.textContent = p.email || '';
+
+        const pendingBadge = document.getElementById('emailPendingBadge');
+        const pendingNotice = document.getElementById('pendingEmailNotice');
+        const pendingAddr = document.getElementById('pendingEmailAddress');
+        if (p.pending_email) {
+            if (pendingBadge) pendingBadge.hidden = false;
+            if (pendingNotice) pendingNotice.hidden = false;
+            if (pendingAddr) pendingAddr.textContent = p.pending_email;
+            const panel = document.getElementById('emailChangePanel');
+            const toggleBtn = document.getElementById('btnToggleEmailChangeForm');
+            if (panel) panel.hidden = false;
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+        } else {
+            if (pendingBadge) pendingBadge.hidden = true;
+            if (pendingNotice) pendingNotice.hidden = true;
+        }
+
+        const phoneBadge = document.getElementById('phoneVerifyBadge');
+        if (phoneBadge) {
+            if (!p.phone) {
+                phoneBadge.className = 'badge-status-pill badge-neutral';
+                phoneBadge.textContent = 'No Phone Saved';
+            } else if (p.phone_verified) {
+                phoneBadge.className = 'badge-status-pill badge-success';
+                phoneBadge.textContent = 'Verified';
+            } else {
+                phoneBadge.className = 'badge-status-pill badge-warning';
+                phoneBadge.textContent = 'Saved (Unverified)';
+            }
+        }
+
+        renderAvatar(p);
     }
 
     async function loadProfile() {
         try {
-            const res = await fetch('/api/settings/profile.php', {
-                method: 'GET',
-                credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' }
+            const { res, data } = await apiFetch('/api/settings/profile.php');
+            if (!res.ok || !data || !data.success) {
+                throw new Error((data && data.error) || 'Failed to load profile.');
+            }
+            applyProfileToUI(data.profile);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function initProfileForms() {
+        const bioInput = document.getElementById('profileBio');
+        const bioCounter = document.getElementById('bioCharCounter');
+        if (bioInput && bioCounter) {
+            bioInput.addEventListener('input', () => {
+                bioCounter.textContent = `${bioInput.value.length}/500`;
             });
+        }
 
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || 'Failed to load profile.');
-            }
-
-            const p = data.profile;
-            if (profileNameInput) profileNameInput.value = p.name || '';
-            if (profileEmailInput) profileEmailInput.value = p.email || '';
-            if (profileRoleBadge) profileRoleBadge.textContent = p.role_name || currentUserRole || 'Owner';
-
-            updateAvatarInitials(p.name);
-
-            // Restore extra profile fields from localStorage if saved
-            const savedExtra = localStorage.getItem('user_profile_meta_' + (p.id || 'default'));
-            if (savedExtra) {
-                try {
-                    const parsed = JSON.parse(savedExtra);
-                    if (profilePhoneInput && parsed.phone) profilePhoneInput.value = parsed.phone;
-                    if (profilePhoneCountry && parsed.phoneCountry) profilePhoneCountry.value = parsed.phoneCountry;
-                    if (profileJobTitleInput && parsed.jobTitle) profileJobTitleInput.value = parsed.jobTitle;
-                    if (profileAboutInput && parsed.about) {
-                        profileAboutInput.value = parsed.about;
-                        if (aboutCharCounter) aboutCharCounter.textContent = `${parsed.about.length}/500`;
-                    }
-                } catch (e) {
-                    console.warn('Failed parsing saved profile meta:', e);
+        // Avatar upload
+        const avatarInput = document.getElementById('profileAvatarInput');
+        if (avatarInput) {
+            avatarInput.addEventListener('change', async () => {
+                const file = avatarInput.files && avatarInput.files[0];
+                if (!file) return;
+                if (file.size > 2 * 1024 * 1024) {
+                    showInlineStatus('avatarStatusMsg', 'File exceeds 2MB limit.', false);
+                    avatarInput.value = '';
+                    return;
                 }
-            }
+                const fd = new FormData();
+                fd.append('avatar', file);
+                try {
+                    const { res, data } = await apiFetch('/api/settings/profile/avatar.php', {
+                        method: 'POST',
+                        body: fd,
+                    });
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Avatar upload failed.');
+                    }
+                    applyProfileToUI(data.profile);
+                    showToast('Profile avatar uploaded.', 'success');
+                    showInlineStatus('avatarStatusMsg', 'Uploaded', true);
+                } catch (err) {
+                    showInlineStatus('avatarStatusMsg', err.message, false);
+                    showToast(err.message, 'error');
+                } finally {
+                    avatarInput.value = '';
+                }
+            });
+        }
 
-            // Restore photo if previously uploaded
-            const savedAvatar = localStorage.getItem('user_avatar_img_' + (p.id || 'default'));
-            if (savedAvatar && profileInitialsAvatar) {
-                profileInitialsAvatar.style.backgroundImage = `url(${savedAvatar})`;
-                const span = profileInitialsAvatar.querySelector('span:first-child');
-                if (span) span.style.display = 'none';
-            }
+        // Avatar removal
+        const btnRemoveAvatar = document.getElementById('btnRemoveAvatar');
+        if (btnRemoveAvatar) {
+            btnRemoveAvatar.addEventListener('click', async () => {
+                try {
+                    const { res, data } = await apiFetch('/api/settings/profile/avatar.php', {
+                        method: 'DELETE',
+                    });
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to remove avatar.');
+                    }
+                    applyProfileToUI(data.profile);
+                    showToast('Profile avatar removed.', 'info');
+                } catch (err) {
+                    showToast(err.message, 'error');
+                }
+            });
+        }
 
-        } catch (e) {
-            showToast('Unable to load profile information: ' + e.message, 'error');
+        // Profile update
+        const formProfile = document.getElementById('formProfile');
+        const btnSaveProfile = document.getElementById('btnSaveProfile');
+        if (formProfile) {
+            formProfile.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const name = (document.getElementById('profileName').value || '').trim();
+                if (name.length < 2 || name.length > 100) {
+                    showInlineStatus('profileStatusMsg', 'Full name must be 2–100 characters.', false);
+                    document.getElementById('profileName').focus();
+                    return;
+                }
+
+                setButtonLoading(btnSaveProfile, true, 'Saving...');
+                try {
+                    const payload = {
+                        name,
+                        job_title: (document.getElementById('profileJobTitle').value || '').trim(),
+                        bio: (document.getElementById('profileBio').value || '').trim(),
+                        preferred_language: document.getElementById('profileLanguage').value || 'en',
+                        preferred_timezone: document.getElementById('profileTimezone').value || '',
+                    };
+                    const { res, data } = await apiFetch('/api/settings/profile/update.php', {
+                        method: 'POST',
+                        body: payload,
+                    });
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Profile update failed.');
+                    }
+                    applyProfileToUI(data.profile);
+                    const topName = document.getElementById('userName');
+                    if (topName) topName.textContent = data.profile.name;
+                    if (typeof window.refreshSharedTopbar === 'function') {
+                        window.refreshSharedTopbar();
+                    }
+                    showToast('Profile saved.', 'success');
+                    showInlineStatus('profileStatusMsg', 'Saved successfully', true);
+                } catch (err) {
+                    showToast(err.message, 'error');
+                    showInlineStatus('profileStatusMsg', err.message, false);
+                } finally {
+                    setButtonLoading(btnSaveProfile, false);
+                }
+            });
+        }
+
+        // Email Change Toggle & 2-Step OTP
+        const btnToggleEmail = document.getElementById('btnToggleEmailChangeForm');
+        const emailPanel = document.getElementById('emailChangePanel');
+        if (btnToggleEmail && emailPanel) {
+            btnToggleEmail.addEventListener('click', () => {
+                const open = emailPanel.hidden;
+                emailPanel.hidden = !open;
+                btnToggleEmail.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+        }
+
+        const formReqEmail = document.getElementById('formRequestEmailChange');
+        const btnReqOtp = document.getElementById('btnRequestEmailOtp');
+        if (formReqEmail) {
+            formReqEmail.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const newEmail = (document.getElementById('newEmailInput').value || '').trim();
+                const pwEl = document.getElementById('emailChangePassword');
+                const currentPassword = pwEl.value || '';
+                if (!newEmail || !currentPassword) {
+                    showInlineStatus('emailChangeStatusMsg', 'New email and current password are required.', false);
+                    return;
+                }
+
+                setButtonLoading(btnReqOtp, true, 'Sending...');
+                try {
+                    const { res, data } = await apiFetch('/api/settings/profile/request-email-change.php', {
+                        method: 'POST',
+                        body: { new_email: newEmail, current_password: currentPassword },
+                    });
+                    pwEl.value = '';
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to request verification code.');
+                    }
+                    const pendingNotice = document.getElementById('pendingEmailNotice');
+                    const pendingAddr = document.getElementById('pendingEmailAddress');
+                    const pendingBadge = document.getElementById('emailPendingBadge');
+                    if (pendingAddr) pendingAddr.textContent = data.pending_email;
+                    if (pendingNotice) pendingNotice.hidden = false;
+                    if (pendingBadge) pendingBadge.hidden = false;
+
+                    startEmailCooldown(Number(data.cooldown_seconds) || 60);
+                    showToast(data.message || 'Verification code issued.', 'success');
+                    showInlineStatus('emailChangeStatusMsg', '6-digit code sent. Check your new inbox.', true);
+                    document.getElementById('emailOtpInput').focus();
+                } catch (err) {
+                    showToast(err.message, 'error');
+                    showInlineStatus('emailChangeStatusMsg', err.message, false);
+                } finally {
+                    setButtonLoading(btnReqOtp, false);
+                }
+            });
+        }
+
+        const formVerifyEmail = document.getElementById('formVerifyEmailChange');
+        const btnVerifyOtp = document.getElementById('btnVerifyEmailOtp');
+        if (formVerifyEmail) {
+            formVerifyEmail.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const otpEl = document.getElementById('emailOtpInput');
+                const otp = (otpEl.value || '').trim();
+                if (!/^\d{6}$/.test(otp)) {
+                    showInlineStatus('emailChangeStatusMsg', 'Enter a valid 6-digit numeric code.', false);
+                    otpEl.focus();
+                    return;
+                }
+
+                setButtonLoading(btnVerifyOtp, true, 'Verifying...');
+                try {
+                    const { res, data } = await apiFetch('/api/settings/profile/verify-email-change.php', {
+                        method: 'POST',
+                        body: { otp_code: otp },
+                    });
+                    otpEl.value = '';
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Verification failed.');
+                    }
+                    applyProfileToUI(data.profile);
+                    if (typeof window.__getSaasSession === 'function') {
+                        window.__getSaasSession(true).catch(() => {});
+                    }
+                    showToast('Email address updated cleanly.', 'success');
+                    showInlineStatus('emailChangeStatusMsg', 'Email verified and updated.', true);
+                } catch (err) {
+                    otpEl.value = '';
+                    showToast(err.message, 'error');
+                    showInlineStatus('emailChangeStatusMsg', err.message, false);
+                } finally {
+                    setButtonLoading(btnVerifyOtp, false);
+                }
+            });
+        }
+
+        // Phone form
+        const formPhone = document.getElementById('formPhone');
+        const btnSavePhone = document.getElementById('btnSavePhone');
+        const btnClearPhone = document.getElementById('btnClearPhone');
+        const btnVerifySms = document.getElementById('btnVerifyPhoneSms');
+
+        async function savePhoneNumber(value) {
+            setButtonLoading(btnSavePhone, true, 'Saving...');
+            try {
+                const { res, data } = await apiFetch('/api/settings/profile/phone.php', {
+                    method: 'POST',
+                    body: { phone: value },
+                });
+                if (!res.ok || !data || !data.success) {
+                    throw new Error((data && data.error) || 'Failed to update phone number.');
+                }
+                applyProfileToUI(data.profile);
+                showToast(value ? 'Phone number saved (unverified).' : 'Phone number cleared.', 'success');
+                showInlineStatus('phoneStatusMsg', value ? 'Saved (SMS verification unavailable)' : 'Phone cleared', true);
+            } catch (err) {
+                showToast(err.message, 'error');
+                showInlineStatus('phoneStatusMsg', err.message, false);
+            } finally {
+                setButtonLoading(btnSavePhone, false);
+            }
+        }
+
+        if (formPhone) {
+            formPhone.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const val = (document.getElementById('profilePhoneInput').value || '').trim();
+                if (val && !/^\+[1-9]\d{6,14}$/.test(val)) {
+                    showInlineStatus('phoneStatusMsg', 'Use E.164 format (e.g. +919876543210).', false);
+                    return;
+                }
+                savePhoneNumber(val);
+            });
+        }
+
+        if (btnClearPhone) {
+            btnClearPhone.addEventListener('click', () => {
+                document.getElementById('profilePhoneInput').value = '';
+                savePhoneNumber('');
+            });
+        }
+
+        if (btnVerifySms) {
+            btnVerifySms.addEventListener('click', async () => {
+                try {
+                    const { res, data } = await apiFetch('/api/settings/profile/phone.php', {
+                        method: 'POST',
+                        body: { action: 'request_verification' },
+                    });
+                    const msg = (data && data.error) || `SMS verification unavailable (${res.status}).`;
+                    showInlineStatus('phoneStatusMsg', msg, false);
+                    showToast(msg, 'warning');
+                } catch (err) {
+                    showToast(err.message, 'error');
+                }
+            });
+        }
+    }
+
+    function startEmailCooldown(seconds) {
+        if (state.emailCooldownTimer) clearInterval(state.emailCooldownTimer);
+        const msgEl = document.getElementById('emailRequestCooldownMsg');
+        const btn = document.getElementById('btnRequestEmailOtp');
+        let remaining = seconds;
+        const tick = () => {
+            if (remaining <= 0) {
+                clearInterval(state.emailCooldownTimer);
+                state.emailCooldownTimer = null;
+                if (btn) btn.disabled = false;
+                if (msgEl) msgEl.textContent = '';
+                return;
+            }
+            if (btn) btn.disabled = true;
+            if (msgEl) msgEl.textContent = `Resend available in ${remaining}s`;
+            remaining--;
+        };
+        tick();
+        state.emailCooldownTimer = setInterval(tick, 1000);
+    }
+
+    function initPasswordForm() {
+        document.querySelectorAll('.btn-toggle-password').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const target = document.getElementById(btn.dataset.target);
+                if (!target) return;
+                const showing = target.type === 'text';
+                target.type = showing ? 'password' : 'text';
+                btn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+                btn.textContent = showing ? 'Show' : 'Hide';
+            });
+        });
+
+        const newPw = document.getElementById('newPassword');
+        const strengthWrap = document.getElementById('passwordStrengthWrap');
+        const strengthBar = document.getElementById('passwordStrengthIndicator');
+        if (newPw && strengthWrap && strengthBar) {
+            newPw.addEventListener('input', () => {
+                const v = newPw.value;
+                if (!v) {
+                    strengthWrap.hidden = true;
+                    return;
+                }
+                strengthWrap.hidden = false;
+                let score = 0;
+                if (v.length >= 8) score++;
+                if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score++;
+                if (/\d/.test(v) || /[^A-Za-z0-9]/.test(v)) score++;
+                strengthBar.className = 'strength-meter ' + (score <= 1 ? 'strength-weak' : score === 2 ? 'strength-medium' : 'strength-strong');
+            });
+        }
+
+        const form = document.getElementById('formSecurity');
+        const btn = document.getElementById('btnChangePassword');
+        if (form) {
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const cur = document.getElementById('currentPassword');
+                const np = document.getElementById('newPassword');
+                const cp = document.getElementById('confirmPassword');
+
+                if (!cur.value || np.value.length < 8 || np.value !== cp.value || np.value === cur.value) {
+                    const errMsg = !cur.value
+                        ? 'Current password is required.'
+                        : np.value.length < 8
+                            ? 'New password must be at least 8 characters.'
+                            : np.value !== cp.value
+                                ? 'New password and confirmation do not match.'
+                                : 'New password must differ from current password.';
+                    showInlineStatus('securityStatusMsg', errMsg, false);
+                    return;
+                }
+
+                setButtonLoading(btn, true, 'Updating...');
+                try {
+                    const { res, data } = await apiFetch('/api/settings/security/change-password.php', {
+                        method: 'POST',
+                        body: {
+                            current_password: cur.value,
+                            new_password: np.value,
+                            confirm_password: cp.value,
+                        },
+                    });
+                    form.reset();
+                    if (strengthWrap) strengthWrap.hidden = true;
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to update password.');
+                    }
+                    showToast(data.message || 'Password updated.', 'success');
+                    showInlineStatus('securityStatusMsg', 'Password updated successfully.', true);
+                } catch (err) {
+                    form.reset();
+                    if (strengthWrap) strengthWrap.hidden = true;
+                    showToast(err.message, 'error');
+                    showInlineStatus('securityStatusMsg', err.message, false);
+                } finally {
+                    setButtonLoading(btn, false);
+                }
+            });
         }
     }
 
     /* ==========================================================================
-       API LOADER: ORGANIZATION SETTINGS
+       MODULE 1: GENERAL & WORKSPACE SETTINGS
        ========================================================================== */
+    function renderOrgLogo(settings) {
+        const fallback = document.getElementById('orgLogoFallbackText');
+        const img = document.getElementById('orgLogoImg');
+        const btnRemove = document.getElementById('btnRemoveOrgLogo');
+        const canManage = hasPermission('settings.manage');
+
+        const initials = ((settings && settings.name) || 'ORG').trim().slice(0, 3).toUpperCase();
+        if (fallback) fallback.textContent = initials;
+
+        if (settings && settings.has_logo && settings.logo_url && img) {
+            img.src = `${settings.logo_url}?t=${Date.now()}`;
+            img.hidden = false;
+            if (fallback) fallback.hidden = true;
+            if (btnRemove) btnRemove.disabled = !canManage;
+        } else {
+            if (img) {
+                img.src = '';
+                img.hidden = true;
+            }
+            if (fallback) fallback.hidden = false;
+            if (btnRemove) btnRemove.disabled = true;
+        }
+    }
+
+    function applyOrganizationToUI(s) {
+        state.orgSettings = s;
+        const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val ?? '';
+        };
+        setVal('orgName', s.name || '');
+        setVal('orgSlug', s.slug || '');
+        setVal('orgSupportEmail', s.support_email || '');
+        setVal('orgBillingEmail', s.billing_email || '');
+        setVal('orgWebsite', s.website || '');
+        setVal('orgIndustry', s.industry || '');
+        setVal('orgCompanySize', s.company_size || '');
+        setVal('orgTimezone', s.timezone || 'UTC');
+        setVal('orgDateFormat', s.date_format || 'YYYY-MM-DD');
+        setVal('orgLocale', s.locale || 'en-US');
+        setVal('orgCurrency', s.currency || 'USD');
+        setVal('orgBrandColorHex', s.brand_primary_color || '');
+        setVal('orgBrandColorPicker', /^#[0-9a-fA-F]{6}$/.test(s.brand_primary_color || '') ? s.brand_primary_color : '#6d28d9');
+        setVal('orgBusinessDescription', s.business_description || '');
+
+        const descCounter = document.getElementById('orgDescCounter');
+        if (descCounter) descCounter.textContent = `${(s.business_description || '').length}/500`;
+
+        const statusBadge = document.getElementById('orgStatusBadge');
+        if (statusBadge) statusBadge.textContent = (s.status || 'active').toUpperCase();
+
+        renderOrgLogo(s);
+    }
+
     async function loadOrganizationSettings() {
-        if (!userPermissions.includes('settings.view')) {
+        const noViewNotice = document.getElementById('orgNoViewNotice');
+        const readOnlyNotice = document.getElementById('orgReadOnlyNotice');
+        const bodyWrap = document.getElementById('workspaceBodyWrap');
+        const actionsWrap = document.getElementById('orgActionsWrap');
+        const logoInput = document.getElementById('orgLogoInput');
+        const logoLabel = document.getElementById('orgLogoUploadLabel');
+        const clearColorBtn = document.getElementById('btnClearBrandColor');
+
+        if (!hasPermission('settings.view')) {
+            if (noViewNotice) noViewNotice.hidden = false;
+            if (bodyWrap) bodyWrap.hidden = true;
             return;
         }
 
-        try {
-            const res = await fetch('/api/settings/organization.php', {
-                method: 'GET',
-                credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' }
+        const canManage = hasPermission('settings.manage');
+        if (noViewNotice) noViewNotice.hidden = true;
+        if (bodyWrap) bodyWrap.hidden = false;
+        if (readOnlyNotice) readOnlyNotice.hidden = canManage;
+        if (actionsWrap) actionsWrap.hidden = !canManage;
+
+        if (!canManage) {
+            document.querySelectorAll('#formOrganization input, #formOrganization select, #formOrganization textarea').forEach((el) => {
+                el.disabled = true;
             });
+            if (logoInput) logoInput.disabled = true;
+            if (logoLabel) logoLabel.classList.add('btn-disabled');
+            if (clearColorBtn) clearColorBtn.disabled = true;
+        }
 
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || 'Failed to load organization settings.');
+        try {
+            const { res, data } = await apiFetch('/api/settings/organization.php');
+            if (!res.ok || !data || !data.success) {
+                throw new Error((data && data.error) || 'Failed to load workspace settings.');
             }
-
-            const s = data.settings;
-            if (orgNameInput) orgNameInput.value = s.name || '';
-            if (orgSlugInput) orgSlugInput.value = s.slug || '';
-            if (orgSupportEmailInput) orgSupportEmailInput.value = s.support_email || '';
-            if (orgWebsiteInput) orgWebsiteInput.value = s.website || '';
-            if (orgTimezoneSelect && s.timezone) orgTimezoneSelect.value = s.timezone;
-            if (orgDateFormatSelect && s.date_format) orgDateFormatSelect.value = s.date_format;
-
-            // Sync with preferences subpane
-            if (prefTimezone && s.timezone) prefTimezone.value = s.timezone;
-            if (prefDateFormat && s.date_format) prefDateFormat.value = s.date_format;
-            if (regionTimezone && s.timezone) regionTimezone.value = s.timezone;
-            if (regionDateFormat && s.date_format) regionDateFormat.value = s.date_format;
-
-            // Notification preferences
-            if (s.notification_preferences) {
-                const np = s.notification_preferences;
-                if (notifLeadAlerts) notifLeadAlerts.checked = np.lead_alerts !== false;
-                if (notifConvAlerts) notifConvAlerts.checked = np.conversation_alerts !== false;
-                if (notifQuotaAlerts) notifQuotaAlerts.checked = np.quota_alerts !== false;
-                if (notifSoundToggle) notifSoundToggle.checked = np.sound_enabled !== false;
-                if (notifSoundTone && np.sound_tone) notifSoundTone.value = np.sound_tone;
-
-                // Sync with localStorage
-                localStorage.setItem('monk_notif_sound_enabled', String(np.sound_enabled !== false));
-                if (np.sound_tone) localStorage.setItem('monk_notif_sound_tone', String(np.sound_tone));
-            }
-
-        } catch (e) {
-            showToast('Unable to load workspace settings: ' + e.message, 'error');
+            applyOrganizationToUI(data.settings);
+        } catch (err) {
+            showToast(err.message, 'error');
         }
     }
 
-    /* ==========================================================================
-       API LOADER: ACTIVE AI AGENTS
-       ========================================================================== */
-    async function loadAiAgents() {
-        try {
-            const res = await fetch('/api/agents/index.php', {
-                method: 'GET',
-                credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' }
+    function initOrganizationForm() {
+        const picker = document.getElementById('orgBrandColorPicker');
+        const hex = document.getElementById('orgBrandColorHex');
+        const clearBtn = document.getElementById('btnClearBrandColor');
+        if (picker && hex) {
+            picker.addEventListener('input', () => { hex.value = picker.value.toUpperCase(); });
+            hex.addEventListener('input', () => {
+                if (/^#[0-9a-fA-F]{6}$/.test(hex.value.trim())) picker.value = hex.value.trim();
             });
-
-            const data = await res.json();
-            if (!res.ok || !data.success) return;
-
-            const agents = Array.isArray(data.agents) ? data.agents : (Array.isArray(data.data) ? data.data : []);
-            const selects = [prefDefaultBot, aiPrefDefaultBot].filter(Boolean);
-
-            selects.forEach(select => {
-                select.innerHTML = '';
-                if (agents.length === 0) {
-                    const opt = document.createElement('option');
-                    opt.value = '';
-                    opt.textContent = 'No active bots found';
-                    select.appendChild(opt);
-                } else {
-                    agents.forEach((bot, index) => {
-                        const opt = document.createElement('option');
-                        opt.value = bot.id || bot.uuid || bot.name;
-                        opt.textContent = bot.name + (bot.is_active ? ' (Active)' : '');
-                        if (index === 0) opt.selected = true;
-                        select.appendChild(opt);
-                    });
-                }
-            });
-
-            // Restore saved default bot
-            const savedBot = localStorage.getItem('pref_default_bot');
-            if (savedBot) {
-                selects.forEach(s => {
-                    if (s.querySelector(`option[value="${savedBot}"]`)) {
-                        s.value = savedBot;
-                    }
-                });
-            }
-
-        } catch (e) {
-            console.warn('Could not load AI agents:', e);
         }
-    }
-
-    /* ==========================================================================
-       API LOADER: SHORTCUTS SUMMARY
-       ========================================================================== */
-    async function loadShortcutsSummary() {
-        try {
-            const res = await fetch('/api/settings/shortcuts-summary.php', {
-                method: 'GET',
-                credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' }
-            });
-
-            const data = await res.json();
-            if (!res.ok || !data.success) return;
-
-            const sum = data.summary;
-
-            // 1. Subscription Plan
-            if (sum.subscription) {
-                const planName = sum.subscription.plan_name || 'Free Plan';
-                const planStatus = (sum.subscription.status || 'Active').toUpperCase();
-
-                if (billingCardPlanName) billingCardPlanName.textContent = planName;
-                if (billingCardPlanStatus) {
-                    billingCardPlanStatus.textContent = planStatus;
-                    billingCardPlanStatus.className = sum.subscription.status === 'past_due' ? 'badge-status badge-warning' : 'badge-status badge-success';
-                }
-
-                if (modulePlanName) modulePlanName.textContent = planName;
-                if (modulePlanStatus) {
-                    modulePlanStatus.textContent = planStatus;
-                    modulePlanStatus.className = sum.subscription.status === 'past_due' ? 'badge-status badge-warning' : 'badge-status badge-success';
-                }
-            }
-
-            // 2. Team Count
-            if (sum.team && moduleTeamCount) {
-                const count = sum.team.total_members || 0;
-                moduleTeamCount.textContent = count === 1 ? '1 Member' : `${count} Members`;
-            }
-
-            // 3. Webhooks Count
-            if (sum.integrations) {
-                const count = sum.integrations.active_webhooks || 0;
-                if (topWebhooksCount) topWebhooksCount.textContent = count.toString();
-                if (moduleWebhooksCount) {
-                    moduleWebhooksCount.textContent = count === 1 ? '1 Active Webhook' : `${count} Active Webhooks`;
-                }
-            }
-
-        } catch (e) {
-            console.warn('Could not load shortcuts summary:', e);
-        }
-    }
-
-    /* ==========================================================================
-       FORM SUBMISSION: PROFILE
-       ========================================================================== */
-    function initProfileForm() {
-        if (!formProfile) return;
-
-        // Character counter for About You
-        if (profileAboutInput && aboutCharCounter) {
-            profileAboutInput.addEventListener('input', () => {
-                const len = profileAboutInput.value.length;
-                aboutCharCounter.textContent = `${len}/500`;
+        if (clearBtn && hex) {
+            clearBtn.addEventListener('click', () => {
+                hex.value = '';
             });
         }
 
-        // Profile photo upload preview
-        if (profilePhotoInput && profileInitialsAvatar) {
-            profilePhotoInput.addEventListener('change', () => {
-                const file = profilePhotoInput.files[0];
+        const desc = document.getElementById('orgBusinessDescription');
+        const counter = document.getElementById('orgDescCounter');
+        if (desc && counter) {
+            desc.addEventListener('input', () => { counter.textContent = `${desc.value.length}/500`; });
+        }
+
+        const logoInput = document.getElementById('orgLogoInput');
+        if (logoInput) {
+            logoInput.addEventListener('change', async () => {
+                const file = logoInput.files && logoInput.files[0];
                 if (!file) return;
-
                 if (file.size > 2 * 1024 * 1024) {
-                    showToast('Photo exceeds 2MB limit.', 'error');
-                    profilePhotoInput.value = '';
+                    showInlineStatus('orgLogoStatusMsg', 'Logo exceeds 2MB limit.', false);
+                    logoInput.value = '';
                     return;
                 }
-
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const dataUrl = e.target.result;
-                    profileInitialsAvatar.style.backgroundImage = `url(${dataUrl})`;
-                    const span = profileInitialsAvatar.querySelector('span:first-child');
-                    if (span) span.style.display = 'none';
-
-                    const uid = currentUser ? currentUser.id : 'default';
-                    localStorage.setItem('user_avatar_img_' + uid, dataUrl);
-                    showToast('Profile photo updated!', 'success');
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        // Remove photo
-        if (btnRemovePhoto && profileInitialsAvatar) {
-            btnRemovePhoto.addEventListener('click', () => {
-                profileInitialsAvatar.style.backgroundImage = '';
-                const span = profileInitialsAvatar.querySelector('span:first-child');
-                if (span) span.style.display = 'block';
-
-                const uid = currentUser ? currentUser.id : 'default';
-                localStorage.removeItem('user_avatar_img_' + uid);
-                if (profilePhotoInput) profilePhotoInput.value = '';
-                showToast('Profile photo removed.', 'info');
-            });
-        }
-
-        formProfile.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (isSubmitting) return;
-
-            const name = (profileNameInput.value || '').trim();
-            if (name.length < 2 || name.length > 100) {
-                showToast('Full name must be between 2 and 100 characters.', 'error');
-                showInlineStatus('profileStatusMsg', 'Name must be 2–100 characters', false);
-                return;
-            }
-
-            isSubmitting = true;
-            setButtonLoading(btnSaveProfile, true, 'Saving Profile...');
-
-            try {
-                const res = await fetch('/api/settings/profile/update.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ name })
-                });
-
-                const data = await res.json();
-                if (!res.ok || !data.success) {
-                    throw new Error(data.error || 'Failed to update profile.');
-                }
-
-                // Persist client-side metadata
-                const uid = currentUser ? currentUser.id : 'default';
-                const meta = {
-                    phoneCountry: profilePhoneCountry ? profilePhoneCountry.value : '+91',
-                    phone: profilePhoneInput ? profilePhoneInput.value.trim() : '',
-                    jobTitle: profileJobTitleInput ? profileJobTitleInput.value.trim() : '',
-                    about: profileAboutInput ? profileAboutInput.value.trim() : ''
-                };
-                localStorage.setItem('user_profile_meta_' + uid, JSON.stringify(meta));
-
-                showToast(data.message || 'Profile updated successfully!', 'success');
-                showInlineStatus('profileStatusMsg', 'Saved successfully', true);
-
-                updateAvatarInitials(name);
-
-                // Update UI and topbar
-                const userNameEl = document.getElementById('userName');
-                if (userNameEl) userNameEl.textContent = name;
-
-            } catch (err) {
-                showToast(err.message, 'error');
-                showInlineStatus('profileStatusMsg', err.message, false);
-            } finally {
-                isSubmitting = false;
-                setButtonLoading(btnSaveProfile, false);
-            }
-        });
-    }
-
-    /* ==========================================================================
-       FORM SUBMISSION: CHANGE PASSWORD
-       ========================================================================== */
-    function initSecurityForm() {
-        if (!formSecurity) return;
-
-        formSecurity.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (isSubmitting) return;
-
-            const currentPassword = currentPasswordInput.value || '';
-            const newPassword = newPasswordInput.value || '';
-            const confirmPassword = confirmPasswordInput.value || '';
-
-            if (!currentPassword) {
-                showToast('Current password is required.', 'error');
-                currentPasswordInput.focus();
-                return;
-            }
-
-            if (newPassword.length < 8) {
-                showToast('New password must be at least 8 characters long.', 'error');
-                newPasswordInput.focus();
-                return;
-            }
-
-            if (newPassword !== confirmPassword) {
-                showToast('New password and confirmation do not match.', 'error');
-                confirmPasswordInput.focus();
-                return;
-            }
-
-            if (newPassword === currentPassword) {
-                showToast('New password must be different from current password.', 'error');
-                newPasswordInput.focus();
-                return;
-            }
-
-            isSubmitting = true;
-            setButtonLoading(btnChangePassword, true, 'Updating Password...');
-
-            try {
-                const res = await fetch('/api/settings/security/change-password.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        current_password: currentPassword,
-                        new_password: newPassword,
-                        confirm_password: confirmPassword
-                    })
-                });
-
-                const data = await res.json();
-                if (!res.ok || !data.success) {
-                    throw new Error(data.error || 'Password update failed.');
-                }
-
-                showToast(data.message || 'Password changed successfully!', 'success');
-                showInlineStatus('securityStatusMsg', 'Password updated successfully', true);
-
-                formSecurity.reset();
-                if (passwordStrengthWrap) passwordStrengthWrap.style.display = 'none';
-
-            } catch (err) {
-                showToast(err.message, 'error');
-                showInlineStatus('securityStatusMsg', err.message, false);
-                currentPasswordInput.value = '';
-                newPasswordInput.value = '';
-                confirmPasswordInput.value = '';
-                if (passwordStrengthWrap) passwordStrengthWrap.style.display = 'none';
-            } finally {
-                isSubmitting = false;
-                setButtonLoading(btnChangePassword, false);
-            }
-        });
-    }
-
-    /* ==========================================================================
-       FORM SUBMISSION: PREFERENCES & THEMES
-       ========================================================================== */
-    function initPreferencesForm() {
-        // Theme selector buttons
-        document.querySelectorAll('.theme-btn[data-theme]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const theme = btn.dataset.theme;
-                document.querySelectorAll('.theme-btn').forEach(b => {
-                    const isSelected = b === btn;
-                    b.classList.toggle('active', isSelected);
-                    b.setAttribute('aria-checked', isSelected ? 'true' : 'false');
-                    const check = b.querySelector('.theme-check-icon');
-                    if (check) check.remove();
-                    if (isSelected) {
-                        const checkSpan = document.createElement('span');
-                        checkSpan.className = 'theme-check-icon';
-                        checkSpan.textContent = '✓';
-                        b.appendChild(checkSpan);
-                    }
-                });
-
-                localStorage.setItem('user_pref_theme', theme);
-                document.documentElement.setAttribute('data-theme', theme);
-                showToast(`Theme updated to ${theme.charAt(0).toUpperCase() + theme.slice(1)}.`, 'info');
-            });
-        });
-
-        // Restore saved theme
-        const savedTheme = localStorage.getItem('user_pref_theme') || 'light';
-        const activeThemeBtn = document.querySelector(`.theme-btn[data-theme="${savedTheme}"]`);
-        if (activeThemeBtn) {
-            document.querySelectorAll('.theme-btn').forEach(b => {
-                b.classList.remove('active');
-                b.setAttribute('aria-checked', 'false');
-                const check = b.querySelector('.theme-check-icon');
-                if (check) check.remove();
-            });
-            activeThemeBtn.classList.add('active');
-            activeThemeBtn.setAttribute('aria-checked', 'true');
-            const checkSpan = document.createElement('span');
-            checkSpan.className = 'theme-check-icon';
-            checkSpan.textContent = '✓';
-            activeThemeBtn.appendChild(checkSpan);
-        }
-
-        // Restore saved dashboard
-        const savedDash = localStorage.getItem('pref_default_dashboard');
-        if (savedDash && prefDefaultDashboard) {
-            prefDefaultDashboard.value = savedDash;
-        }
-
-        async function savePreferences() {
-            if (isSubmitting) return;
-            isSubmitting = true;
-
-            const defDash = prefDefaultDashboard ? prefDefaultDashboard.value : '/dashboard/';
-            const defBot = prefDefaultBot ? prefDefaultBot.value : '';
-            const defLang = prefLanguage ? prefLanguage.value : 'en';
-            const defDateFormat = prefDateFormat ? prefDateFormat.value : 'YYYY-MM-DD';
-            const defTz = prefTimezone ? prefTimezone.value : 'UTC';
-
-            localStorage.setItem('pref_default_dashboard', defDash);
-            if (defBot) localStorage.setItem('pref_default_bot', defBot);
-            localStorage.setItem('pref_language', defLang);
-
-            // Sync with Organization timezone & date_format if user has permissions
-            if (userPermissions.includes('settings.manage') && orgNameInput && orgNameInput.value) {
+                const fd = new FormData();
+                fd.append('logo', file);
                 try {
-                    await fetch('/api/settings/organization/update.php', {
+                    const { res, data } = await apiFetch('/api/settings/organization/logo.php', {
                         method: 'POST',
-                        credentials: 'same-origin',
-                        headers: {
-                            'Accept': 'application/json',
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            name: orgNameInput.value.trim(),
-                            timezone: defTz,
-                            date_format: defDateFormat
-                        })
+                        body: fd,
                     });
-                } catch (e) {
-                    console.warn('Syncing org locale failed:', e);
-                }
-            }
-
-            isSubmitting = false;
-            showToast('Preferences saved successfully!', 'success');
-            showInlineStatus('preferencesStatusMsg', 'Preferences saved', true);
-        }
-
-        if (formPreferences) {
-            formPreferences.addEventListener('submit', (e) => {
-                e.preventDefault();
-                savePreferences();
-            });
-        }
-
-        if (btnSavePreferencesTop) {
-            btnSavePreferencesTop.addEventListener('click', (e) => {
-                e.preventDefault();
-                savePreferences();
-            });
-        }
-    }
-
-    /* ==========================================================================
-       FORM SUBMISSION: LANGUAGE & REGION
-       ========================================================================== */
-    function initLanguageRegionForm() {
-        if (!formLangRegion) return;
-
-        formLangRegion.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (isSubmitting) return;
-
-            const lang = langSelect ? langSelect.value : 'en';
-            const dateFormat = regionDateFormat ? regionDateFormat.value : 'YYYY-MM-DD';
-            const timezone = regionTimezone ? regionTimezone.value : 'UTC';
-
-            localStorage.setItem('pref_language', lang);
-
-            if (userPermissions.includes('settings.manage') && orgNameInput && orgNameInput.value) {
-                isSubmitting = true;
-                setButtonLoading(btnSaveLangRegion, true, 'Saving Regional...');
-
-                try {
-                    const res = await fetch('/api/settings/organization/update.php', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: {
-                            'Accept': 'application/json',
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            name: orgNameInput.value.trim(),
-                            timezone,
-                            date_format: dateFormat
-                        })
-                    });
-
-                    const data = await res.json();
-                    if (!res.ok || !data.success) {
-                        throw new Error(data.error || 'Failed updating region.');
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to upload workspace logo.');
                     }
+                    applyOrganizationToUI(data.settings);
+                    showToast('Workspace logo uploaded.', 'success');
+                    showInlineStatus('orgLogoStatusMsg', 'Uploaded', true);
+                } catch (err) {
+                    showInlineStatus('orgLogoStatusMsg', err.message, false);
+                    showToast(err.message, 'error');
+                } finally {
+                    logoInput.value = '';
+                }
+            });
+        }
 
-                    if (orgTimezoneSelect) orgTimezoneSelect.value = timezone;
-                    if (orgDateFormatSelect) orgDateFormatSelect.value = dateFormat;
-                    if (prefTimezone) prefTimezone.value = timezone;
-                    if (prefDateFormat) prefDateFormat.value = dateFormat;
-
-                    showToast('Regional settings saved successfully!', 'success');
-                    showInlineStatus('langRegionStatusMsg', 'Regional settings saved', true);
-
+        const btnRemoveLogo = document.getElementById('btnRemoveOrgLogo');
+        if (btnRemoveLogo) {
+            btnRemoveLogo.addEventListener('click', async () => {
+                try {
+                    const { res, data } = await apiFetch('/api/settings/organization/logo.php', {
+                        method: 'DELETE',
+                    });
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to remove logo.');
+                    }
+                    applyOrganizationToUI(data.settings);
+                    showToast('Workspace logo removed.', 'info');
                 } catch (err) {
                     showToast(err.message, 'error');
-                    showInlineStatus('langRegionStatusMsg', err.message, false);
-                } finally {
-                    isSubmitting = false;
-                    setButtonLoading(btnSaveLangRegion, false);
                 }
-            } else {
-                showToast('Regional preferences saved for this browser.', 'success');
-                showInlineStatus('langRegionStatusMsg', 'Preferences saved', true);
-            }
-        });
-    }
+            });
+        }
 
-    /* ==========================================================================
-       FORM SUBMISSION: ORGANIZATION SETTINGS
-       ========================================================================== */
-    function initOrganizationForm() {
-        if (!formOrganization) return;
+        const formOrg = document.getElementById('formOrganization');
+        const btnSaveOrg = document.getElementById('btnSaveOrg');
+        if (formOrg) {
+            formOrg.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!hasPermission('settings.manage')) return;
 
-        formOrganization.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (isSubmitting) return;
-
-            const name = (orgNameInput.value || '').trim();
-            const supportEmail = (orgSupportEmailInput.value || '').trim();
-            const website = (orgWebsiteInput.value || '').trim();
-            const timezone = orgTimezoneSelect.value;
-            const dateFormat = orgDateFormatSelect.value;
-
-            if (name.length < 2 || name.length > 255) {
-                showToast('Organization name must be between 2 and 255 characters.', 'error');
-                return;
-            }
-
-            if (supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) {
-                showToast('Please enter a valid support email address.', 'error');
-                return;
-            }
-
-            if (website && !/^https?:\/\/.+/.test(website)) {
-                showToast('Website must start with http:// or https://', 'error');
-                return;
-            }
-
-            isSubmitting = true;
-            setButtonLoading(btnSaveOrg, true, 'Saving Workspace...');
-
-            try {
-                const res = await fetch('/api/settings/organization/update.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        name,
-                        support_email: supportEmail || null,
-                        website: website || null,
-                        timezone,
-                        date_format: dateFormat
-                    })
-                });
-
-                const data = await res.json();
-
-                if (res.status === 409) {
-                    if (migrationNoticeBanner) {
-                        migrationNoticeBanner.style.display = 'flex';
-                        if (migrationNoticeText) {
-                            migrationNoticeText.innerHTML = `<strong>Migration 016 Required:</strong> Workspace preferences cannot be saved to the database until migration <code>016_settings_module.sql</code> is applied. Your unsaved form values have been preserved.`;
-                        }
-                    }
-                    showToast('Workspace settings save unavailable: Migration 016 required.', 'warning');
-                    showInlineStatus('orgStatusMsg', 'Migration 016 pending — values preserved', false);
+                const brandHex = (document.getElementById('orgBrandColorHex').value || '').trim();
+                if (brandHex && !/^#[0-9a-fA-F]{6}$/.test(brandHex)) {
+                    showInlineStatus('orgStatusMsg', 'Brand color must be #RRGGBB hex.', false);
                     return;
                 }
 
-                if (!res.ok || !data.success) {
-                    throw new Error(data.error || 'Failed to update organization settings.');
+                const payload = {
+                    name: (document.getElementById('orgName').value || '').trim(),
+                    support_email: (document.getElementById('orgSupportEmail').value || '').trim() || null,
+                    billing_email: (document.getElementById('orgBillingEmail').value || '').trim() || null,
+                    website: (document.getElementById('orgWebsite').value || '').trim() || null,
+                    industry: (document.getElementById('orgIndustry').value || '').trim() || null,
+                    company_size: document.getElementById('orgCompanySize').value || null,
+                    timezone: document.getElementById('orgTimezone').value,
+                    date_format: document.getElementById('orgDateFormat').value,
+                    locale: document.getElementById('orgLocale').value,
+                    currency: document.getElementById('orgCurrency').value,
+                    brand_primary_color: brandHex || null,
+                    business_description: (document.getElementById('orgBusinessDescription').value || '').trim() || null,
+                };
+
+                setButtonLoading(btnSaveOrg, true, 'Saving...');
+                try {
+                    const { res, data } = await apiFetch('/api/settings/organization/update.php', {
+                        method: 'POST',
+                        body: payload,
+                    });
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to save workspace settings.');
+                    }
+                    applyOrganizationToUI(data.settings);
+                    showToast('Workspace settings saved.', 'success');
+                    showInlineStatus('orgStatusMsg', 'Saved successfully', true);
+                } catch (err) {
+                    showToast(err.message, 'error');
+                    showInlineStatus('orgStatusMsg', err.message, false);
+                } finally {
+                    setButtonLoading(btnSaveOrg, false);
                 }
-
-                if (migrationNoticeBanner) migrationNoticeBanner.style.display = 'none';
-                showToast(data.message || 'Workspace settings saved successfully!', 'success');
-                showInlineStatus('orgStatusMsg', 'Workspace settings saved', true);
-
-                // Sync with preferences inputs
-                if (prefTimezone) prefTimezone.value = timezone;
-                if (prefDateFormat) prefDateFormat.value = dateFormat;
-                if (regionTimezone) regionTimezone.value = timezone;
-                if (regionDateFormat) regionDateFormat.value = dateFormat;
-
-            } catch (err) {
-                showToast(err.message, 'error');
-                showInlineStatus('orgStatusMsg', err.message, false);
-            } finally {
-                isSubmitting = false;
-                setButtonLoading(btnSaveOrg, false);
-            }
-        });
+            });
+        }
     }
 
     /* ==========================================================================
-       FORM SUBMISSION: NOTIFICATIONS
+       MODULE 4: NOTIFICATION PREFERENCES (10 CATEGORIES + CHANNELS)
        ========================================================================== */
-    function initNotificationsForm() {
-        if (!formNotifications) return;
+    function renderNotificationPreferences(prefs, orgDefaults) {
+        state.notifPreferences = prefs;
+        const capsEl = document.getElementById('notifCapabilitiesGrid');
+        const bodyEl = document.getElementById('notifMatrixBody');
 
-        // Preview / Test Sound Button
-        if (btnTestSound) {
-            btnTestSound.addEventListener('click', (e) => {
-                e.preventDefault();
-                const tone = notifSoundTone ? notifSoundTone.value : 'chime';
+        const caps = prefs.dispatch_capabilities || {};
+        if (capsEl) {
+            const emailStatus = caps.email && caps.email.configured ? 'Live SMTP' : 'SMTP Disabled (Saved Only)';
+            const emailBadge = caps.email && caps.email.configured ? 'badge-success' : 'badge-warning';
+            capsEl.innerHTML = `
+                <div class="capability-card">
+                    <div class="capability-card-top">
+                        <strong>In-App Notifications</strong>
+                        <span class="badge-status-pill badge-success">Active</span>
+                    </div>
+                    <p>Delivered to your dashboard notification bell and chime.</p>
+                </div>
+                <div class="capability-card">
+                    <div class="capability-card-top">
+                        <strong>Email Delivery</strong>
+                        <span class="badge-status-pill ${emailBadge}">${escapeHtml(emailStatus)}</span>
+                    </div>
+                    <p>${escapeHtml((caps.email && caps.email.note) || 'Email dispatch follows server SMTP status.')}</p>
+                </div>
+                <div class="capability-card">
+                    <div class="capability-card-top">
+                        <strong>SMS Delivery</strong>
+                        <span class="badge-status-pill badge-neutral">Unconfigured</span>
+                    </div>
+                    <p>${escapeHtml((caps.sms && caps.sms.note) || 'No SMS provider is configured on this platform.')}</p>
+                </div>
+            `;
+        }
+
+        if (bodyEl && prefs.categories) {
+            const entries = Object.values(prefs.categories);
+            bodyEl.innerHTML = entries.map((cat) => `
+                <tr data-notif-key="${escapeHtml(cat.key)}">
+                    <td>
+                        <div class="cell-primary">${escapeHtml(cat.label)}</div>
+                        <div class="cell-secondary">${escapeHtml(cat.key)}</div>
+                    </td>
+                    <td class="text-center">
+                        <label class="switch" aria-label="${escapeHtml(cat.label)} In-App">
+                            <input type="checkbox" data-channel="in_app" data-key="${escapeHtml(cat.key)}" ${cat.in_app ? 'checked' : ''}>
+                            <span class="slider"></span>
+                        </label>
+                    </td>
+                    <td class="text-center">
+                        <label class="switch" aria-label="${escapeHtml(cat.label)} Email">
+                            <input type="checkbox" data-channel="email" data-key="${escapeHtml(cat.key)}" ${cat.email ? 'checked' : ''}>
+                            <span class="slider"></span>
+                        </label>
+                    </td>
+                    <td class="text-center">
+                        <span class="badge-status-pill badge-neutral" title="SMS provider unconfigured">Unavailable</span>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        const sound = prefs.sound || {};
+        const soundToggle = document.getElementById('notifSoundToggle');
+        const soundTone = document.getElementById('notifSoundTone');
+        if (soundToggle) soundToggle.checked = sound.sound_enabled !== false;
+        if (soundTone && sound.sound_tone) soundTone.value = sound.sound_tone;
+
+        localStorage.setItem('monk_notif_sound_enabled', String(sound.sound_enabled !== false));
+        if (sound.sound_tone) localStorage.setItem('monk_notif_sound_tone', String(sound.sound_tone));
+
+        // Optional Org Defaults section
+        const orgCard = document.getElementById('orgNotifDefaultsCard');
+        if (orgCard) {
+            const canManage = hasPermission('settings.manage');
+            orgCard.hidden = !canManage;
+            if (canManage && orgDefaults) {
+                const l = document.getElementById('orgNotifLead');
+                const c = document.getElementById('orgNotifConv');
+                const q = document.getElementById('orgNotifQuota');
+                if (l) l.checked = orgDefaults.lead_alerts !== false;
+                if (c) c.checked = orgDefaults.conversation_alerts !== false;
+                if (q) q.checked = orgDefaults.quota_alerts !== false;
+            }
+        }
+    }
+
+    async function loadNotificationPreferences() {
+        try {
+            const { res, data } = await apiFetch('/api/settings/notifications/preferences.php');
+            if (!res.ok || !data || !data.success) {
+                throw new Error((data && data.error) || 'Failed to load notification preferences.');
+            }
+            renderNotificationPreferences(data.preferences, data.organization_defaults);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function initNotificationsForm() {
+        const btnPreview = document.getElementById('btnTestSound');
+        if (btnPreview) {
+            btnPreview.addEventListener('click', () => {
+                const tone = (document.getElementById('notifSoundTone') && document.getElementById('notifSoundTone').value) || 'chime';
                 if (typeof window.playNotificationSound === 'function') {
                     window.playNotificationSound(tone, true);
                 }
             });
         }
 
-        formNotifications.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (isSubmitting) return;
-
-            const leadAlerts = notifLeadAlerts.checked;
-            const convAlerts = notifConvAlerts.checked;
-            const quotaAlerts = notifQuotaAlerts.checked;
-            const soundEnabled = notifSoundToggle ? notifSoundToggle.checked : true;
-            const soundTone = notifSoundTone ? notifSoundTone.value : 'chime';
-
-            // Store immediately in localStorage
-            localStorage.setItem('monk_notif_sound_enabled', String(soundEnabled));
-            localStorage.setItem('monk_notif_sound_tone', soundTone);
-
-            isSubmitting = true;
-            setButtonLoading(btnSaveNotifications, true, 'Saving Preferences...');
-
-            try {
-                const res = await fetch('/api/settings/notifications/update.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        lead_alerts: leadAlerts,
-                        conversation_alerts: convAlerts,
-                        quota_alerts: quotaAlerts,
-                        sound_enabled: soundEnabled,
-                        sound_tone: soundTone
-                    })
+        const form = document.getElementById('formNotificationsMatrix');
+        const btnSave = document.getElementById('btnSaveNotifications');
+        if (form) {
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const categories = {};
+                document.querySelectorAll('#notifMatrixBody tr[data-notif-key]').forEach((row) => {
+                    const key = row.dataset.notifKey;
+                    const inApp = row.querySelector('input[data-channel="in_app"]');
+                    const email = row.querySelector('input[data-channel="email"]');
+                    categories[key] = {
+                        in_app: Boolean(inApp && inApp.checked),
+                        email: Boolean(email && email.checked),
+                    };
                 });
 
-                const data = await res.json();
+                const soundEnabled = Boolean(document.getElementById('notifSoundToggle')?.checked);
+                const soundTone = document.getElementById('notifSoundTone')?.value || 'chime';
 
-                if (res.status === 409) {
-                    if (migrationNoticeBanner) {
-                        migrationNoticeBanner.style.display = 'flex';
-                        if (migrationNoticeText) {
-                            migrationNoticeText.innerHTML = `<strong>Migration 016 Required:</strong> Notification preferences cannot be saved to the database until migration <code>016_settings_module.sql</code> is applied. Your toggles have been preserved.`;
-                        }
+                setButtonLoading(btnSave, true, 'Saving...');
+                try {
+                    const { res, data } = await apiFetch('/api/settings/notifications/preferences.php', {
+                        method: 'POST',
+                        body: {
+                            scope: 'user',
+                            categories,
+                            sound_enabled: soundEnabled,
+                            sound_tone: soundTone,
+                        },
+                    });
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to save notification preferences.');
                     }
-                    showToast('Notification preferences save unavailable: Migration 016 required.', 'warning');
-                    showInlineStatus('notifStatusMsg', 'Migration 016 pending — toggles preserved', false);
-                    return;
+                    renderNotificationPreferences(data.preferences, state.orgSettings?.notification_preferences);
+                    showToast('Notification preferences saved.', 'success');
+                    showInlineStatus('notifStatusMsg', 'Preferences saved', true);
+                } catch (err) {
+                    showToast(err.message, 'error');
+                    showInlineStatus('notifStatusMsg', err.message, false);
+                } finally {
+                    setButtonLoading(btnSave, false);
                 }
+            });
+        }
 
-                if (!res.ok || !data.success) {
-                    throw new Error(data.error || 'Failed to update notification preferences.');
+        const orgForm = document.getElementById('formOrgNotifDefaults');
+        if (orgForm) {
+            orgForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!hasPermission('settings.manage')) return;
+                try {
+                    const { res, data } = await apiFetch('/api/settings/notifications/preferences.php', {
+                        method: 'POST',
+                        body: {
+                            scope: 'organization',
+                            lead_alerts: Boolean(document.getElementById('orgNotifLead')?.checked),
+                            conversation_alerts: Boolean(document.getElementById('orgNotifConv')?.checked),
+                            quota_alerts: Boolean(document.getElementById('orgNotifQuota')?.checked),
+                        },
+                    });
+                    if (!res.ok || !data || !data.success) {
+                        throw new Error((data && data.error) || 'Failed to save workspace defaults.');
+                    }
+                    showToast('Workspace notification defaults updated.', 'success');
+                    showInlineStatus('orgNotifStatusMsg', 'Defaults saved', true);
+                } catch (err) {
+                    showToast(err.message, 'error');
+                    showInlineStatus('orgNotifStatusMsg', err.message, false);
                 }
+            });
+        }
+    }
 
-                if (migrationNoticeBanner) migrationNoticeBanner.style.display = 'none';
-                showToast(data.message || 'Notification preferences saved successfully!', 'success');
-                showInlineStatus('notifStatusMsg', 'Notification preferences saved', true);
+    async function loadShortcutsSummary() {
+        if (!hasPermission('settings.view')) return;
+        try {
+            const { res, data } = await apiFetch('/api/settings/shortcuts-summary.php');
+            if (!res.ok || !data || !data.success) return;
+            const sum = data.summary || {};
 
-            } catch (err) {
-                showToast(err.message, 'error');
-                showInlineStatus('notifStatusMsg', err.message, false);
-            } finally {
-                isSubmitting = false;
-                setButtonLoading(btnSaveNotifications, false);
+            if (sum.subscription) {
+                const plan = document.getElementById('modulePlanName');
+                const status = document.getElementById('modulePlanStatus');
+                if (plan) plan.textContent = sum.subscription.plan_name || 'Free';
+                if (status) status.textContent = String(sum.subscription.status || 'Active').toUpperCase();
             }
-        });
+            if (sum.team) {
+                const tc = document.getElementById('moduleTeamCount');
+                const count = Number(sum.team.total_members || 0);
+                if (tc) tc.textContent = count === 1 ? '1 Member' : `${count} Members`;
+            }
+            if (sum.integrations) {
+                const wc = document.getElementById('moduleWebhooksCount');
+                const count = Number(sum.integrations.active_webhooks || 0);
+                if (wc) wc.textContent = count === 1 ? '1 Active' : `${count} Active`;
+            }
+        } catch (_) {}
     }
 
-    /* ==========================================================================
-       AI PREFERENCES FORM
-       ========================================================================== */
-    function initAiPrefsForm() {
-        if (btnSaveAiPrefs) {
-            btnSaveAiPrefs.addEventListener('click', () => {
-                const bot = aiPrefDefaultBot ? aiPrefDefaultBot.value : '';
-                const streaming = toggleStreaming ? toggleStreaming.checked : true;
-                const leadQualify = toggleLeadQualify ? toggleLeadQualify.checked : true;
+    // Export shared helpers for settings-modules.js
+    window.CustomerSettings = {
+        state,
+        hasPermission,
+        escapeHtml,
+        apiFetch,
+        showToast,
+        showInlineStatus,
+        setButtonLoading,
+        openConfirmDialog,
+        renderPagination,
+        formatDateTime,
+        formatBytes,
+        switchSection,
+    };
 
-                if (bot) localStorage.setItem('pref_default_bot', bot);
-                localStorage.setItem('pref_ai_streaming', streaming ? '1' : '0');
-                localStorage.setItem('pref_ai_qualify', leadQualify ? '1' : '0');
-
-                showToast('AI Preferences saved successfully!', 'success');
-            });
-        }
-    }
-
-    /* ==========================================================================
-       CONNECTED ACCOUNTS & INTEGRATIONS
-       ========================================================================== */
-    function initConnectedAccounts() {
-        if (btnToggleGoogle) {
-            btnToggleGoogle.addEventListener('click', () => {
-                const isConnected = btnToggleGoogle.textContent.trim() === 'Disconnect';
-                if (isConnected) {
-                    btnToggleGoogle.textContent = 'Connect';
-                    const pill = btnToggleGoogle.parentElement.querySelector('.badge-status-pill');
-                    if (pill) {
-                        pill.className = 'badge-status-pill badge-info';
-                        pill.textContent = 'Disconnected';
-                    }
-                    showToast('Google account unlinked.', 'info');
-                } else {
-                    btnToggleGoogle.textContent = 'Disconnect';
-                    const pill = btnToggleGoogle.parentElement.querySelector('.badge-status-pill');
-                    if (pill) {
-                        pill.className = 'badge-status-pill badge-success';
-                        pill.textContent = '● Connected';
-                    }
-                    showToast('Google account connected.', 'success');
-                }
-            });
-        }
-
-        // Copy widget key
-        if (btnCopyWidgetKey && publicWidgetKeyInput) {
-            btnCopyWidgetKey.addEventListener('click', () => {
-                publicWidgetKeyInput.select();
-                navigator.clipboard.writeText(publicWidgetKeyInput.value).then(() => {
-                    showToast('Widget key copied to clipboard!', 'success');
-                }).catch(() => {
-                    document.execCommand('copy');
-                    showToast('Widget key copied to clipboard!', 'success');
-                });
-            });
-        }
-
-        // Export data
-        if (btnExportData) {
-            btnExportData.addEventListener('click', () => {
-                const exportPayload = {
-                    user: currentUser,
-                    organization: currentOrg,
-                    exported_at: new Date().toISOString(),
-                    note: 'Monk IT X AI Platform User Account Archive'
-                };
-                const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `account-data-export-${new Date().toISOString().slice(0, 10)}.json`;
-                a.click();
-                URL.revokeObjectURL(url);
-                showToast('Account data export downloaded.', 'success');
-            });
-        }
-
-        // Delete account
-        if (btnTriggerDeleteAccount) {
-            btnTriggerDeleteAccount.addEventListener('click', () => {
-                const confirm1 = confirm('Are you sure you want to delete your account? This action cannot be undone.');
-                if (!confirm1) return;
-
-                const role = (currentUserRole || (currentUser && currentUser.role ? (typeof currentUser.role === 'object' ? currentUser.role.name : currentUser.role) : '')).toLowerCase();
-                if (role === 'owner') {
-                    alert('As the Workspace Owner, you must transfer ownership to another team member in Team Management before deleting your account.');
-                    window.location.href = '/dashboard/team/';
-                } else {
-                    showToast('Account deletion request queued. Contact your workspace administrator to finalize.', 'warning');
-                }
-            });
-        }
-    }
-
-    /* ==========================================================================
-       INITIALIZATION
-       ========================================================================== */
     async function init() {
-        initNavigation();
-        initPasswordControls();
-        initConnectedAccounts();
+        initAriaValidationSync();
+        initNavigationAndSearch();
 
-        const authenticated = await loadSession();
-        if (!authenticated) return;
+        const ok = await loadSession();
+        if (!ok) return;
 
-        // Load real database data from APIs
+        initProfileForms();
+        initPasswordForm();
+        initOrganizationForm();
+        initNotificationsForm();
+
+        if (state.modules.init) {
+            state.modules.init();
+        }
+
         await Promise.all([
             loadProfile(),
             loadOrganizationSettings(),
-            loadAiAgents(),
-            loadShortcutsSummary()
+            loadNotificationPreferences(),
+            loadShortcutsSummary(),
         ]);
 
-        initProfileForm();
-        initSecurityForm();
-        initPreferencesForm();
-        initLanguageRegionForm();
-        initOrganizationForm();
-        initNotificationsForm();
-        initAiPrefsForm();
+        // Load deferred section if URL hash opened directly on it
+        onSectionActivated(state.activeSection);
     }
 
-    // Launch on DOM ready
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {

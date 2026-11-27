@@ -9,8 +9,14 @@
  */
 
 const http = require('http');
+const { execSync } = require('child_process');
 
 const BASE_URL = 'http://localhost:8080';
+
+function runMysql(sql) {
+    const clean = sql.replace(/\s+/g, ' ').trim().replace(/"/g, '\\"');
+    return execSync(`docker exec -e MYSQL_PWD=chatbot_password ai-chatbot-mysql-1 mysql -u chatbot_user chatbot -N -e "${clean}"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
 
 function request(path, options = {}) {
     return new Promise((resolve, reject) => {
@@ -72,11 +78,25 @@ async function runTests() {
         }
     }
 
+    const ts = Date.now();
+    const custEmail = `rl_cust_${ts}@example.com`;
+    const adminEmail = `rl_admin_${ts}@example.com`;
+    const pass = 'StrongRateLimit#2026!';
+    const pwHash = execSync(`docker exec ai-chatbot-php-1 php -r "echo password_hash('${pass}', PASSWORD_BCRYPT);"`, { encoding: 'utf8' }).trim();
+
+    runMysql('DELETE FROM rate_limits;');
+    const orgId = parseInt(runMysql(`INSERT INTO organizations (name, slug, status, created_at, updated_at) VALUES ('RL Org ${ts}', 'rl-org-${ts}', 'active', NOW(), NOW()); SELECT LAST_INSERT_ID();`), 10);
+    const userId = parseInt(runMysql(`INSERT INTO users (name, email, password_hash, status, email_verified_at, created_at, updated_at) VALUES ('RL User', '${custEmail}', '${pwHash}', 'active', NOW(), NOW(), NOW()); SELECT LAST_INSERT_ID();`), 10);
+    runMysql(`INSERT INTO organization_members (organization_id, user_id, role_id, created_at, updated_at) VALUES (${orgId}, ${userId}, 1, NOW(), NOW());`);
+    runMysql(`INSERT INTO organization_subscriptions (organization_id, plan_id, billing_cycle, status, current_period_start, current_period_end, created_at, updated_at) VALUES (${orgId}, 2, 'monthly', 'active', NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR), NOW(), NOW());`);
+    const adminId = parseInt(runMysql(`INSERT INTO admins (name, email, role, password_hash, status, session_version, created_at, updated_at) VALUES ('RL Admin', '${adminEmail}', 'super_admin', '${pwHash}', 'active', 1, NOW(), NOW()); SELECT LAST_INSERT_ID();`), 10);
+
+    try {
     // --- TEST 1: Session Isolation ---
     console.log('--- Test 1: Session Cookie Isolation ---');
     const saasLogin = await request('/api/auth/login.php', {
         method: 'POST',
-        body: { email: 'taruun93@gmail.com', password: 'Password123!' }
+        body: { email: custEmail, password: pass }
     });
     assert('Customer Login Status 200', saasLogin.statusCode === 200);
     const hasSaasCookie = saasLogin.cookies.some(c => c.startsWith('monkitx_saas_session='));
@@ -84,7 +104,7 @@ async function runTests() {
 
     const adminLogin = await request('/api/admin/auth/login.php', {
         method: 'POST',
-        body: { email: 'taruun93@gmail.com', password: 'Password123!' }
+        body: { email: adminEmail, password: pass }
     });
     assert('Admin Login Status 200', adminLogin.statusCode === 200);
     const hasAdminCookie = adminLogin.cookies.some(c => c.startsWith('monkitx_admin_session='));
@@ -106,41 +126,48 @@ async function runTests() {
     assert('Admin Session returns CSRF token', !!adminSession.json?.csrf_token);
     assert('Admin CSRF token is 64-char hex string', typeof adminSession.json?.csrf_token === 'string' && adminSession.json.csrf_token.length === 64);
 
-    // --- TEST 3: Rate Limiter & Brute-force Protection ---
+    // --- TEST 3: Rate Limiter & Brute-force Protection (using real REMOTE_ADDR, spoofed XFF ignored) ---
     console.log('\n--- Test 3: Rate Limiter & Brute-force Protection ---');
-    // Using an isolated IP header so we don't lock out localhost for other tests
-    const testIpHeaders = { 'X-Forwarded-For': '198.51.100.99' };
+    // Verify spoofed X-Forwarded-For does NOT isolate or bypass REMOTE_ADDR tracking without TRUSTED_PROXIES
+    const spoofedHeaders1 = { 'X-Forwarded-For': '198.51.100.99' };
+    const spoofedHeaders2 = { 'X-Forwarded-For': '203.0.113.42' };
 
-    // 5 failed attempts
+    // 5 failed attempts rotating spoofed XFF headers must still accrue against actual REMOTE_ADDR
     for (let i = 1; i <= 5; i++) {
         const failedAttempt = await request('/api/auth/login.php', {
             method: 'POST',
-            headers: testIpHeaders,
+            headers: i % 2 === 0 ? spoofedHeaders2 : spoofedHeaders1,
             body: { email: 'attacker@example.com', password: 'badpassword' }
         });
         assert(`Attempt ${i} returns 401 Unauthorized`, failedAttempt.statusCode === 401);
     }
 
-    // 6th attempt should be blocked with 429 Too Many Requests
+    // 6th attempt with a fresh spoofed XFF must still be blocked with 429 Too Many Requests on REMOTE_ADDR
     const blockedAttempt = await request('/api/auth/login.php', {
         method: 'POST',
-        headers: testIpHeaders,
+        headers: { 'X-Forwarded-For': '192.0.2.77' },
         body: { email: 'attacker@example.com', password: 'badpassword' }
     });
     assert('6th attempt blocked with HTTP 429 Too Many Requests', blockedAttempt.statusCode === 429);
     assert('Retry-After header returned on 429', !!blockedAttempt.headers['retry-after']);
     assert('429 response contains retry_after property', typeof blockedAttempt.json?.retry_after === 'number');
 
-    // Valid login resets rate limit on client's actual IP
+    // Clear REMOTE_ADDR block and confirm valid customer login resets login limiter cleanly
+    runMysql('DELETE FROM rate_limits;');
     const resetLogin = await request('/api/auth/login.php', {
         method: 'POST',
-        body: { email: 'taruun93@gmail.com', password: 'Password123!' }
+        body: { email: custEmail, password: pass }
     });
-    assert('Valid login succeeds and resets limiter', resetLogin.statusCode === 200);
+    assert('Valid login succeeds cleanly on REMOTE_ADDR', resetLogin.statusCode === 200);
 
     console.log('\n================================================================');
     console.log(`SECURITY VERIFICATION: ${passed} / ${total} PASSED`);
     console.log('================================================================\n');
+    } finally {
+        try {
+            runMysql(`DELETE FROM rate_limits; DELETE FROM organization_subscriptions WHERE organization_id = ${orgId}; DELETE FROM organization_members WHERE organization_id = ${orgId}; DELETE FROM organizations WHERE id = ${orgId}; DELETE FROM users WHERE id = ${userId}; DELETE FROM admins WHERE id = ${adminId};`);
+        } catch (_) {}
+    }
 
     process.exit(passed === total ? 0 : 1);
 }

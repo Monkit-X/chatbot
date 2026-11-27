@@ -14,494 +14,477 @@
 
 <body>
     <div id="app">
-        <!-- Sidebar rendered dynamically by /dashboard/components/sidebar.js -->
         <div id="sidebar-container"></div>
 
-        <!-- Main Content Area -->
         <main id="main">
-            <!-- Shared Topbar Component Mount Point -->
             <div id="topbar-container"></div>
 
-            <!-- Main Page Content Section -->
             <section id="content">
                 <div class="settings-page">
 
-                    <!-- Page Header Row (Image 1 Header) -->
+                    <!-- Page Header & Live Category Search -->
                     <div class="settings-header-row">
                         <div class="settings-header-info">
                             <h2>Settings</h2>
-                            <p>Manage your account preferences, organization settings, and integrations.</p>
+                            <p>Manage your personal account, workspace branding, team permissions, notifications, security, privacy, and activity logs.</p>
                         </div>
+
+                        <search class="settings-search-box">
+                            <label for="settingsSearchInput" class="visually-hidden">Search settings</label>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input type="search" id="settingsSearchInput" class="form-control" placeholder="Search settings (e.g. logo, OTP, sessions, audit)..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                        </search>
                     </div>
 
-                    <!-- Horizontal Top-Level Settings Navigation Bar (Image 1 Top Bar) -->
-                    <div class="settings-top-nav" role="tablist" aria-label="Settings categories">
-                        <button type="button" class="top-nav-btn active" data-top-tab="profile" role="tab" aria-selected="true">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                <circle cx="12" cy="7" r="4"></circle>
-                            </svg>
-                            <span>Profile & Account</span>
-                        </button>
-                        <button type="button" class="top-nav-btn" data-top-tab="organization" role="tab" aria-selected="false">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <rect width="16" height="20" x="4" y="2" rx="2" ry="2"/>
-                                <path d="M9 22v-4h6v4"/>
-                                <path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/>
-                                <path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/>
-                                <path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>
-                            </svg>
-                            <span>Organization</span>
-                        </button>
-                        <button type="button" class="top-nav-btn" data-top-tab="aiprefs" role="tab" aria-selected="false">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
-                            </svg>
-                            <span>AI Preferences</span>
-                        </button>
-                        <button type="button" class="top-nav-btn" data-top-tab="integrations" role="tab" aria-selected="false">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                            </svg>
-                            <span>Integrations</span>
-                        </button>
-                        <button type="button" class="top-nav-btn" data-top-tab="notifications" role="tab" aria-selected="false">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
-                                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
-                            </svg>
-                            <span>Notifications</span>
-                        </button>
-                        <button type="button" class="top-nav-btn" data-top-tab="security" role="tab" aria-selected="false">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                            </svg>
-                            <span>Security</span>
-                        </button>
-                        <button type="button" class="top-nav-btn" data-top-tab="billing" role="tab" aria-selected="false">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <rect width="20" height="14" x="2" y="5" rx="2"/>
-                                <line x1="2" x2="22" y1="10" y2="10"/>
-                            </svg>
-                            <span>Billing</span>
-                        </button>
+                    <!-- Mobile / Tablet Category Selector (<= 990px) -->
+                    <div class="mobile-category-bar">
+                        <label for="mobileCategorySelect" class="mobile-category-label">Settings Section</label>
+                        <select id="mobileCategorySelect" class="form-control" aria-label="Select settings section">
+                            <option value="profile">Account &amp; Profile</option>
+                            <option value="password">Password &amp; Auth</option>
+                            <option value="workspace">General &amp; Workspace</option>
+                            <option value="team">Team &amp; Permissions</option>
+                            <option value="notifications">Notifications</option>
+                            <option value="security">Security &amp; Sessions</option>
+                            <option value="privacy">Data &amp; Privacy</option>
+                            <option value="activity">Activity Logs</option>
+                            <option value="modules">Connected Modules</option>
+                        </select>
                     </div>
 
-                    <!-- ======================================================== -->
-                    <!-- TOP PANE 1: PROFILE & ACCOUNT (DEFAULT ACTIVE VIEW)      -->
-                    <!-- ======================================================== -->
-                    <div id="paneTopProfile" class="top-pane active">
-                        <div class="settings-two-column-layout">
+                    <!-- Two-Column Settings Shell -->
+                    <div class="settings-shell-layout">
 
-                            <!-- Left Subsection Sidebar (Image 1 Left Nav) -->
-                            <aside class="settings-subnav" role="tablist" aria-label="Profile subsections">
-                                <button type="button" class="subnav-btn active" data-sub="profile" role="tab" aria-selected="true">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                        <circle cx="12" cy="7" r="4"></circle>
-                                    </svg>
-                                    <span>Profile Information</span>
+                        <!-- Left Category Navigation -->
+                        <aside class="settings-sidebar-nav" aria-label="Settings categories">
+                            <div class="nav-group-label">Personal Account</div>
+                            <div class="nav-group-list" role="tablist" aria-orientation="vertical">
+                                <button type="button" class="settings-nav-btn active" data-section="profile" data-keywords="profile name email otp phone avatar language timezone bio job" role="tab" aria-selected="true" id="navBtnProfile">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                                    <span>Account &amp; Profile</span>
                                 </button>
-                                <button type="button" class="subnav-btn" data-sub="password" role="tab" aria-selected="false">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
-                                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                                    </svg>
-                                    <span>Change Password</span>
+                                <button type="button" class="settings-nav-btn" data-section="password" data-keywords="password security change credentials" role="tab" aria-selected="false" id="navBtnPassword">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                                    <span>Password &amp; Auth</span>
                                 </button>
-                                <button type="button" class="subnav-btn" data-sub="preferences" role="tab" aria-selected="false">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/>
-                                        <line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/>
-                                        <line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/>
-                                        <line x1="1" x2="7" y1="14" y2="14"/><line x1="9" x2="15" y1="8" y2="8"/><line x1="17" x2="23" y1="16" y2="16"/>
-                                    </svg>
-                                    <span>Preferences</span>
+                                <button type="button" class="settings-nav-btn" data-section="notifications" data-keywords="notifications alerts email in_app sound digest sms quota billing" role="tab" aria-selected="false" id="navBtnNotifications">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+                                    <span>Notifications</span>
                                 </button>
-                                <button type="button" class="subnav-btn" data-sub="language" role="tab" aria-selected="false">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/>
-                                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                                    </svg>
-                                    <span>Language & Region</span>
+                                <button type="button" class="settings-nav-btn" data-section="security" data-keywords="security sessions revoke logout login history events" role="tab" aria-selected="false" id="navBtnSecurity">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                                    <span>Security &amp; Sessions</span>
                                 </button>
-                                <button type="button" class="subnav-btn" data-sub="connected" role="tab" aria-selected="false">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                                    </svg>
-                                    <span>Connected Accounts</span>
-                                </button>
-                                <button type="button" class="subnav-btn" data-sub="api-access" role="tab" aria-selected="false">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
-                                    </svg>
-                                    <span>API Access</span>
-                                </button>
-                                <button type="button" class="subnav-btn" data-sub="privacy" role="tab" aria-selected="false">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                                    </svg>
-                                    <span>Data & Privacy</span>
-                                </button>
-                                <button type="button" class="subnav-btn subnav-btn-danger" data-sub="delete-account" role="tab" aria-selected="false">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="3 6 5 6 21 6"/>
-                                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                                    </svg>
-                                    <span>Delete Account</span>
-                                </button>
-                            </aside>
+                            </div>
 
-                            <!-- Right Main Content Area (DISPLAYS ONLY THE SELECTED SUBSECTION) -->
-                            <div class="settings-main-pane">
+                            <div class="nav-group-label">Workspace &amp; Governance</div>
+                            <div class="nav-group-list" role="tablist" aria-orientation="vertical">
+                                <button type="button" class="settings-nav-btn" data-section="workspace" data-keywords="workspace organization company logo branding color industry currency locale timezone website" role="tab" aria-selected="false" id="navBtnWorkspace">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"></rect><path d="M9 22v-4h6v4"></path><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"></path></svg>
+                                    <span>General &amp; Workspace</span>
+                                    <span class="nav-lock-badge" id="navLockWorkspace" hidden title="Restricted">Lock</span>
+                                </button>
+                                <button type="button" class="settings-nav-btn" data-section="team" data-keywords="team roles permissions rbac members bots assignment invite" role="tab" aria-selected="false" id="navBtnTeam">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                                    <span>Team &amp; Permissions</span>
+                                </button>
+                                <button type="button" class="settings-nav-btn" data-section="privacy" data-keywords="privacy data export json download delete account workspace cooling off" role="tab" aria-selected="false" id="navBtnPrivacy">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>
+                                    <span>Data &amp; Privacy</span>
+                                </button>
+                                <button type="button" class="settings-nav-btn" data-section="activity" data-keywords="activity logs audit trail history immutable filter" role="tab" aria-selected="false" id="navBtnActivity">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                                    <span>Activity Logs</span>
+                                    <span class="nav-lock-badge" id="navLockActivity" hidden title="Requires activity.view">Lock</span>
+                                </button>
+                            </div>
 
-                                <!-- SUB-PANE 1: PROFILE INFORMATION (DEFAULT ACTIVE) -->
-                                <div id="subpaneProfile" class="sub-pane active" role="tabpanel">
+                            <div class="nav-group-label">Platform Shortcuts</div>
+                            <div class="nav-group-list" role="tablist" aria-orientation="vertical">
+                                <button type="button" class="settings-nav-btn" data-section="modules" data-keywords="billing plan webhooks integrations channels widget agents" role="tab" aria-selected="false" id="navBtnModules">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+                                    <span>Connected Modules</span>
+                                </button>
+                            </div>
+
+                            <div id="settingsSearchEmpty" class="nav-search-empty" hidden>No matching settings sections found.</div>
+                        </aside>
+
+                        <!-- Right Settings Workspace Content -->
+                        <div class="settings-main-pane">
+
+                            <!-- ==================================================== -->
+                            <!-- MODULE 1/2: ACCOUNT & PROFILE                        -->
+                            <!-- ==================================================== -->
+                            <section id="section-profile" class="settings-section active" role="tabpanel" aria-labelledby="navBtnProfile">
+                                <div class="settings-stack">
+                                    <!-- Profile Information & Avatar -->
                                     <div class="settings-card">
                                         <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#f3e8ff; color:#7c3aed;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                                    <circle cx="12" cy="7" r="4"></circle>
-                                                </svg>
+                                            <div class="card-icon-box icon-purple-soft">
+                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                                             </div>
                                             <div class="card-title-group">
-                                                <h3>Profile Information</h3>
-                                                <p>Update your personal details and profile information.</p>
+                                                <h3>Account &amp; Profile</h3>
+                                                <p>Manage your personal profile details, avatar, email address, phone, and localization preferences.</p>
                                             </div>
                                             <div class="card-badge-right">
-                                                <span id="profileRoleBadge" class="badge-role">Owner</span>
+                                                <span id="profileRoleBadge" class="badge-role">Member</span>
                                             </div>
                                         </div>
 
-                                        <!-- Profile Photo Row (Image 1 Profile Photo) -->
+                                        <!-- Avatar Upload Row -->
                                         <div class="profile-photo-row">
-                                            <div class="profile-avatar-circle" id="profileInitialsAvatar">
-                                                <span>TO</span>
-                                                <span class="avatar-camera-badge" aria-hidden="true">
-                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                                                </span>
+                                            <div class="profile-avatar-circle" id="profileAvatarPreview">
+                                                <span id="profileAvatarInitials">U</span>
+                                                <img id="profileAvatarImg" src="" alt="Profile avatar" hidden>
                                             </div>
                                             <div class="profile-photo-details">
                                                 <h4>Profile Photo</h4>
-                                                <p>JPG, PNG or SVG. Max size 2MB.</p>
+                                                <p>PNG, JPEG, or WEBP up to 2MB. Stored privately per workspace.</p>
                                                 <div class="photo-actions-btn-group">
-                                                    <label class="btn btn-outline btn-sm photo-upload-btn">
+                                                    <label class="btn btn-outline btn-sm photo-upload-btn" for="profileAvatarInput">
                                                         <span>Upload Photo</span>
-                                                        <input type="file" id="profilePhotoInput" accept="image/png, image/jpeg, image/svg+xml" style="display:none;">
+                                                        <input type="file" id="profileAvatarInput" accept="image/png, image/jpeg, image/webp" class="visually-hidden">
                                                     </label>
-                                                    <button type="button" class="btn btn-soft-danger btn-sm" id="btnRemovePhoto">Remove</button>
+                                                    <button type="button" class="btn btn-soft-danger btn-sm" id="btnRemoveAvatar" disabled>Remove</button>
+                                                    <span id="avatarStatusMsg" class="form-status-msg"></span>
                                                 </div>
                                             </div>
                                         </div>
 
+                                        <!-- Profile Fields Form -->
                                         <form id="formProfile" class="settings-form" novalidate>
                                             <div class="form-grid">
                                                 <div class="form-group">
                                                     <label for="profileName">Full Name <span class="required-star">*</span></label>
-                                                    <input type="text" id="profileName" name="name" class="form-control" placeholder="Enter your full name" required minlength="2" maxlength="100">
-                                                </div>
-
-                                                <div class="form-group">
-                                                    <label for="profileEmail">Email Address <span class="required-star">*</span></label>
-                                                    <input type="email" id="profileEmail" name="email" class="form-control input-readonly" readonly disabled>
-                                                    <span class="form-hint">Email is managed by your organization's administrators.</span>
-                                                </div>
-
-                                                <div class="form-group">
-                                                    <label for="profilePhone">Phone Number</label>
-                                                    <div class="phone-input-group">
-                                                        <select id="profilePhoneCountry" class="phone-country-select" aria-label="Country Code">
-                                                            <option value="+91" selected>🇮🇳 +91</option>
-                                                            <option value="+1">🇺🇸 +1</option>
-                                                            <option value="+44">🇬🇧 +44</option>
-                                                            <option value="+65">🇸🇬 +65</option>
-                                                            <option value="+971">🇦🇪 +971</option>
-                                                        </select>
-                                                        <input type="tel" id="profilePhone" name="phone" class="form-control" placeholder="98765 43210" maxlength="20">
-                                                    </div>
+                                                    <input type="text" id="profileName" name="name" class="form-control" autocomplete="name" required minlength="2" maxlength="100" data-error="profileNameError">
+                                                    <div id="profileNameError" class="field-error-msg">Enter between 2 and 100 characters.</div>
                                                 </div>
 
                                                 <div class="form-group">
                                                     <label for="profileJobTitle">Job Title</label>
-                                                    <input type="text" id="profileJobTitle" name="job_title" class="form-control" placeholder="e.g. Marketing Manager or Operations Lead" maxlength="100">
-                                                </div>
-                                            </div>
-
-                                            <div class="form-group" style="margin-top: 14px;">
-                                                <div class="label-with-counter">
-                                                    <label for="profileAbout">About You</label>
-                                                    <span id="aboutCharCounter" class="char-counter">0/500</span>
-                                                </div>
-                                                <textarea id="profileAbout" name="about" class="form-control" rows="3" placeholder="Tell your team a little bit about what you manage..." maxlength="500"></textarea>
-                                                <span class="form-hint">This will be visible to your team members in the workspace.</span>
-                                            </div>
-
-                                            <div class="form-actions" style="margin-top: 24px;">
-                                                <button type="submit" id="btnSaveProfile" class="btn btn-primary">
-                                                    <span class="btn-text">Save Changes</span>
-                                                    <span class="btn-spinner" style="display: none;"></span>
-                                                </button>
-                                                <span id="profileStatusMsg" class="form-status-msg" aria-live="polite"></span>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-
-                                <!-- SUB-PANE 2: CHANGE PASSWORD (DISPLAYS ONLY WHEN SELECTED) -->
-                                <div id="subpanePassword" class="sub-pane" role="tabpanel">
-                                    <div class="settings-card">
-                                        <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#f3e8ff; color:#7c3aed;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
-                                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                                                </svg>
-                                            </div>
-                                            <div class="card-title-group">
-                                                <h3>Change Password</h3>
-                                                <p>Update your password to keep your account secure.</p>
-                                            </div>
-                                        </div>
-
-                                        <form id="formSecurity" class="settings-form" novalidate>
-                                            <div class="form-group" style="max-width: 520px;">
-                                                <label for="currentPassword">Current Password <span class="required-star">*</span></label>
-                                                <div class="input-password-wrap">
-                                                    <input type="password" id="currentPassword" name="current_password" class="form-control" placeholder="Enter current password" required autocomplete="current-password">
-                                                    <button type="button" class="btn-toggle-password" aria-label="Toggle password visibility" data-target="currentPassword">
-                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            <div class="form-grid" style="max-width: 720px; margin-top: 14px;">
-                                                <div class="form-group">
-                                                    <label for="newPassword">New Password <span class="required-star">*</span></label>
-                                                    <div class="input-password-wrap">
-                                                        <input type="password" id="newPassword" name="new_password" class="form-control" placeholder="Minimum 8 characters" required minlength="8" autocomplete="new-password">
-                                                        <button type="button" class="btn-toggle-password" aria-label="Toggle password visibility" data-target="newPassword">
-                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                                                        </button>
-                                                    </div>
-                                                    <div id="passwordStrengthWrap" class="password-strength-bar" style="display: none; margin-top: 6px;">
-                                                        <div id="passwordStrengthIndicator" class="strength-meter"></div>
-                                                    </div>
-                                                    <span class="form-hint">At least 8 characters long and different from current password.</span>
+                                                    <input type="text" id="profileJobTitle" name="job_title" class="form-control" autocomplete="organization-title" placeholder="e.g. Support Operations Lead" maxlength="100">
                                                 </div>
 
                                                 <div class="form-group">
-                                                    <label for="confirmPassword">Confirm New Password <span class="required-star">*</span></label>
-                                                    <div class="input-password-wrap">
-                                                        <input type="password" id="confirmPassword" name="confirm_password" class="form-control" placeholder="Confirm new password" required minlength="8" autocomplete="new-password">
-                                                        <button type="button" class="btn-toggle-password" aria-label="Toggle password visibility" data-target="confirmPassword">
-                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="form-actions" style="margin-top: 24px;">
-                                                <button type="submit" id="btnChangePassword" class="btn btn-primary">
-                                                    <span class="btn-text">Update Password</span>
-                                                    <span class="btn-spinner" style="display: none;"></span>
-                                                </button>
-                                                <span id="securityStatusMsg" class="form-status-msg" aria-live="polite"></span>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-
-                                <!-- SUB-PANE 3: PREFERENCES (DISPLAYS ONLY WHEN SELECTED) -->
-                                <div id="subpanePreferences" class="sub-pane" role="tabpanel">
-                                    <div class="settings-card">
-                                        <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#f3e8ff; color:#7c3aed;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/>
-                                                    <line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/>
-                                                    <line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/>
-                                                    <line x1="1" x2="7" y1="14" y2="14"/><line x1="9" x2="15" y1="8" y2="8"/><line x1="17" x2="23" y1="16" y2="16"/>
-                                                </svg>
-                                            </div>
-                                            <div class="card-title-group">
-                                                <h3>Preferences</h3>
-                                                <p>Customize your experience and default settings.</p>
-                                            </div>
-                                            <div class="card-action-right">
-                                                <button type="button" class="btn btn-primary btn-sm" id="btnSavePreferencesTop">Save Changes</button>
-                                            </div>
-                                        </div>
-
-                                        <form id="formPreferences" class="settings-form" novalidate>
-                                            <!-- Default Dashboard -->
-                                            <div class="pref-row">
-                                                <div class="pref-desc">
-                                                    <h4>Default Dashboard</h4>
-                                                    <p>Choose which page to see immediately after sign in.</p>
-                                                </div>
-                                                <div class="pref-control">
-                                                    <select id="prefDefaultDashboard" class="form-control" style="min-width: 240px;">
-                                                        <option value="/dashboard/">Overview Dashboard</option>
-                                                        <option value="/dashboard/conversations/">Conversations Inbox</option>
-                                                        <option value="/dashboard/leads/">Contacts & Leads</option>
-                                                        <option value="/dashboard/analytics/">Analytics & Reports</option>
-                                                        <option value="/dashboard/agents/">AI Agents Fleet</option>
+                                                    <label for="profileLanguage">Preferred Language</label>
+                                                    <select id="profileLanguage" name="preferred_language" class="form-control">
+                                                        <option value="en">English (en)</option>
+                                                        <option value="en-US">English - US (en-US)</option>
+                                                        <option value="en-IN">English - India (en-IN)</option>
+                                                        <option value="hi">Hindi (hi)</option>
+                                                        <option value="es">Spanish (es)</option>
+                                                        <option value="fr">French (fr)</option>
+                                                        <option value="de">German (de)</option>
                                                     </select>
                                                 </div>
-                                            </div>
 
-                                            <!-- Default AI Agent -->
-                                            <div class="pref-row">
-                                                <div class="pref-desc">
-                                                    <h4>Default AI Agent</h4>
-                                                    <p>Select your frequently used customer support bot.</p>
-                                                </div>
-                                                <div class="pref-control">
-                                                    <select id="prefDefaultBot" class="form-control" style="min-width: 240px;">
-                                                        <option value="">Loading bots...</option>
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            <!-- Theme Selector (Image 1 Theme buttons) -->
-                                            <div class="pref-row">
-                                                <div class="pref-desc">
-                                                    <h4>Theme</h4>
-                                                    <p>Choose your preferred interface theme.</p>
-                                                </div>
-                                                <div class="pref-control">
-                                                    <div class="theme-button-group" role="radiogroup" aria-label="Theme mode">
-                                                        <button type="button" class="theme-btn active" data-theme="light" role="radio" aria-checked="true">
-                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-                                                            <span>Light</span>
-                                                            <span class="theme-check-icon">✓</span>
-                                                        </button>
-                                                        <button type="button" class="theme-btn" data-theme="dark" role="radio" aria-checked="false">
-                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                                                            <span>Dark</span>
-                                                        </button>
-                                                        <button type="button" class="theme-btn" data-theme="system" role="radio" aria-checked="false">
-                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-                                                            <span>System</span>
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <!-- Language -->
-                                            <div class="pref-row">
-                                                <div class="pref-desc">
-                                                    <h4>Language</h4>
-                                                    <p>Choose your preferred interface language.</p>
-                                                </div>
-                                                <div class="pref-control">
-                                                    <select id="prefLanguage" class="form-control" style="min-width: 240px;">
-                                                        <option value="en">English (US)</option>
-                                                        <option value="hi">Hindi (हिन्दी)</option>
-                                                        <option value="es">Spanish (Español)</option>
-                                                        <option value="fr">French (Français)</option>
-                                                        <option value="de">German (Deutsch)</option>
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            <!-- Date Format -->
-                                            <div class="pref-row">
-                                                <div class="pref-desc">
-                                                    <h4>Date Format</h4>
-                                                    <p>Choose how dates are displayed across reports.</p>
-                                                </div>
-                                                <div class="pref-control">
-                                                    <select id="prefDateFormat" class="form-control" style="min-width: 240px;">
-                                                        <option value="YYYY-MM-DD">YYYY-MM-DD (2026-10-23)</option>
-                                                        <option value="MMM DD, YYYY">MMM DD, YYYY (Oct 23, 2026)</option>
-                                                        <option value="DD/MM/YYYY">DD/MM/YYYY (23/10/2026)</option>
-                                                        <option value="MM/DD/YYYY">MM/DD/YYYY (10/23/2026)</option>
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            <!-- Time Zone -->
-                                            <div class="pref-row">
-                                                <div class="pref-desc">
-                                                    <h4>Time Zone</h4>
-                                                    <p>Set your local time zone for analytics timestamps.</p>
-                                                </div>
-                                                <div class="pref-control">
-                                                    <select id="prefTimezone" class="form-control" style="min-width: 240px;">
-                                                        <option value="Asia/Kolkata">(GMT+05:30) Asia/Kolkata</option>
+                                                <div class="form-group">
+                                                    <label for="profileTimezone">Preferred Timezone</label>
+                                                    <select id="profileTimezone" name="preferred_timezone" class="form-control">
+                                                        <option value="">Use Workspace Default</option>
                                                         <option value="UTC">UTC (Coordinated Universal Time)</option>
-                                                        <option value="America/New_York">(GMT-05:00) America/New_York</option>
-                                                        <option value="America/Los_Angeles">(GMT-08:00) America/Los_Angeles</option>
-                                                        <option value="Europe/London">(GMT+00:00) Europe/London</option>
-                                                        <option value="Asia/Dubai">(GMT+04:00) Asia/Dubai</option>
-                                                        <option value="Asia/Singapore">(GMT+08:00) Asia/Singapore</option>
-                                                        <option value="Asia/Tokyo">(GMT+09:00) Asia/Tokyo</option>
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            <div class="form-actions" style="margin-top: 24px;">
-                                                <button type="submit" id="btnSavePreferences" class="btn btn-primary">
-                                                    <span class="btn-text">Save Changes</span>
-                                                    <span class="btn-spinner" style="display: none;"></span>
-                                                </button>
-                                                <span id="preferencesStatusMsg" class="form-status-msg" aria-live="polite"></span>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-
-                                <!-- SUB-PANE 4: LANGUAGE & REGION (DISPLAYS ONLY WHEN SELECTED) -->
-                                <div id="subpaneLanguage" class="sub-pane" role="tabpanel">
-                                    <div class="settings-card">
-                                        <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#f3e8ff; color:#7c3aed;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/>
-                                                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                                                </svg>
-                                            </div>
-                                            <div class="card-title-group">
-                                                <h3>Language & Regional Settings</h3>
-                                                <p>Configure interface language, date formatting, and regional calendar preferences.</p>
-                                            </div>
-                                        </div>
-
-                                        <form id="formLangRegion" class="settings-form" novalidate>
-                                            <div class="form-grid">
-                                                <div class="form-group">
-                                                    <label for="langSelect">Display Language</label>
-                                                    <select id="langSelect" class="form-control">
-                                                        <option value="en">English (US)</option>
-                                                        <option value="hi">Hindi (हिन्दी)</option>
-                                                        <option value="es">Spanish (Español)</option>
-                                                        <option value="fr">French (Français)</option>
-                                                        <option value="de">German (Deutsch)</option>
-                                                    </select>
-                                                </div>
-
-                                                <div class="form-group">
-                                                    <label for="regionDateFormat">Date Format</label>
-                                                    <select id="regionDateFormat" class="form-control">
-                                                        <option value="YYYY-MM-DD">YYYY-MM-DD (2026-10-23)</option>
-                                                        <option value="MMM DD, YYYY">MMM DD, YYYY (Oct 23, 2026)</option>
-                                                        <option value="DD/MM/YYYY">DD/MM/YYYY (23/10/2026)</option>
-                                                        <option value="MM/DD/YYYY">MM/DD/YYYY (10/23/2026)</option>
-                                                    </select>
-                                                </div>
-
-                                                <div class="form-group">
-                                                    <label for="regionTimezone">Time Zone</label>
-                                                    <select id="regionTimezone" class="form-control">
                                                         <option value="Asia/Kolkata">Asia/Kolkata (IST +05:30)</option>
-                                                        <option value="UTC">UTC (Universal Time)</option>
                                                         <option value="America/New_York">America/New_York (EST/EDT)</option>
+                                                        <option value="America/Chicago">America/Chicago (CST/CDT)</option>
                                                         <option value="America/Los_Angeles">America/Los_Angeles (PST/PDT)</option>
                                                         <option value="Europe/London">Europe/London (GMT/BST)</option>
+                                                        <option value="Europe/Berlin">Europe/Berlin (CET/CEST)</option>
+                                                        <option value="Asia/Dubai">Asia/Dubai (GST +04:00)</option>
+                                                        <option value="Asia/Singapore">Asia/Singapore (SGT +08:00)</option>
+                                                        <option value="Asia/Tokyo">Asia/Tokyo (JST +09:00)</option>
+                                                        <option value="Australia/Sydney">Australia/Sydney (AEST/AEDT)</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <div class="form-group">
+                                                <div class="label-with-counter">
+                                                    <label for="profileBio">Bio / About You</label>
+                                                    <span id="bioCharCounter" class="char-counter">0/500</span>
+                                                </div>
+                                                <textarea id="profileBio" name="bio" class="form-control textarea-control" rows="3" maxlength="500" placeholder="Share what you manage in this workspace..."></textarea>
+                                            </div>
+
+                                            <div class="profile-meta-strip">
+                                                <span>Member since: <strong id="profileCreatedAt">—</strong></span>
+                                                <span>Last sign-in: <strong id="profileLastLoginAt">—</strong></span>
+                                            </div>
+
+                                            <div class="form-actions">
+                                                <button type="submit" id="btnSaveProfile" class="btn btn-primary">
+                                                    <span class="btn-text">Save Profile</span>
+                                                    <span class="btn-spinner" hidden></span>
+                                                </button>
+                                                <span id="profileStatusMsg" class="form-status-msg"></span>
+                                            </div>
+                                        </form>
+                                    </div>
+
+                                    <!-- Email Address & 2-Step Verification -->
+                                    <div class="settings-card">
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Email Address &amp; Change Verification</h3>
+                                                <p>Verify ownership of a new email address with a 6-digit OTP (5-minute expiry, 3 max attempts, 60s resend cooldown).</p>
+                                            </div>
+                                            <span id="emailPendingBadge" class="badge-status-pill badge-warning" hidden>Verification Pending</span>
+                                        </div>
+
+                                        <div class="current-value-banner">
+                                            <div>
+                                                <span class="meta-caption">Current Verified Email</span>
+                                                <strong id="profileCurrentEmail">Loading...</strong>
+                                            </div>
+                                            <button type="button" class="btn btn-outline btn-sm" id="btnToggleEmailChangeForm" aria-expanded="false" aria-controls="emailChangePanel">Change Email</button>
+                                        </div>
+
+                                        <div id="pendingEmailNotice" class="alert-banner alert-info" style="margin-top:14px;" hidden>
+                                            <div class="alert-content">
+                                                <strong class="alert-title">Pending Email Verification</strong>
+                                                <p class="alert-desc">Awaiting 6-digit verification code for <code id="pendingEmailAddress"></code>. Enter the code below once received.</p>
+                                            </div>
+                                        </div>
+
+                                        <div id="emailChangePanel" class="collapsible-panel" hidden>
+                                            <form id="formRequestEmailChange" class="settings-form" style="margin-top:16px;" novalidate>
+                                                <div class="form-grid">
+                                                    <div class="form-group">
+                                                        <label for="newEmailInput">New Email Address <span class="required-star">*</span></label>
+                                                        <input type="email" id="newEmailInput" name="new_email" class="form-control" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="new-address@company.com" required>
+                                                    </div>
+                                                    <div class="form-group">
+                                                        <label for="emailChangePassword">Current Password <span class="required-star">*</span></label>
+                                                        <input type="password" id="emailChangePassword" name="current_password" class="form-control" autocomplete="current-password" placeholder="Verify with current password" required>
+                                                    </div>
+                                                </div>
+                                                <div class="form-actions">
+                                                    <button type="submit" id="btnRequestEmailOtp" class="btn btn-primary btn-sm">
+                                                        <span class="btn-text">Send Verification Code</span>
+                                                        <span class="btn-spinner" hidden></span>
+                                                    </button>
+                                                    <span id="emailRequestCooldownMsg" class="form-hint"></span>
+                                                </div>
+                                            </form>
+
+                                            <form id="formVerifyEmailChange" class="settings-form otp-verify-box" style="margin-top:16px;" novalidate>
+                                                <div class="form-group" style="max-width:320px;">
+                                                    <label for="emailOtpInput">Enter 6-Digit Verification Code</label>
+                                                    <input type="text" id="emailOtpInput" name="otp_code" class="form-control otp-input" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" placeholder="000000" autocorrect="off" spellcheck="false" required>
+                                                    <span class="form-hint">Valid for 5 minutes • Up to 3 verification attempts.</span>
+                                                </div>
+                                                <div class="form-actions">
+                                                    <button type="submit" id="btnVerifyEmailOtp" class="btn btn-primary btn-sm">
+                                                        <span class="btn-text">Verify &amp; Update Email</span>
+                                                        <span class="btn-spinner" hidden></span>
+                                                    </button>
+                                                    <span id="emailChangeStatusMsg" class="form-status-msg"></span>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+
+                                    <!-- Phone Number & Honest SMS Status -->
+                                    <div class="settings-card">
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Phone Number</h3>
+                                                <p>Store an E.164 phone number on your profile.</p>
+                                            </div>
+                                            <span id="phoneVerifyBadge" class="badge-status-pill badge-neutral">Not Verified</span>
+                                        </div>
+
+                                        <div id="smsUnavailableNotice" class="alert-banner alert-warning" style="margin-bottom:16px;">
+                                            <div class="alert-content">
+                                                <strong class="alert-title">SMS OTP Verification Unavailable</strong>
+                                                <p class="alert-desc">Your phone number can be saved to your profile, but SMS verification is disabled because no SMS provider is configured on this platform (<code>SMS_PROVIDER_UNCONFIGURED</code>).</p>
+                                            </div>
+                                        </div>
+
+                                        <form id="formPhone" class="settings-form" novalidate>
+                                            <div class="form-group" style="max-width:440px;">
+                                                <label for="profilePhoneInput">Phone Number (E.164 Format)</label>
+                                                <input type="tel" id="profilePhoneInput" name="phone" class="form-control" autocomplete="tel" placeholder="+919876543210" pattern="^\+[1-9]\d{6,14}$" maxlength="20">
+                                                <span class="form-hint">Must start with + and country code (e.g., +919876543210), or leave empty to clear.</span>
+                                            </div>
+
+                                            <div class="form-actions flex-wrap">
+                                                <button type="submit" id="btnSavePhone" class="btn btn-primary btn-sm">
+                                                    <span class="btn-text">Save Phone Number</span>
+                                                    <span class="btn-spinner" hidden></span>
+                                                </button>
+                                                <button type="button" id="btnClearPhone" class="btn btn-outline btn-sm">Clear Phone</button>
+                                                <button type="button" id="btnVerifyPhoneSms" class="btn btn-outline btn-sm" title="Requires SMS provider configuration">Verify via SMS (Unavailable)</button>
+                                                <span id="phoneStatusMsg" class="form-status-msg"></span>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- ==================================================== -->
+                            <!-- PASSWORD & AUTHENTICATION                            -->
+                            <!-- ==================================================== -->
+                            <section id="section-password" class="settings-section" role="tabpanel" aria-labelledby="navBtnPassword" hidden>
+                                <div class="settings-card">
+                                    <div class="card-header-with-icon">
+                                        <div class="card-icon-box icon-purple-soft">
+                                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                                        </div>
+                                        <div class="card-title-group">
+                                            <h3>Change Password</h3>
+                                            <p>Update your account password. All inputs are cleared after submission for your security.</p>
+                                        </div>
+                                    </div>
+
+                                    <form id="formSecurity" class="settings-form" novalidate>
+                                        <div class="form-group" style="max-width:520px;">
+                                            <label for="currentPassword">Current Password <span class="required-star">*</span></label>
+                                            <div class="input-password-wrap">
+                                                <input type="password" id="currentPassword" name="current_password" class="form-control" placeholder="Enter current password" required autocomplete="current-password">
+                                                <button type="button" class="btn-toggle-password" aria-label="Show current password" aria-pressed="false" data-target="currentPassword">Show</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="form-grid" style="max-width:740px;">
+                                            <div class="form-group">
+                                                <label for="newPassword">New Password <span class="required-star">*</span></label>
+                                                <div class="input-password-wrap">
+                                                    <input type="password" id="newPassword" name="new_password" class="form-control" placeholder="Minimum 8 characters" required minlength="8" autocomplete="new-password">
+                                                    <button type="button" class="btn-toggle-password" aria-label="Show new password" aria-pressed="false" data-target="newPassword">Show</button>
+                                                </div>
+                                                <div id="passwordStrengthWrap" class="password-strength-bar" hidden>
+                                                    <div id="passwordStrengthIndicator" class="strength-meter"></div>
+                                                </div>
+                                                <span class="form-hint">Minimum 8 characters, different from your current password.</span>
+                                            </div>
+
+                                            <div class="form-group">
+                                                <label for="confirmPassword">Confirm New Password <span class="required-star">*</span></label>
+                                                <div class="input-password-wrap">
+                                                    <input type="password" id="confirmPassword" name="confirm_password" class="form-control" placeholder="Confirm new password" required minlength="8" autocomplete="new-password">
+                                                    <button type="button" class="btn-toggle-password" aria-label="Show confirm password" aria-pressed="false" data-target="confirmPassword">Show</button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="form-actions">
+                                            <button type="submit" id="btnChangePassword" class="btn btn-primary">
+                                                <span class="btn-text">Update Password</span>
+                                                <span class="btn-spinner" hidden></span>
+                                            </button>
+                                            <span id="securityStatusMsg" class="form-status-msg"></span>
+                                        </div>
+                                    </form>
+                                </div>
+                            </section>
+
+                            <!-- ==================================================== -->
+                            <!-- MODULE 1: GENERAL & WORKSPACE                        -->
+                            <!-- ==================================================== -->
+                            <section id="section-workspace" class="settings-section" role="tabpanel" aria-labelledby="navBtnWorkspace" hidden>
+                                <div class="settings-card">
+                                    <div class="card-header">
+                                        <div class="card-header-text">
+                                            <h3>General &amp; Workspace Settings</h3>
+                                            <p>Configure your organization identity, workspace logo, brand color, contacts, and regional formatting.</p>
+                                        </div>
+                                        <span id="orgStatusBadge" class="badge-status badge-success">Active</span>
+                                    </div>
+
+                                    <div id="orgNoViewNotice" class="alert-banner alert-warning" hidden>
+                                        <div class="alert-content">
+                                            <strong class="alert-title">Permission Required (<code>settings.view</code>)</strong>
+                                            <p class="alert-desc">Your current role does not include permission to view workspace configuration. Contact a Workspace Owner or Administrator.</p>
+                                        </div>
+                                    </div>
+
+                                    <div id="orgReadOnlyNotice" class="alert-banner alert-info" hidden>
+                                        <div class="alert-content">
+                                            <strong class="alert-title">View-Only Access</strong>
+                                            <p class="alert-desc">You can inspect workspace settings, but modifying organization details or branding requires <code>settings.manage</code> permission.</p>
+                                        </div>
+                                    </div>
+
+                                    <div id="workspaceBodyWrap">
+                                        <!-- Workspace Logo Upload -->
+                                        <div class="profile-photo-row" style="margin-top:16px;">
+                                            <div class="workspace-logo-box" id="orgLogoPreviewBox">
+                                                <span id="orgLogoFallbackText">ORG</span>
+                                                <img id="orgLogoImg" src="" alt="Workspace logo" hidden>
+                                            </div>
+                                            <div class="profile-photo-details">
+                                                <h4>Workspace Logo</h4>
+                                                <p>PNG, JPEG, or WEBP up to 2MB. Used across workspace surfaces.</p>
+                                                <div class="photo-actions-btn-group">
+                                                    <label class="btn btn-outline btn-sm photo-upload-btn" id="orgLogoUploadLabel" for="orgLogoInput">
+                                                        <span>Upload Logo</span>
+                                                        <input type="file" id="orgLogoInput" accept="image/png, image/jpeg, image/webp" class="visually-hidden">
+                                                    </label>
+                                                    <button type="button" class="btn btn-soft-danger btn-sm" id="btnRemoveOrgLogo" disabled>Remove Logo</button>
+                                                    <span id="orgLogoStatusMsg" class="form-status-msg"></span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <form id="formOrganization" class="settings-form" novalidate>
+                                            <div class="form-grid">
+                                                <div class="form-group">
+                                                    <label for="orgName">Organization / Company Name <span class="required-star">*</span></label>
+                                                    <input type="text" id="orgName" name="name" class="form-control" required minlength="2" maxlength="255">
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgSlug">Workspace Identifier (Slug)</label>
+                                                    <input type="text" id="orgSlug" class="form-control input-readonly" readonly disabled>
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgSupportEmail">Support Contact Email</label>
+                                                    <input type="email" id="orgSupportEmail" name="support_email" class="form-control" placeholder="support@company.com">
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgBillingEmail">Billing Contact Email</label>
+                                                    <input type="email" id="orgBillingEmail" name="billing_email" class="form-control" placeholder="billing@company.com">
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgWebsite">Company Website</label>
+                                                    <input type="url" id="orgWebsite" name="website" class="form-control" placeholder="https://example.com">
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgIndustry">Industry</label>
+                                                    <input type="text" id="orgIndustry" name="industry" class="form-control" maxlength="100" placeholder="e.g. SaaS, Healthcare, E-Commerce">
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgCompanySize">Company Size</label>
+                                                    <select id="orgCompanySize" name="company_size" class="form-control">
+                                                        <option value="">Not specified</option>
+                                                        <option value="1-10">1-10 employees</option>
+                                                        <option value="11-50">11-50 employees</option>
+                                                        <option value="51-200">51-200 employees</option>
+                                                        <option value="201-500">201-500 employees</option>
+                                                        <option value="500+">500+ employees</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgTimezone">Default Timezone <span class="required-star">*</span></label>
+                                                    <select id="orgTimezone" name="timezone" class="form-control" required>
+                                                        <option value="UTC">UTC (Coordinated Universal Time)</option>
+                                                        <option value="Asia/Kolkata">Asia/Kolkata (IST +05:30)</option>
+                                                        <option value="America/New_York">America/New_York (EST/EDT)</option>
+                                                        <option value="America/Chicago">America/Chicago (CST/CDT)</option>
+                                                        <option value="America/Los_Angeles">America/Los_Angeles (PST/PDT)</option>
+                                                        <option value="Europe/London">Europe/London (GMT/BST)</option>
+                                                        <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
                                                         <option value="Asia/Dubai">Asia/Dubai (GST +04:00)</option>
                                                         <option value="Asia/Singapore">Asia/Singapore (SGT +08:00)</option>
                                                         <option value="Asia/Tokyo">Asia/Tokyo (JST +09:00)</option>
@@ -509,599 +492,745 @@
                                                 </div>
 
                                                 <div class="form-group">
-                                                    <label for="regionCurrency">Currency Format</label>
-                                                    <input type="text" id="regionCurrency" class="form-control input-readonly" value="INR (₹) — Indian Rupee" readonly disabled>
+                                                    <label for="orgDateFormat">Date Display Format <span class="required-star">*</span></label>
+                                                    <select id="orgDateFormat" name="date_format" class="form-control" required>
+                                                        <option value="YYYY-MM-DD">YYYY-MM-DD (2026-11-27)</option>
+                                                        <option value="DD/MM/YYYY">DD/MM/YYYY (27/11/2026)</option>
+                                                        <option value="MM/DD/YYYY">MM/DD/YYYY (11/27/2026)</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgLocale">Workspace Locale</label>
+                                                    <select id="orgLocale" name="locale" class="form-control">
+                                                        <option value="en-US">en-US (English US)</option>
+                                                        <option value="en-IN">en-IN (English India)</option>
+                                                        <option value="en-GB">en-GB (English UK)</option>
+                                                        <option value="hi-IN">hi-IN (Hindi India)</option>
+                                                        <option value="es-ES">es-ES (Spanish)</option>
+                                                        <option value="fr-FR">fr-FR (French)</option>
+                                                        <option value="de-DE">de-DE (German)</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgCurrency">Workspace Display Currency</label>
+                                                    <select id="orgCurrency" name="currency" class="form-control">
+                                                        <option value="USD">USD ($)</option>
+                                                        <option value="INR">INR (₹)</option>
+                                                        <option value="EUR">EUR (€)</option>
+                                                        <option value="GBP">GBP (£)</option>
+                                                        <option value="AUD">AUD ($)</option>
+                                                        <option value="CAD">CAD ($)</option>
+                                                        <option value="SGD">SGD ($)</option>
+                                                        <option value="AED">AED</option>
+                                                        <option value="JPY">JPY (¥)</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="orgBrandColorHex">Brand Primary Color</label>
+                                                    <div class="color-input-row">
+                                                        <input type="color" id="orgBrandColorPicker" value="#6d28d9" aria-label="Brand color picker" class="color-swatch-input">
+                                                        <input type="text" id="orgBrandColorHex" name="brand_primary_color" class="form-control" placeholder="#6D28D9" maxlength="7" pattern="^#[0-9a-fA-F]{6}$" autocorrect="off" spellcheck="false">
+                                                        <button type="button" class="btn btn-outline btn-sm" id="btnClearBrandColor">Clear</button>
+                                                    </div>
                                                 </div>
                                             </div>
 
-                                            <div class="form-actions" style="margin-top: 24px;">
-                                                <button type="submit" id="btnSaveLangRegion" class="btn btn-primary">
-                                                    <span class="btn-text">Save Regional Settings</span>
-                                                    <span class="btn-spinner" style="display: none;"></span>
+                                            <div class="form-group">
+                                                <div class="label-with-counter">
+                                                    <label for="orgBusinessDescription">Business Description</label>
+                                                    <span id="orgDescCounter" class="char-counter">0/500</span>
+                                                </div>
+                                                <textarea id="orgBusinessDescription" name="business_description" class="form-control textarea-control" rows="3" maxlength="500" placeholder="Briefly describe your company and AI support scope..."></textarea>
+                                            </div>
+
+                                            <div class="form-actions" id="orgActionsWrap">
+                                                <button type="submit" id="btnSaveOrg" class="btn btn-primary">
+                                                    <span class="btn-text">Save Workspace Settings</span>
+                                                    <span class="btn-spinner" hidden></span>
                                                 </button>
-                                                <span id="langRegionStatusMsg" class="form-status-msg" aria-live="polite"></span>
+                                                <span id="orgStatusMsg" class="form-status-msg"></span>
                                             </div>
                                         </form>
                                     </div>
                                 </div>
+                            </section>
 
-                                <!-- SUB-PANE 5: CONNECTED ACCOUNTS (DISPLAYS ONLY WHEN SELECTED) -->
-                                <div id="subpaneConnected" class="sub-pane" role="tabpanel">
+                            <!-- ==================================================== -->
+                            <!-- MODULE 3: TEAM & PERMISSIONS                         -->
+                            <!-- ==================================================== -->
+                            <section id="section-team" class="settings-section" role="tabpanel" aria-labelledby="navBtnTeam" hidden>
+                                <div class="settings-stack">
+                                    <!-- Current User Effective Role & Permissions -->
                                     <div class="settings-card">
-                                        <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#f3e8ff; color:#7c3aed;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                                                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                                                </svg>
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Your Role &amp; Effective Permissions</h3>
+                                                <p>Access controls enforced for your active workspace membership.</p>
                                             </div>
-                                            <div class="card-title-group">
-                                                <h3>Connected Accounts</h3>
-                                                <p>Link your accounts to streamline your workflow and notifications.</p>
+                                            <a href="/dashboard/team/" class="btn btn-primary btn-sm">Open Full Team Portal &rarr;</a>
+                                        </div>
+
+                                        <div class="role-summary-banner">
+                                            <div>
+                                                <span class="meta-caption">Assigned Role</span>
+                                                <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+                                                    <strong id="teamMyRoleName">—</strong>
+                                                    <span class="badge-status-pill badge-info" id="teamMyPermCount">0 permissions</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div id="teamMyPermissionsList" class="permission-chip-grid" style="margin-top:12px;"></div>
+                                    </div>
+
+                                    <!-- Team Overview KPIs & Members + Bot Assignments -->
+                                    <div id="teamOrgWrap" class="settings-stack" hidden>
+                                        <div class="kpi-mini-grid">
+                                            <div class="kpi-mini-card"><span class="meta-caption">Total Members</span><strong id="teamKpiTotal">—</strong></div>
+                                            <div class="kpi-mini-card"><span class="meta-caption">Active Members</span><strong id="teamKpiActive">—</strong></div>
+                                            <div class="kpi-mini-card"><span class="meta-caption">Pending Invites</span><strong id="teamKpiInvites">—</strong></div>
+                                            <div class="kpi-mini-card"><span class="meta-caption">Workspace Roles</span><strong id="teamKpiRoles">7</strong></div>
+                                        </div>
+
+                                        <div class="settings-card">
+                                            <div class="card-header">
+                                                <div class="card-header-text">
+                                                    <h3>Team Members &amp; Bot Access</h3>
+                                                    <p>Inspect workspace members and preview or update AI agent assignments.</p>
+                                                </div>
+                                                <a href="/dashboard/team/" class="btn btn-outline btn-sm">Invite / Manage Roles &rarr;</a>
+                                            </div>
+
+                                            <div tabindex="0" role="region" aria-labelledby="teamMembersTableTitle" class="table-wrapper">
+                                                <table class="data-table responsive-stack-table" id="settingsTeamMembersTable" style="--label-1:'Member';--label-2:'Role';--label-3:'Status';--label-4:'Last Sign-In';--label-5:'AI Agent Access';">
+                                                    <caption id="teamMembersTableTitle" class="visually-hidden">Workspace team members and assigned bots</caption>
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Member</th>
+                                                            <th>Role</th>
+                                                            <th>Status</th>
+                                                            <th>Last Sign-In</th>
+                                                            <th class="text-right">AI Agent Access</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody id="settingsTeamMembersBody">
+                                                        <tr><td colspan="5" class="table-empty">Loading team members...</td></tr>
+                                                    </tbody>
+                                                </table>
                                             </div>
                                         </div>
 
-                                        <div class="connected-accounts-list">
-                                            <!-- Google Account -->
-                                            <div class="connected-item">
-                                                <div class="connected-item-left">
-                                                    <div class="connected-logo-box">
-                                                        <svg width="22" height="22" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
-                                                    </div>
-                                                    <div>
-                                                        <h4 class="connected-title">Google Account</h4>
-                                                        <p class="connected-desc">Sign in with Google and sync your workspace profile.</p>
-                                                    </div>
-                                                </div>
-                                                <div class="connected-item-right">
-                                                    <span class="badge-status-pill badge-success">● Connected</span>
-                                                    <button type="button" class="btn btn-outline btn-sm" id="btnToggleGoogle">Disconnect</button>
+                                        <!-- 7-Role Hierarchy Reference -->
+                                        <div class="settings-card">
+                                            <div class="card-header">
+                                                <div class="card-header-text">
+                                                    <h3>7-Role Workspace Hierarchy</h3>
+                                                    <p>Role-based permissions enforced strictly on the backend API.</p>
                                                 </div>
                                             </div>
+                                            <div id="teamRolesReferenceGrid" class="roles-ref-grid"></div>
+                                        </div>
+                                    </div>
 
-                                            <!-- Microsoft Account -->
-                                            <div class="connected-item">
-                                                <div class="connected-item-left">
-                                                    <div class="connected-logo-box">
-                                                        <svg width="22" height="22" viewBox="0 0 24 24"><rect x="1" y="1" width="10" height="10" fill="#f25022"/><rect x="13" y="1" width="10" height="10" fill="#7fba00"/><rect x="1" y="13" width="10" height="10" fill="#00a4ef"/><rect x="13" y="13" width="10" height="10" fill="#ffb900"/></svg>
-                                                    </div>
-                                                    <div>
-                                                        <h4 class="connected-title">Microsoft Account</h4>
-                                                        <p class="connected-desc">Connect your Microsoft 365 or Azure work account.</p>
-                                                    </div>
-                                                </div>
-                                                <div class="connected-item-right">
-                                                    <button type="button" class="btn btn-outline btn-sm" onclick="showToast('Microsoft SSO authentication enabled on your domain.', 'info')">Connect</button>
-                                                </div>
-                                            </div>
-
-                                            <!-- Slack Account -->
-                                            <div class="connected-item">
-                                                <div class="connected-item-left">
-                                                    <div class="connected-logo-box">
-                                                        <svg width="22" height="22" viewBox="0 0 24 24"><path fill="#E01E5A" d="M6 14.5a2.5 2.5 0 1 0-2.5-2.5v2.5H6zm0 1.5H3.5a2.5 2.5 0 1 0 2.5 2.5V16z"/><path fill="#36C5F0" d="M9.5 6a2.5 2.5 0 1 0 2.5-2.5H9.5V6zm-1.5 0V3.5a2.5 2.5 0 1 0-2.5 2.5h2.5z"/><path fill="#2EB67D" d="M18 9.5a2.5 2.5 0 1 0 2.5 2.5V9.5H18zm0-1.5h2.5a2.5 2.5 0 1 0-2.5-2.5V8z"/><path fill="#ECB22E" d="M14.5 18a2.5 2.5 0 1 0-2.5 2.5h2.5V18zm1.5 0v2.5a2.5 2.5 0 1 0 2.5-2.5H16z"/></svg>
-                                                    </div>
-                                                    <div>
-                                                        <h4 class="connected-title">Slack Notifications</h4>
-                                                        <p class="connected-desc">Receive real-time lead and live escalation alerts in Slack channels.</p>
-                                                    </div>
-                                                </div>
-                                                <div class="connected-item-right">
-                                                    <a href="/dashboard/integrations/" class="btn btn-outline btn-sm">Configure in Integrations &rarr;</a>
-                                                </div>
-                                            </div>
+                                    <div id="teamNoViewNotice" class="alert-banner alert-info" hidden>
+                                        <div class="alert-content">
+                                            <strong class="alert-title">Team Directory Restricted</strong>
+                                            <p class="alert-desc">Viewing full workspace membership and role definitions requires <code>team.view</code> permission.</p>
                                         </div>
                                     </div>
                                 </div>
+                            </section>
 
-                                <!-- SUB-PANE 6: API ACCESS (DISPLAYS ONLY WHEN SELECTED) -->
-                                <div id="subpaneApiAccess" class="sub-pane" role="tabpanel">
+                            <!-- ==================================================== -->
+                            <!-- MODULE 4: NOTIFICATION PREFERENCES                   -->
+                            <!-- ==================================================== -->
+                            <section id="section-notifications" class="settings-section" role="tabpanel" aria-labelledby="navBtnNotifications" hidden>
+                                <div class="settings-stack">
                                     <div class="settings-card">
-                                        <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#f3e8ff; color:#7c3aed;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
-                                                </svg>
-                                            </div>
-                                            <div class="card-title-group">
-                                                <h3>API Access & Widget Embeds</h3>
-                                                <p>Manage public client widget keys and secure server-to-server REST tokens.</p>
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Notification Preferences &amp; Delivery Channels</h3>
+                                                <p>Choose which workspace events trigger In-App and Email notifications for your account.</p>
                                             </div>
                                         </div>
 
-                                        <div style="display:flex; flex-direction:column; gap:16px;">
-                                            <div class="api-token-box">
-                                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                                    <strong>Public Widget Deployment Key</strong>
-                                                    <span class="badge-status-pill badge-info">Public Embed</span>
+                                        <!-- Honest Dispatch Capabilities Banner -->
+                                        <div id="notifCapabilitiesGrid" class="capabilities-grid"></div>
+
+                                        <form id="formNotificationsMatrix" class="settings-form" style="margin-top:18px;" novalidate>
+                                            <div tabindex="0" role="region" aria-labelledby="notifTableTitle" class="table-wrapper">
+                                                <table class="data-table responsive-stack-table" id="notifMatrixTable" style="--label-1:'Category';--label-2:'In-App';--label-3:'Email';--label-4:'SMS';">
+                                                    <caption id="notifTableTitle" class="visually-hidden">Notification categories and delivery channel toggles</caption>
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Notification Category</th>
+                                                            <th class="text-center">In-App</th>
+                                                            <th class="text-center">Email</th>
+                                                            <th class="text-center">SMS</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody id="notifMatrixBody">
+                                                        <tr><td colspan="4" class="table-empty">Loading notification preferences...</td></tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+
+                                            <!-- Sound Settings -->
+                                            <div class="sound-panel">
+                                                <div class="toggle-card">
+                                                    <div class="toggle-card-content">
+                                                        <h4 class="toggle-title">Play Browser Notification Chime</h4>
+                                                        <p class="toggle-desc">Plays an audible chime in your browser when live notifications arrive.</p>
+                                                    </div>
+                                                    <label class="switch" for="notifSoundToggle">
+                                                        <input type="checkbox" id="notifSoundToggle" name="sound_enabled" checked>
+                                                        <span class="slider"></span>
+                                                    </label>
                                                 </div>
-                                                <p style="font-size:0.84rem; color:#64748b; margin-bottom:10px;">Used in your <code>widget.js</code> tag on your authorized website domains.</p>
-                                                <div class="copy-input-wrap">
-                                                    <input type="text" id="publicWidgetKeyInput" class="form-control" readonly value="pk_live_5142e85bc1be2b03bd4a4a725a2fc5ddcffd357bc2c1b471" style="font-family:monospace; font-size:0.8rem;">
-                                                    <button type="button" class="btn btn-outline btn-sm" id="btnCopyWidgetKey">Copy Key</button>
+
+                                                <div class="sound-tone-row">
+                                                    <div class="form-group" style="flex:1; max-width:320px;">
+                                                        <label for="notifSoundTone">Sound Tone</label>
+                                                        <select id="notifSoundTone" name="sound_tone" class="form-control">
+                                                            <option value="chime">Soft Chime</option>
+                                                            <option value="bell">Gentle Bell</option>
+                                                            <option value="ping">Subtle Ping</option>
+                                                            <option value="pop">Gentle Pop</option>
+                                                            <option value="mute">Mute (Silent)</option>
+                                                        </select>
+                                                    </div>
+                                                    <button type="button" id="btnTestSound" class="btn btn-outline btn-sm">Preview Sound</button>
                                                 </div>
                                             </div>
 
-                                            <div class="api-token-box" style="border-left: 3px solid #4f46e5;">
-                                                <h4 style="margin:0 0 6px 0; font-size:0.95rem;">Scoped Backend REST API Tokens</h4>
-                                                <p style="font-size:0.84rem; color:#64748b; margin-bottom:12px;">Create and rotate programmatic bearer tokens for external CRM sync and webhooks.</p>
-                                                <a href="/dashboard/integrations/" class="btn btn-primary btn-sm">Manage API Tokens & Webhooks &rarr;</a>
+                                            <div class="form-actions">
+                                                <button type="submit" id="btnSaveNotifications" class="btn btn-primary">
+                                                    <span class="btn-text">Save My Preferences</span>
+                                                    <span class="btn-spinner" hidden></span>
+                                                </button>
+                                                <span id="notifStatusMsg" class="form-status-msg"></span>
+                                            </div>
+                                        </form>
+                                    </div>
+
+                                    <!-- Organization Defaults (settings.manage only) -->
+                                    <div id="orgNotifDefaultsCard" class="settings-card" hidden>
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Workspace Default Triggers</h3>
+                                                <p>Organization-level alert defaults (requires <code>settings.manage</code>).</p>
                                             </div>
                                         </div>
+                                        <form id="formOrgNotifDefaults" class="settings-form" novalidate>
+                                            <div class="toggles-list">
+                                                <div class="toggle-card">
+                                                    <div class="toggle-card-content">
+                                                        <h4 class="toggle-title">Default New Lead Alerts</h4>
+                                                        <p class="toggle-desc">Workspace default trigger for lead captures.</p>
+                                                    </div>
+                                                    <label class="switch" for="orgNotifLead"><input type="checkbox" id="orgNotifLead"><span class="slider"></span></label>
+                                                </div>
+                                                <div class="toggle-card">
+                                                    <div class="toggle-card-content">
+                                                        <h4 class="toggle-title">Default Conversation &amp; Handover Alerts</h4>
+                                                        <p class="toggle-desc">Workspace default trigger for visitor escalations.</p>
+                                                    </div>
+                                                    <label class="switch" for="orgNotifConv"><input type="checkbox" id="orgNotifConv"><span class="slider"></span></label>
+                                                </div>
+                                                <div class="toggle-card">
+                                                    <div class="toggle-card-content">
+                                                        <h4 class="toggle-title">Default Quota Threshold Warnings</h4>
+                                                        <p class="toggle-desc">Workspace default warning when limits approach 80% / 100%.</p>
+                                                    </div>
+                                                    <label class="switch" for="orgNotifQuota"><input type="checkbox" id="orgNotifQuota"><span class="slider"></span></label>
+                                                </div>
+                                            </div>
+                                            <div class="form-actions">
+                                                <button type="submit" id="btnSaveOrgNotifs" class="btn btn-outline btn-sm">Save Workspace Defaults</button>
+                                                <span id="orgNotifStatusMsg" class="form-status-msg"></span>
+                                            </div>
+                                        </form>
                                     </div>
                                 </div>
+                            </section>
 
-                                <!-- SUB-PANE 7: DATA & PRIVACY (DISPLAYS ONLY WHEN SELECTED) -->
-                                <div id="subpanePrivacy" class="sub-pane" role="tabpanel">
+                            <!-- ==================================================== -->
+                            <!-- MODULE 5: SECURITY & SESSIONS                        -->
+                            <!-- ==================================================== -->
+                            <section id="section-security" class="settings-section" role="tabpanel" aria-labelledby="navBtnSecurity" hidden>
+                                <div class="settings-stack">
+                                    <!-- Active Sessions -->
                                     <div class="settings-card">
-                                        <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#f3e8ff; color:#7c3aed;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                                                </svg>
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Active &amp; Tracked Sessions</h3>
+                                                <p>Review browser sessions signed into your account in this workspace.</p>
                                             </div>
-                                            <div class="card-title-group">
-                                                <h3>Data & Privacy Governance</h3>
-                                                <p>Review data residency, tenant isolation policies, and export your personal account data.</p>
+                                            <div class="header-btn-group">
+                                                <button type="button" class="btn btn-outline btn-sm" id="btnQuickChangePassword">Change Password &rarr;</button>
+                                                <button type="button" class="btn btn-soft-danger btn-sm" id="btnLogoutOtherSessions">Sign Out Other Sessions</button>
+                                                <button type="button" class="btn btn-danger btn-sm" id="btnLogoutAllSessions">Sign Out Everywhere</button>
                                             </div>
                                         </div>
 
-                                        <div style="display:flex; flex-direction:column; gap:16px;">
-                                            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px;">
-                                                <h4 style="margin:0 0 6px 0; font-size:0.9rem;">Multi-Tenant Isolation & Encryption</h4>
-                                                <p style="margin:0; font-size:0.84rem; color:#64748b; line-height:1.5;">All knowledge embeddings, documents, chats, and lead records are strictly partitioned using organization scoping. Passwords use cryptographic bcrypt hashing with individual salts.</p>
-                                            </div>
-
-                                            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:12px 0; border-top:1px solid #f1f5f9;">
-                                                <div>
-                                                    <strong>Export Personal Data</strong>
-                                                    <p style="margin:0; font-size:0.8rem; color:#64748b;">Download a portable copy of your account activity, chats, and lead summaries.</p>
-                                                </div>
-                                                <button type="button" class="btn btn-outline btn-sm" id="btnExportData">Export Data (JSON)</button>
-                                            </div>
-
-                                            <div style="display:flex; gap:16px; font-size:0.85rem; padding-top:8px;">
-                                                <a href="/privacy/" target="_blank" style="color:#4f46e5; text-decoration:none; font-weight:600;">Privacy Policy &rarr;</a>
-                                                <a href="/terms/" target="_blank" style="color:#4f46e5; text-decoration:none; font-weight:600;">Terms of Service &rarr;</a>
-                                            </div>
+                                        <div tabindex="0" role="region" aria-labelledby="sessionsTableTitle" class="table-wrapper">
+                                            <table class="data-table responsive-stack-table" id="sessionsTable" style="--label-1:'Device / Browser';--label-2:'IP Address';--label-3:'Status';--label-4:'Last Active';--label-5:'Action';">
+                                                <caption id="sessionsTableTitle" class="visually-hidden">Active and revoked browser sessions</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th>Device / Browser</th>
+                                                        <th>IP Address</th>
+                                                        <th>Status</th>
+                                                        <th>Last Active</th>
+                                                        <th class="text-right">Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="sessionsTableBody">
+                                                    <tr><td colspan="5" class="table-empty">Loading sessions...</td></tr>
+                                                </tbody>
+                                            </table>
                                         </div>
                                     </div>
-                                </div>
 
-                                <!-- SUB-PANE 8: DELETE ACCOUNT (DISPLAYS ONLY WHEN SELECTED) -->
-                                <div id="subpaneDeleteAccount" class="sub-pane" role="tabpanel">
-                                    <div class="settings-card" style="border-color: #fecaca;">
-                                        <div class="card-header-with-icon">
-                                            <div class="card-icon-box" style="background:#fee2e2; color:#dc2626;">
-                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <polyline points="3 6 5 6 21 6"/>
-                                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                                                </svg>
+                                    <!-- Login History -->
+                                    <div class="settings-card">
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Login History</h3>
+                                                <p>Recent successful, failed, and blocked authentication attempts for your account.</p>
                                             </div>
-                                            <div class="card-title-group">
-                                                <h3 style="color:#b91c1c;">Delete Account</h3>
-                                                <p>Permanently remove your personal credentials and access to this workspace.</p>
+                                        </div>
+
+                                        <div tabindex="0" role="region" aria-labelledby="loginHistoryTableTitle" class="table-wrapper">
+                                            <table class="data-table responsive-stack-table" id="loginHistoryTable" style="--label-1:'Result';--label-2:'Method';--label-3:'Device';--label-4:'IP Address';--label-5:'Timestamp';">
+                                                <caption id="loginHistoryTableTitle" class="visually-hidden">Account login history</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th>Result</th>
+                                                        <th>Method</th>
+                                                        <th>Device</th>
+                                                        <th>IP Address</th>
+                                                        <th>Timestamp</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="loginHistoryBody">
+                                                    <tr><td colspan="5" class="table-empty">Loading login history...</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div id="loginHistoryPagination" class="pagination-bar"></div>
+                                    </div>
+
+                                    <!-- Customer-Scoped Security Events -->
+                                    <div class="settings-card">
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Security Events</h3>
+                                                <p>Password changes, email verification events, session revocations, and privacy actions (customer-scoped).</p>
+                                            </div>
+                                            <div class="scope-toggle-group" id="securityEventsScopeGroup">
+                                                <button type="button" class="btn btn-outline btn-sm active" data-sec-scope="personal">My Events</button>
+                                                <button type="button" class="btn btn-outline btn-sm" data-sec-scope="organization" id="btnSecScopeOrg" hidden>Organization Events</button>
+                                            </div>
+                                        </div>
+
+                                        <div tabindex="0" role="region" aria-labelledby="securityEventsTableTitle" class="table-wrapper">
+                                            <table class="data-table responsive-stack-table" id="securityEventsTable" style="--label-1:'Event';--label-2:'Actor';--label-3:'IP Address';--label-4:'Timestamp';">
+                                                <caption id="securityEventsTableTitle" class="visually-hidden">Customer security events</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th>Event</th>
+                                                        <th>Actor</th>
+                                                        <th>IP Address</th>
+                                                        <th>Timestamp</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="securityEventsBody">
+                                                    <tr><td colspan="4" class="table-empty">Loading security events...</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div id="securityEventsPagination" class="pagination-bar"></div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- ==================================================== -->
+                            <!-- MODULE 6: DATA EXPORT & ACCOUNT DELETION             -->
+                            <!-- ==================================================== -->
+                            <section id="section-privacy" class="settings-section" role="tabpanel" aria-labelledby="navBtnPrivacy" hidden>
+                                <div class="settings-stack">
+                                    <!-- Data Export -->
+                                    <div class="settings-card">
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3>Data &amp; Privacy Governance — Data Exports</h3>
+                                                <p>Generate sanitized JSON archives stored outside webroot with 7-day download expiry.</p>
+                                            </div>
+                                            <div class="header-links">
+                                                <a href="/privacy/" target="_blank" rel="noopener" class="text-link">Privacy Policy</a>
+                                                <a href="/terms/" target="_blank" rel="noopener" class="text-link">Terms</a>
+                                            </div>
+                                        </div>
+
+                                        <form id="formExportData" class="settings-form" novalidate>
+                                            <div class="form-grid">
+                                                <div class="form-group">
+                                                    <label for="exportScopeSelect">Export Scope</label>
+                                                    <select id="exportScopeSelect" name="scope" class="form-control">
+                                                        <option value="personal">Personal Account Data</option>
+                                                        <option value="workspace" id="optExportWorkspace" hidden>Full Organization Workspace Data</option>
+                                                    </select>
+                                                    <span class="form-hint" id="exportScopeHint">Includes your profile, notification preferences, login history, sessions, and activity.</span>
+                                                </div>
+                                                <div class="form-group">
+                                                    <label>Included Sections</label>
+                                                    <div id="exportSectionsChecklist" class="checkbox-pill-grid"></div>
+                                                </div>
+                                            </div>
+
+                                            <div class="form-actions">
+                                                <button type="submit" id="btnGenerateExport" class="btn btn-primary btn-sm">
+                                                    <span class="btn-text">Generate Sanitized JSON Export</span>
+                                                    <span class="btn-spinner" hidden></span>
+                                                </button>
+                                                <span id="exportStatusMsg" class="form-status-msg"></span>
+                                            </div>
+                                        </form>
+
+                                        <h4 class="subsection-heading">Recent Export Bundles</h4>
+                                        <div tabindex="0" role="region" aria-labelledby="exportsTableTitle" class="table-wrapper">
+                                            <table class="data-table responsive-stack-table" id="exportsTable" style="--label-1:'Scope';--label-2:'Status';--label-3:'Size';--label-4:'Expires';--label-5:'Download';">
+                                                <caption id="exportsTableTitle" class="visually-hidden">Generated data export archives</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th>Scope</th>
+                                                        <th>Status</th>
+                                                        <th>Size</th>
+                                                        <th>Expires</th>
+                                                        <th class="text-right">Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="exportsTableBody">
+                                                    <tr><td colspan="5" class="table-empty">Loading exports...</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    <!-- Account / Workspace Deletion Request (Non-Destructive Cooling-Off) -->
+                                    <div class="settings-card danger-border-card" id="privacyDeleteCard">
+                                        <div class="card-header">
+                                            <div class="card-header-text">
+                                                <h3 class="text-danger-heading">Account &amp; Workspace Deletion Requests</h3>
+                                                <p>Requests enter a 72-hour cooling-off review queue without destroying billing invoices or organization records immediately.</p>
                                             </div>
                                         </div>
 
                                         <div class="danger-zone-box">
-                                            <p style="margin:0 0 12px 0; font-size:0.875rem; color:#991b1b; line-height:1.5;">
-                                                <strong>Warning:</strong> Deleting your account will immediately revoke all access tokens, remove your membership, and delete your profile. If you are the sole Workspace Owner, please transfer ownership to a team member in <a href="/dashboard/team/" style="color:#b91c1c; font-weight:700; text-decoration:underline;">Team Management</a> first.
-                                            </p>
-                                            <button type="button" class="btn btn-danger btn-sm" id="btnTriggerDeleteAccount">Delete My Account</button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TOP PANE 2: ORGANIZATION                                 -->
-                    <!-- ======================================================== -->
-                    <div id="paneTopOrganization" class="top-pane">
-                        <div class="settings-card">
-                            <div class="card-header">
-                                <div class="card-header-text">
-                                    <h3>Organization & Localization</h3>
-                                    <p>Configure company profile, public support contact, and workspace locale defaults.</p>
-                                </div>
-                                <div id="orgStatusBadgeWrap">
-                                    <span id="orgStatusBadge" class="badge-status">Active</span>
-                                </div>
-                            </div>
-
-                            <div id="orgReadOnlyNotice" class="alert-banner alert-info" style="display: none;">
-                                <div class="alert-icon">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                                </div>
-                                <div class="alert-content">
-                                    <p class="alert-desc"><strong>View-Only Access:</strong> You can view workspace preferences, but only Workspace Owners and Administrators can modify them.</p>
-                                </div>
-                            </div>
-
-                            <form id="formOrganization" class="settings-form" novalidate>
-                                <div class="form-grid">
-                                    <div class="form-group">
-                                        <label for="orgName">Organization Name <span class="required-star">*</span></label>
-                                        <input type="text" id="orgName" name="name" class="form-control" placeholder="Company or Organization Name" required minlength="2" maxlength="255">
-                                        <span class="form-hint">Displayed in team invitations, billing invoices, and bot greetings.</span>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label for="orgSlug">Workspace Identifier / Slug</label>
-                                        <input type="text" id="orgSlug" class="form-control input-readonly" readonly disabled>
-                                        <span class="form-hint">Unique system slug used for bot endpoints and widget embeds.</span>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label for="orgSupportEmail">Support Contact Email</label>
-                                        <input type="email" id="orgSupportEmail" name="support_email" class="form-control" placeholder="support@yourcompany.com">
-                                        <span class="form-hint">Public support address presented to escalated customers.</span>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label for="orgWebsite">Company Website</label>
-                                        <input type="url" id="orgWebsite" name="website" class="form-control" placeholder="https://example.com">
-                                        <span class="form-hint">Your company homepage (must include http:// or https://).</span>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label for="orgTimezone">Workspace Default Timezone <span class="required-star">*</span></label>
-                                        <select id="orgTimezone" name="timezone" class="form-control">
-                                            <option value="UTC">UTC (Universal Coordinated Time)</option>
-                                            <option value="Asia/Kolkata">Asia/Kolkata (IST +05:30)</option>
-                                            <option value="America/New_York">America/New_York (EST/EDT)</option>
-                                            <option value="America/Chicago">America/Chicago (CST/CDT)</option>
-                                            <option value="America/Los_Angeles">America/Los_Angeles (PST/PDT)</option>
-                                            <option value="Europe/London">Europe/London (GMT/BST)</option>
-                                            <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
-                                            <option value="Asia/Dubai">Asia/Dubai (GST +04:00)</option>
-                                            <option value="Asia/Singapore">Asia/Singapore (SGT +08:00)</option>
-                                            <option value="Asia/Tokyo">Asia/Tokyo (JST +09:00)</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label for="orgDateFormat">Date Display Format <span class="required-star">*</span></label>
-                                        <select id="orgDateFormat" name="date_format" class="form-control">
-                                            <option value="YYYY-MM-DD">YYYY-MM-DD (e.g. 2026-10-23)</option>
-                                            <option value="DD/MM/YYYY">DD/MM/YYYY (e.g. 23/10/2026)</option>
-                                            <option value="MM/DD/YYYY">MM/DD/YYYY (e.g. 10/23/2026)</option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div class="form-actions" id="orgActionsWrap" style="margin-top:20px;">
-                                    <button type="submit" id="btnSaveOrg" class="btn btn-primary">
-                                        <span class="btn-text">Save Workspace Settings</span>
-                                        <span class="btn-spinner" style="display: none;"></span>
-                                    </button>
-                                    <span id="orgStatusMsg" class="form-status-msg" aria-live="polite"></span>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TOP PANE 3: AI PREFERENCES                               -->
-                    <!-- ======================================================== -->
-                    <div id="paneTopAiPrefs" class="top-pane">
-                        <div class="settings-card">
-                            <div class="card-header">
-                                <div class="card-header-text">
-                                    <h3>AI Agent Preferences & Runtime Routing</h3>
-                                    <p>Configure defaults for autonomous responses, streaming, and conversation handover.</p>
-                                </div>
-                            </div>
-
-                            <form id="formAiPrefs" class="settings-form" novalidate>
-                                <div class="pref-row">
-                                    <div class="pref-desc">
-                                        <h4>Default Workspace AI Agent</h4>
-                                        <p>Primary agent assigned to new unassigned chat inquiries.</p>
-                                    </div>
-                                    <div class="pref-control">
-                                        <select id="aiPrefDefaultBot" class="form-control" style="min-width: 260px;">
-                                            <option value="">Loading agents...</option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div class="pref-row">
-                                    <div class="pref-desc">
-                                        <h4>Streaming Character Generation</h4>
-                                        <p>Streams character-by-character responses via Server-Sent Events (SSE) for lower perceived latency.</p>
-                                    </div>
-                                    <div class="pref-control">
-                                        <label class="switch" for="toggleStreaming">
-                                            <input type="checkbox" id="toggleStreaming" checked>
-                                            <span class="slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
-
-                                <div class="pref-row">
-                                    <div class="pref-desc">
-                                        <h4>AI Lead Qualification</h4>
-                                        <p>Automatically score and extract lead contact info when visitors provide phone or email.</p>
-                                    </div>
-                                    <div class="pref-control">
-                                        <label class="switch" for="toggleLeadQualify" checked>
-                                            <input type="checkbox" id="toggleLeadQualify" checked>
-                                            <span class="slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
-
-                                <div class="form-actions" style="margin-top:24px;">
-                                    <button type="button" class="btn btn-primary" id="btnSaveAiPrefs">
-                                        <span class="btn-text">Save AI Preferences</span>
-                                    </button>
-                                    <a href="/dashboard/agents/" class="btn btn-outline" style="margin-left: 10px;">Configure Agent Fleets &rarr;</a>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TOP PANE 4: INTEGRATIONS                                 -->
-                    <!-- ======================================================== -->
-                    <div id="paneTopIntegrations" class="top-pane">
-                        <div class="settings-card">
-                            <div class="card-header">
-                                <div class="card-header-text">
-                                    <h3>Integrations & Connected Channels</h3>
-                                    <p>Overview of active webhooks, REST API keys, and website embed channels.</p>
-                                </div>
-                            </div>
-
-                            <div class="shortcuts-grid">
-                                <div class="shortcut-card">
-                                    <div class="shortcut-card-top">
-                                        <div class="shortcut-icon-badge icon-amber">
-                                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                                        </div>
-                                        <span class="badge-status badge-info">Active</span>
-                                    </div>
-                                    <h4 class="shortcut-title">Webhooks & API Tokens</h4>
-                                    <div class="shortcut-stat">
-                                        <span class="stat-value" id="topWebhooksCount">-</span>
-                                        <span class="stat-label">Active Webhooks</span>
-                                    </div>
-                                    <p class="shortcut-desc">Configure outbound delivery relays, inspect payloads, and manage scoped REST tokens.</p>
-                                    <div class="shortcut-action">
-                                        <a href="/dashboard/integrations/" class="btn btn-outline">Manage Webhooks &rarr;</a>
-                                    </div>
-                                </div>
-
-                                <div class="shortcut-card">
-                                    <div class="shortcut-card-top">
-                                        <div class="shortcut-icon-badge icon-green">
-                                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-                                        </div>
-                                        <span class="badge-status badge-success">Online</span>
-                                    </div>
-                                    <h4 class="shortcut-title">Chatbot Widget & Embeds</h4>
-                                    <div class="shortcut-stat">
-                                        <span class="stat-value">Live Widget</span>
-                                        <span class="stat-label">Communication Channel</span>
-                                    </div>
-                                    <p class="shortcut-desc">Customize widget theme colors, avatar branding, launcher text, and domain allowlists.</p>
-                                    <div class="shortcut-action">
-                                        <a href="/dashboard/channels/" class="btn btn-outline">Configure Widget &rarr;</a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TOP PANE 5: NOTIFICATIONS                                -->
-                    <!-- ======================================================== -->
-                    <div id="paneTopNotifications" class="top-pane">
-                        <div class="settings-card">
-                            <div class="card-header">
-                                <div class="card-header-text">
-                                    <h3>Notification & Alert Triggers</h3>
-                                    <p>Configure automated system alert triggers for leads, live chats, and usage thresholds.</p>
-                                </div>
-                            </div>
-
-                            <form id="formNotifications" class="settings-form" novalidate>
-                                <div class="toggles-list">
-                                    <div class="toggle-card">
-                                        <div class="toggle-card-content">
-                                            <div class="toggle-title-wrap">
-                                                <div class="toggle-icon-badge icon-green">
-                                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><polyline points="17 11 19 13 23 9"></polyline></svg>
-                                                </div>
-                                                <div>
-                                                    <h4 class="toggle-title">New Lead Capture Alerts</h4>
-                                                    <p class="toggle-desc">Trigger notification events whenever an AI bot captures and qualifies a new contact lead.</p>
-                                                </div>
+                                            <p><strong>Important Safeguards:</strong> Submitting a deletion request requires your current password and typing <code>DELETE</code>. Sole Workspace Owners must transfer ownership or request workspace deletion instead. Pending requests can be cancelled during the 72-hour cooling-off period.</p>
+                                            <div class="header-btn-group" style="margin-top:12px;">
+                                                <button type="button" class="btn btn-danger btn-sm" id="btnOpenDeleteAccountModal">Request Deletion...</button>
                                             </div>
                                         </div>
-                                        <label class="switch" for="notifLeadAlerts">
-                                            <input type="checkbox" id="notifLeadAlerts" name="lead_alerts">
-                                            <span class="slider"></span>
-                                        </label>
+
+                                        <h4 class="subsection-heading">Deletion Requests History</h4>
+                                        <div tabindex="0" role="region" aria-labelledby="deletionRequestsTitle" class="table-wrapper">
+                                            <table class="data-table responsive-stack-table" id="deletionRequestsTable" style="--label-1:'Scope';--label-2:'Status';--label-3:'Cooling-Off Ends';--label-4:'Reason';--label-5:'Action';">
+                                                <caption id="deletionRequestsTitle" class="visually-hidden">Deletion requests queue</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th>Scope</th>
+                                                        <th>Status</th>
+                                                        <th>Cooling-Off Ends</th>
+                                                        <th>Reason</th>
+                                                        <th class="text-right">Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="deletionRequestsBody">
+                                                    <tr><td colspan="5" class="table-empty">Loading deletion requests...</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- ==================================================== -->
+                            <!-- MODULE 7: CUSTOMER ACTIVITY LOGS                     -->
+                            <!-- ==================================================== -->
+                            <section id="section-activity" class="settings-section" role="tabpanel" aria-labelledby="navBtnActivity" hidden>
+                                <div class="settings-card">
+                                    <div class="card-header">
+                                        <div class="card-header-text">
+                                            <h3>Workspace Activity Logs</h3>
+                                            <p>Immutable, tenant-scoped audit trail of workspace actions (excludes Super Admin system logs).</p>
+                                        </div>
+                                        <span class="badge-status-pill badge-neutral">Read-Only</span>
                                     </div>
 
-                                    <div class="toggle-card">
-                                        <div class="toggle-card-content">
-                                            <div class="toggle-title-wrap">
-                                                <div class="toggle-icon-badge icon-purple">
-                                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                                    <div id="activityNoViewNotice" class="alert-banner alert-warning" hidden>
+                                        <div class="alert-content">
+                                            <strong class="alert-title">Permission Required (<code>activity.view</code>)</strong>
+                                            <p class="alert-desc">Your current role does not have permission to view workspace activity logs. Personal security events remain available under Security &amp; Sessions.</p>
+                                        </div>
+                                    </div>
+
+                                    <div id="activityBodyWrap">
+                                        <search>
+                                            <form id="formActivityFilters" class="activity-filter-grid" novalidate>
+                                                <div class="form-group">
+                                                    <label for="actFilterCategory">Category</label>
+                                                    <select id="actFilterCategory" name="category" class="form-control">
+                                                        <option value="all">All Categories</option>
+                                                        <option value="auth">Authentication</option>
+                                                        <option value="profile">Profile</option>
+                                                        <option value="workspace">Workspace</option>
+                                                        <option value="team">Team</option>
+                                                        <option value="security">Security</option>
+                                                        <option value="notifications">Notifications</option>
+                                                        <option value="privacy">Privacy</option>
+                                                        <option value="billing">Billing</option>
+                                                        <option value="api">API / Integrations</option>
+                                                        <option value="channels">Channels</option>
+                                                        <option value="agents">AI Agents</option>
+                                                        <option value="automation">Automation</option>
+                                                    </select>
                                                 </div>
-                                                <div>
-                                                    <h4 class="toggle-title">Human Escalation Alerts</h4>
-                                                    <p class="toggle-desc">Trigger notification events when an active visitor conversation requests human agent intervention.</p>
+
+                                                <div class="form-group">
+                                                    <label for="actFilterAction">Action</label>
+                                                    <select id="actFilterAction" name="action" class="form-control">
+                                                        <option value="">All Actions</option>
+                                                    </select>
                                                 </div>
+
+                                                <div class="form-group" id="actFilterActorWrap">
+                                                    <label for="actFilterActor">Team Member</label>
+                                                    <select id="actFilterActor" name="user_id" class="form-control">
+                                                        <option value="0">All Members</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="actFilterFrom">From Date</label>
+                                                    <input type="date" id="actFilterFrom" name="date_from" class="form-control">
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="actFilterTo">To Date</label>
+                                                    <input type="date" id="actFilterTo" name="date_to" class="form-control">
+                                                </div>
+
+                                                <div class="form-group">
+                                                    <label for="actFilterSearch">Search</label>
+                                                    <input type="search" id="actFilterSearch" name="search" class="form-control" placeholder="Action, actor, resource...">
+                                                </div>
+
+                                                <div class="activity-filter-actions">
+                                                    <button type="submit" class="btn btn-primary btn-sm" id="btnApplyActivityFilters">Apply Filters</button>
+                                                    <button type="button" class="btn btn-outline btn-sm" id="btnResetActivityFilters">Reset</button>
+                                                </div>
+                                            </form>
+                                        </search>
+
+                                        <div tabindex="0" role="region" aria-labelledby="activityLogsTableTitle" class="table-wrapper" style="margin-top:16px;">
+                                            <table class="data-table responsive-stack-table" id="activityLogsTable" style="--label-1:'Timestamp';--label-2:'Actor';--label-3:'Category';--label-4:'Action';--label-5:'Resource';--label-6:'Details';">
+                                                <caption id="activityLogsTableTitle" class="visually-hidden">Immutable workspace activity log records</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th>Timestamp</th>
+                                                        <th>Actor</th>
+                                                        <th>Category</th>
+                                                        <th>Action</th>
+                                                        <th>Resource</th>
+                                                        <th class="text-right">Details</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="activityLogsBody">
+                                                    <tr><td colspan="6" class="table-empty">Loading activity logs...</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div id="activityPagination" class="pagination-bar"></div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- ==================================================== -->
+                            <!-- CONNECTED MODULES & BILLING OVERVIEW                 -->
+                            <!-- ==================================================== -->
+                            <section id="section-modules" class="settings-section" role="tabpanel" aria-labelledby="navBtnModules" hidden>
+                                <div class="settings-card">
+                                    <div class="card-header">
+                                        <div class="card-header-text">
+                                            <h3>Connected Modules &amp; Billing Overview</h3>
+                                            <p>Live workspace summary and quick links to dedicated management pages.</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="shortcuts-grid">
+                                        <div class="shortcut-card">
+                                            <div class="shortcut-card-top">
+                                                <span class="badge-status-pill badge-success" id="modulePlanStatus">Active</span>
+                                            </div>
+                                            <h4 class="shortcut-title">Subscription &amp; Billing</h4>
+                                            <div class="shortcut-stat">
+                                                <span class="stat-value" id="modulePlanName">—</span>
+                                                <span class="stat-label">Current Plan</span>
+                                            </div>
+                                            <p class="shortcut-desc">Manage plan tier upgrades, Razorpay invoices, and usage limits.</p>
+                                            <div class="shortcut-action">
+                                                <a href="/dashboard/billing/" class="btn btn-outline btn-sm">Open Billing Portal &rarr;</a>
                                             </div>
                                         </div>
-                                        <label class="switch" for="notifConvAlerts">
-                                            <input type="checkbox" id="notifConvAlerts" name="conversation_alerts">
-                                            <span class="slider"></span>
-                                        </label>
-                                    </div>
 
-                                    <div class="toggle-card">
-                                        <div class="toggle-card-content">
-                                            <div class="toggle-title-wrap">
-                                                <div class="toggle-icon-badge icon-amber">
-                                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                                                </div>
-                                                <div>
-                                                    <h4 class="toggle-title">Subscription Quota Capacity Warnings</h4>
-                                                    <p class="toggle-desc">Trigger warning notifications when monthly message usage or AI agent limits reach 80% and 100% capacity.</p>
-                                                </div>
+                                        <div class="shortcut-card">
+                                            <div class="shortcut-card-top">
+                                                <span class="badge-status-pill badge-info">RBAC</span>
+                                            </div>
+                                            <h4 class="shortcut-title">Team Collaboration</h4>
+                                            <div class="shortcut-stat">
+                                                <span class="stat-value" id="moduleTeamCount">—</span>
+                                                <span class="stat-label">Workspace Members</span>
+                                            </div>
+                                            <p class="shortcut-desc">Invite team members, change roles, or revoke invitations.</p>
+                                            <div class="shortcut-action">
+                                                <a href="/dashboard/team/" class="btn btn-outline btn-sm">Manage Team &rarr;</a>
                                             </div>
                                         </div>
-                                        <label class="switch" for="notifQuotaAlerts">
-                                            <input type="checkbox" id="notifQuotaAlerts" name="quota_alerts">
-                                            <span class="slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
 
-                                <!-- Notification Sound & Tone Preferences -->
-                                <div style="margin: 28px 0 20px; border-top: 1px solid var(--border, #e2e8f0);"></div>
-
-                                <div class="sound-settings-header" style="margin-bottom: 16px;">
-                                    <h4 style="font-size: 15px; font-weight: 600; color: #0f172a; margin-bottom: 4px;">Notification Sound</h4>
-                                    <p style="font-size: 13px; color: #64748b; margin: 0;">Configure audio chime alerts when new conversations, leads, or updates arrive.</p>
-                                </div>
-
-                                <div class="toggles-list" style="margin-bottom: 20px;">
-                                    <div class="toggle-card">
-                                        <div class="toggle-card-content">
-                                            <div class="toggle-title-wrap">
-                                                <div class="toggle-icon-badge icon-purple">
-                                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                                    </svg>
-                                                </div>
-                                                <div>
-                                                    <h4 class="toggle-title">Play Soft Notification Sound</h4>
-                                                    <p class="toggle-desc">Play an alert chime in your browser when a new notification or customer message is received.</p>
-                                                </div>
+                                        <div class="shortcut-card">
+                                            <div class="shortcut-card-top">
+                                                <span class="badge-status-pill badge-info">API &amp; Relays</span>
+                                            </div>
+                                            <h4 class="shortcut-title">Integrations &amp; REST API Keys</h4>
+                                            <div class="shortcut-stat">
+                                                <span class="stat-value" id="moduleWebhooksCount">—</span>
+                                                <span class="stat-label">Active Webhooks</span>
+                                            </div>
+                                            <p class="shortcut-desc">Manage REST API keys, webhooks, and delivery logs in Integrations.</p>
+                                            <div class="shortcut-action">
+                                                <a href="/dashboard/integrations/" class="btn btn-outline btn-sm">Open Integrations &rarr;</a>
                                             </div>
                                         </div>
-                                        <label class="switch" for="notifSoundToggle">
-                                            <input type="checkbox" id="notifSoundToggle" name="sound_enabled" checked>
-                                            <span class="slider"></span>
-                                        </label>
+
+                                        <div class="shortcut-card">
+                                            <div class="shortcut-card-top">
+                                                <span class="badge-status-pill badge-info">Channels &amp; AI</span>
+                                            </div>
+                                            <h4 class="shortcut-title">Channels &amp; AI Agents</h4>
+                                            <div class="shortcut-stat">
+                                                <span class="stat-value">Live Runtime</span>
+                                                <span class="stat-label">Widgets &amp; Bots</span>
+                                            </div>
+                                            <p class="shortcut-desc">Configure website chat widgets, embed snippets, and AI agent behavior.</p>
+                                            <div class="shortcut-action" style="display:flex; gap:8px; flex-wrap:wrap;">
+                                                <a href="/dashboard/channels/" class="btn btn-outline btn-sm">Channels &rarr;</a>
+                                                <a href="/dashboard/agents/" class="btn btn-outline btn-sm">AI Agents &rarr;</a>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
+                            </section>
 
-                                <div class="form-group" id="soundToneGroup" style="max-width: 480px; margin-bottom: 20px;">
-                                    <label for="notifSoundTone" style="font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; display: block;">Notification Sound Tone</label>
-                                    <div style="display: flex; gap: 10px; align-items: center;">
-                                        <select id="notifSoundTone" name="sound_tone" class="form-control" style="flex: 1; height: 42px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 0 12px; font-size: 13px;">
-                                            <option value="chime">Soft Chime (Default)</option>
-                                            <option value="bell">Gentle Bell</option>
-                                            <option value="ping">Subtle Ping</option>
-                                            <option value="pop">Gentle Pop</option>
-                                            <option value="mute">Mute (Silent)</option>
-                                        </select>
-                                        <button type="button" id="btnTestSound" class="btn btn-secondary" style="height: 42px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 500; white-space: nowrap;">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                            </svg>
-                                            <span>Play sound</span>
-                                        </button>
-                                    </div>
-                                    <span class="form-hint" style="font-size: 12px; color: #94a3b8; margin-top: 6px; display: block;">Select a tone and click "Play sound" to preview it.</span>
-                                </div>
-
-                                <div class="form-actions" id="notifActionsWrap" style="margin-top:20px;">
-                                    <button type="submit" id="btnSaveNotifications" class="btn btn-primary">
-                                        <span class="btn-text">Save Notification Preferences</span>
-                                        <span class="btn-spinner" style="display: none;"></span>
-                                    </button>
-                                    <span id="notifStatusMsg" class="form-status-msg" aria-live="polite"></span>
-                                </div>
-                            </form>
                         </div>
                     </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TOP PANE 6: SECURITY                                     -->
-                    <!-- ======================================================== -->
-                    <div id="paneTopSecurity" class="top-pane">
-                        <div class="settings-card">
-                            <div class="card-header">
-                                <div class="card-header-text">
-                                    <h3>Security & Session Integrity</h3>
-                                    <p>Account credentials, session encryption, and role-based access control.</p>
-                                </div>
-                            </div>
-
-                            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:20px;">
-                                <div class="security-info-item" style="border:1px solid #e2e8f0; border-radius:10px; padding:18px;">
-                                    <h4 style="margin:0 0 6px 0; font-size:0.95rem;">Password Protection</h4>
-                                    <p style="font-size:0.84rem; color:#64748b; margin-bottom:12px;">Ensure your account uses a strong, unique password.</p>
-                                    <button type="button" class="btn btn-outline btn-sm" onclick="navigateToSubTab('password')">Change Password &rarr;</button>
-                                </div>
-
-                                <div class="security-info-item" style="border:1px solid #e2e8f0; border-radius:10px; padding:18px;">
-                                    <h4 style="margin:0 0 6px 0; font-size:0.95rem;">Session Security</h4>
-                                    <p style="font-size:0.84rem; color:#64748b; margin-bottom:12px;">Sessions are sealed with HttpOnly cookies, SameSite Lax policies, and strict tenant isolation.</p>
-                                    <span class="badge-status-pill badge-success">✓ Encrypted Active Session</span>
-                                </div>
-
-                                <div class="security-info-item" style="border:1px solid #e2e8f0; border-radius:10px; padding:18px;">
-                                    <h4 style="margin:0 0 6px 0; font-size:0.95rem;">Team Role & Permissions</h4>
-                                    <p style="font-size:0.84rem; color:#64748b; margin-bottom:12px;">Granular RBAC ensures users only access permitted agents and settings.</p>
-                                    <a href="/dashboard/team/" class="btn btn-outline btn-sm">Manage Team RBAC &rarr;</a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TOP PANE 7: BILLING                                      -->
-                    <!-- ======================================================== -->
-                    <div id="paneTopBilling" class="top-pane">
-                        <div class="settings-card">
-                            <div class="card-header">
-                                <div class="card-header-text">
-                                    <h3>Billing & Plan Quota Overview</h3>
-                                    <p>Review active subscription, Razorpay invoices, and resource limits.</p>
-                                </div>
-                            </div>
-
-                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:20px; margin-bottom:20px;">
-                                <div>
-                                    <span style="font-size:0.8rem; color:#64748b; font-weight:600; text-transform:uppercase;">Current Subscription</span>
-                                    <div style="display:flex; align-items:center; gap:10px; margin-top:4px;">
-                                        <h3 style="margin:0; font-size:1.5rem; font-weight:800;" id="billingCardPlanName">Loading...</h3>
-                                        <span id="billingCardPlanStatus" class="badge-status badge-success">Active</span>
-                                    </div>
-                                </div>
-                                <div>
-                                    <a href="/dashboard/billing/" class="btn btn-primary">Open Billing & Invoices Portal &rarr;</a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
             </section>
         </main>
     </div>
 
-    <!-- Floating Toast Notification Container -->
+    <!-- ================================================================== -->
+    <!-- NATIVE TOP-LAYER MODAL DIALOGS (NO redundant role/aria-modal)       -->
+    <!-- ================================================================== -->
+
+    <!-- Generic Confirmation Dialog (Revoke Session / Logout-All / Cancel Deletion) -->
+    <dialog id="dialogConfirmAction" class="settings-dialog" aria-labelledby="confirmDialogTitle">
+        <h2 id="confirmDialogTitle" class="dialog-title">Confirm Action</h2>
+        <p id="confirmDialogMessage" class="dialog-body-text">Are you sure?</p>
+        <form method="dialog" class="dialog-actions">
+            <button type="submit" value="cancel" class="btn btn-outline btn-sm" autofocus>Cancel</button>
+            <button type="submit" value="confirm" id="btnConfirmDialogProceed" class="btn btn-danger btn-sm">Confirm</button>
+        </form>
+    </dialog>
+
+    <!-- Deletion Request Dialog -->
+    <dialog id="dialogDeleteRequest" class="settings-dialog" aria-labelledby="deleteReqDialogTitle">
+        <h2 id="deleteReqDialogTitle" class="dialog-title text-danger-heading">Submit Deletion Request</h2>
+        <p class="dialog-body-text">Your request enters a non-destructive 72-hour cooling-off review window. Billing and workspace records remain intact.</p>
+        <form id="formDeleteRequestDialog" class="settings-form" novalidate>
+            <div class="form-group">
+                <label for="deleteScopeSelect">Deletion Scope</label>
+                <select id="deleteScopeSelect" name="scope" class="form-control">
+                    <option value="user_account">My User Account (user_account)</option>
+                    <option value="organization_workspace" id="optDeleteWorkspace" hidden>Entire Organization Workspace (Owner Only)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="deleteReasonInput">Reason (Optional)</label>
+                <textarea id="deleteReasonInput" name="reason" class="form-control textarea-control" rows="2" maxlength="1000" placeholder="Optional reason for audit record..."></textarea>
+            </div>
+            <div class="form-group">
+                <label for="deleteConfirmPhrase">Type <code>DELETE</code> to confirm <span class="required-star">*</span></label>
+                <input type="text" id="deleteConfirmPhrase" name="confirmation" class="form-control" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="DELETE" required>
+            </div>
+            <div class="form-group">
+                <label for="deleteCurrentPassword">Current Password <span class="required-star">*</span></label>
+                <input type="password" id="deleteCurrentPassword" name="current_password" class="form-control" autocomplete="current-password" required>
+            </div>
+            <div id="deleteDialogError" class="form-status-msg status-error"></div>
+            <div class="dialog-actions">
+                <button type="button" id="btnCancelDeleteDialog" class="btn btn-outline btn-sm" autofocus>Cancel</button>
+                <button type="submit" id="btnSubmitDeleteRequest" class="btn btn-danger btn-sm">
+                    <span class="btn-text">Submit Request</span>
+                    <span class="btn-spinner" hidden></span>
+                </button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Bot Assignment Dialog (Team & Permissions) -->
+    <dialog id="dialogBotAssignment" class="settings-dialog" aria-labelledby="botAssignDialogTitle">
+        <h2 id="botAssignDialogTitle" class="dialog-title">AI Agent Access</h2>
+        <p id="botAssignMemberSummary" class="dialog-body-text">Loading member...</p>
+        <form id="formBotAssignment" class="settings-form" novalidate>
+            <input type="hidden" id="botAssignUserId" value="">
+            <div id="botAssignCheckboxes" class="bot-checkbox-list"></div>
+            <label class="inline-checkbox-row" id="botAssignCanManageWrap">
+                <input type="checkbox" id="botAssignCanManage">
+                <span>Allow member to manage assigned AI agents</span>
+            </label>
+            <div id="botAssignError" class="form-status-msg status-error"></div>
+            <div class="dialog-actions">
+                <button type="button" id="btnCloseBotAssignDialog" class="btn btn-outline btn-sm" autofocus>Close</button>
+                <button type="submit" id="btnSaveBotAssignment" class="btn btn-primary btn-sm">
+                    <span class="btn-text">Save Assignments</span>
+                    <span class="btn-spinner" hidden></span>
+                </button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Activity Metadata Inspector Dialog -->
+    <dialog id="dialogMetadataViewer" class="settings-dialog" aria-labelledby="metadataDialogTitle">
+        <h2 id="metadataDialogTitle" class="dialog-title">Activity Log Details</h2>
+        <pre id="metadataDialogContent" class="metadata-pre"></pre>
+        <form method="dialog" class="dialog-actions">
+            <button type="submit" value="close" class="btn btn-primary btn-sm" autofocus>Close</button>
+        </form>
+    </dialog>
+
+    <!-- Shared Polite Live Region & Floating Toast Container -->
+    <div id="settingsAriaAnnouncer" class="visually-hidden" aria-live="polite"></div>
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-    <!-- Scripts -->
-    <script src="/dashboard/js/dashboard.js"></script>
+    <!-- Scripts (dashboard.js intentionally omitted to prevent wasted home KPI calls on settings) -->
     <script src="/dashboard/components/sidebar.js"></script>
     <script src="/dashboard/settings/js/settings.js"></script>
+    <script src="/dashboard/settings/js/settings-modules.js"></script>
 </body>
 
 </html>

@@ -1,7 +1,9 @@
 <?php
 
-require_once __DIR__ . '/../../app/Auth/AdminAuth.php';
-require_once __DIR__ . '/../../app/Database/Database.php';
+require_once __DIR__ . '/../../vendor/autoload.php';
+
+use App\Auth\AdminAuth;
+use App\Database\Database;
 
 AdminAuth::requireLogin();
 
@@ -193,11 +195,17 @@ try {
      * DELETE — Delete bot
      */
     if ($method === 'DELETE') {
+        AdminAuth::requireSuperAdmin();
 
         $input = json_decode(
             file_get_contents('php://input'),
             true
         );
+        if (!is_array($input)) {
+            $input = [];
+        }
+
+        AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $id = isset($input['id']) ? (int) $input['id'] : 0;
 
@@ -238,6 +246,9 @@ try {
         ");
 
         $stmt->execute([$id]);
+
+        $db->prepare('INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at) VALUES (NULL, NULL, "admin_legacy_bot_delete", "bot", ?, ?, ?, NOW())')
+            ->execute([$id, json_encode(['admin_id' => AdminAuth::adminId()]), $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
         echo json_encode([
             'success' => true,

@@ -32,6 +32,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $name = trim((string)($input['name'] ?? ''));
     $description = trim((string)($input['description'] ?? ''));
     $triggerType = trim((string)($input['trigger_type'] ?? ''));

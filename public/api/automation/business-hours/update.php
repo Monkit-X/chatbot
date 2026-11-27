@@ -27,6 +27,8 @@ try {
         exit;
     }
 
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+
     $organizationId = SaaSAuth::organizationId();
     $result = BusinessHoursService::saveConfig($organizationId, $input);
 

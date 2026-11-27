@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Database\Database;
+use App\Security\RateLimiter;
 use App\Services\TeamService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -15,6 +16,8 @@ try {
         echo json_encode(['success' => false, 'error' => 'Method not allowed']);
         exit;
     }
+
+    RateLimiter::enforce('verify_invite:' . RateLimiter::getClientIp(), 30, 300, false);
 
     $token = trim((string) ($_GET['token'] ?? ''));
     if ($token === '') {

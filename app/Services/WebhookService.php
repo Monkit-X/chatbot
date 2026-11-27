@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Security\CryptoService;
 use PDO;
 use Throwable;
 
@@ -317,9 +318,25 @@ class WebhookService
             ];
         }
 
-        $attempts = (int) ($row['attempts'] ?? 1) + 1;
+        $maxRetries = SystemSettingsService::getInteger('webhook_retries', 3);
+        $backoffBase = SystemSettingsService::getInteger('webhook_backoff_base_seconds', 60);
+        $maxRetryDelay = SystemSettingsService::getInteger('webhook_max_retry_delay', 3600);
+        $connectTimeout = SystemSettingsService::getInteger('webhook_connect_timeout', 3);
+        $totalTimeout = max($connectTimeout, SystemSettingsService::getInteger('webhook_timeout', 5));
+
+        $currentAttempts = (int) ($row['attempts'] ?? 1);
+        if ($currentAttempts >= $maxRetries) {
+            return [
+                'success' => false,
+                'error' => "Maximum retry attempts ({$maxRetries}) reached.",
+                'attempts' => $currentAttempts,
+                'next_retry_at' => null
+            ];
+        }
+
+        $attempts = $currentAttempts + 1;
         $url = (string) $row['url'];
-        $secret = (string) $row['secret'];
+        $secret = (string) CryptoService::decryptValue((string) $row['secret']);
         $payloadJson = is_string($row['payload']) ? $row['payload'] : json_encode($row['payload']);
         $signature = hash_hmac('sha256', $payloadJson, $secret);
         $timestamp = time();
@@ -328,7 +345,8 @@ class WebhookService
         $errorMsg = null;
         $resolvedIp = null;
         if (!self::isSafeUrl($url, $errorMsg, $resolvedIp)) {
-            $nextRetry = date('Y-m-d H:i:s', time() + (min(3600, pow(2, $attempts) * 60)));
+            $delay = min($maxRetryDelay, (int) (pow(2, min(20, $attempts)) * $backoffBase));
+            $nextRetry = $attempts < $maxRetries ? date('Y-m-d H:i:s', time() + $delay) : null;
             $uStmt = $db->prepare('UPDATE webhook_deliveries SET attempts = ?, next_retry_at = ?, error_message = ? WHERE id = ?');
             $uStmt->execute([$attempts, $nextRetry, 'SSRF Blocked: ' . ($errorMsg ?? 'Unsafe URL'), $deliveryId]);
 
@@ -359,8 +377,8 @@ class WebhookService
             CURLOPT_POSTFIELDS => $payloadJson,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 5,
-            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT => $totalTimeout,
+            CURLOPT_CONNECTTIMEOUT => $connectTimeout,
             CURLOPT_MAXREDIRS => 0,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,
@@ -386,7 +404,8 @@ class WebhookService
         $status = $isSuccess ? 'success' : 'failed';
         $errorMessage = $curlError ?: ($isSuccess ? null : 'HTTP response code ' . $httpCode);
         $truncatedBody = is_string($responseBody) ? mb_substr($responseBody, 0, 2048) : null;
-        $nextRetry = $isSuccess ? null : date('Y-m-d H:i:s', time() + (min(3600, pow(2, $attempts) * 60)));
+        $delay = min($maxRetryDelay, (int) (pow(2, min(20, $attempts)) * $backoffBase));
+        $nextRetry = ($isSuccess || $attempts >= $maxRetries) ? null : date('Y-m-d H:i:s', time() + $delay);
 
         $upd = $db->prepare('
             UPDATE webhook_deliveries
@@ -445,8 +464,9 @@ class WebhookService
             $payloadJson = '{}';
         }
 
-        // Calculate HMAC SHA-256 signature
-        $signature = hash_hmac('sha256', $payloadJson, $secret);
+        // Calculate HMAC SHA-256 signature (decrypt encrypted secret transparently)
+        $plainSecret = (string) CryptoService::decryptValue($secret);
+        $signature = hash_hmac('sha256', $payloadJson, $plainSecret);
 
         // SSRF check & DNS rebinding resolution
         $errorMsg = null;
@@ -487,13 +507,16 @@ class WebhookService
         $urlHost = $parsedUrl['host'] ?? '';
         $urlPort = (int)($parsedUrl['port'] ?? (($parsedUrl['scheme'] ?? 'https') === 'https' ? 443 : 80));
 
+        $connectTimeout = SystemSettingsService::getInteger('webhook_connect_timeout', 3);
+        $totalTimeout = max($connectTimeout, SystemSettingsService::getInteger('webhook_timeout', 5));
+
         $curlOpts = [
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => $payloadJson,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 5,
-            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT => $totalTimeout,
+            CURLOPT_CONNECTTIMEOUT => $connectTimeout,
             CURLOPT_MAXREDIRS => 0, // Prevent SSRF via open redirects
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,

@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Security\CryptoService;
 use App\Services\SubscriptionEntitlementService;
 use App\Services\WhatsAppService;
 use App\Services\TelegramService;
@@ -31,6 +32,7 @@ try {
     if (!is_array($input)) {
         $input = $_POST;
     }
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
     $conversationId = isset($input['conversation_id']) ? (int) $input['conversation_id'] : 0;
     $content = trim((string) ($input['message'] ?? $input['content'] ?? ''));
@@ -106,6 +108,9 @@ try {
         );
         $ciStmt->execute([$organizationId, (int)$convo['bot_id']]);
         $ciCreds = json_decode((string) $ciStmt->fetchColumn(), true);
+        if (is_array($ciCreds)) {
+            $ciCreds = CryptoService::decryptFields($ciCreds, ['access_token', 'verify_token', 'app_secret']);
+        }
         if ($ciCreds && !empty($ciCreds['phone_number_id']) && !empty($ciCreds['access_token'])) {
             $deliveredExternal = WhatsAppService::sendMessage(
                 (string)$ciCreds['phone_number_id'],
@@ -122,6 +127,9 @@ try {
         );
         $ciStmt->execute([$organizationId, (int)$convo['bot_id']]);
         $ciCreds = json_decode((string) $ciStmt->fetchColumn(), true);
+        if (is_array($ciCreds)) {
+            $ciCreds = CryptoService::decryptFields($ciCreds, ['bot_token', 'secret_token', 'verify_token']);
+        }
         if ($ciCreds && !empty($ciCreds['bot_token'])) {
             $deliveredExternal = TelegramService::sendMessage(
                 (string)$ciCreds['bot_token'],
@@ -167,10 +175,11 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Conversation reply error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to send reply.'
     ]);
 }
 

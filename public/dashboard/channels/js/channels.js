@@ -960,7 +960,8 @@
                     document.getElementById('waPhoneId').value = currentConfig.credentials?.phone_number_id || '';
                     document.getElementById('waAccessToken').value = '';
                     document.getElementById('waAccessToken').placeholder = currentConfig.credentials?.access_token_masked || 'Configured (enter new token to update)';
-                    document.getElementById('waVerifyToken').value = currentConfig.credentials?.verify_token || currentConfig.webhook_secret || '';
+                    document.getElementById('waVerifyToken').value = '';
+                    document.getElementById('waVerifyToken').placeholder = currentConfig.credentials?.verify_token_masked || currentConfig.webhook_secret_masked || 'Configured (enter new verify token to rotate)';
                     if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
                 } else {
                     document.getElementById('waPhoneId').value = '';

@@ -2,6 +2,32 @@
 
 declare(strict_types=1);
 
+// Prevent live SMTP connections during isolated unit testing without altering .env
+putenv('MAIL_ENABLED=false');
+$_ENV['MAIL_ENABLED'] = 'false';
+
+// Stub App\Services\MailService eagerly before Composer autoloading so real MailService / SMTP sockets are never loaded or invoked
+if (!class_exists('App\\Services\\MailService', false)) {
+    eval('
+        namespace App\Services;
+        class MailService {
+            public static array $capturedDispatches = [];
+            public static function sendPasswordChangedAlert(string $toEmail, string $toName, ?string $ip = null, ?string $userAgent = null): array {
+                self::$capturedDispatches[] = ["method" => "sendPasswordChangedAlert", "to" => $toEmail];
+                return ["success" => true, "mocked" => true, "stubbed" => true];
+            }
+            public static function sendEmailChangeOtp(string $toEmail, string $toName, string $otpCode, int $expiryMinutes = 5): array {
+                self::$capturedDispatches[] = ["method" => "sendEmailChangeOtp", "to" => $toEmail, "expiry" => $expiryMinutes];
+                return ["success" => true, "mocked" => true, "stubbed" => true];
+            }
+            public static function sendRaw(string $toEmail, string $toName, string $subject, string $htmlBody, ?string $textBody = null, bool $redactBodyInLog = false): array {
+                self::$capturedDispatches[] = ["method" => "sendRaw", "to" => $toEmail, "subject" => $subject];
+                return ["success" => true, "mocked" => true, "stubbed" => true];
+            }
+        }
+    ');
+}
+
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use App\Services\SettingsService;
@@ -43,6 +69,7 @@ CREATE TABLE users (
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
+    session_version INT UNSIGNED NOT NULL DEFAULT 1,
     status ENUM('active','inactive','invited') NOT NULL DEFAULT 'active',
     last_login_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

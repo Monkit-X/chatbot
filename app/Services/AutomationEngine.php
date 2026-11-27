@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Security\CryptoService;
 use App\Services\BusinessHoursService;
 use App\Services\KeywordService;
 use App\Services\SentimentService;
@@ -819,7 +820,7 @@ class AutomationEngine
                 if ($channel === 'whatsapp' && !empty($convo['external_chat_id'])) {
                     $ci = $db->prepare('SELECT credentials FROM channel_integrations WHERE organization_id = ? AND bot_id = ? AND channel_type = "whatsapp" AND status = "active" LIMIT 1');
                     $ci->execute([$organizationId, (int)$convo['bot_id']]);
-                    $creds = json_decode((string)$ci->fetchColumn(), true);
+                    $creds = CryptoService::decryptFields(json_decode((string)$ci->fetchColumn(), true) ?: [], ['access_token', 'verify_token', 'app_secret']);
                     if (!empty($creds['phone_number_id']) && !empty($creds['access_token'])) {
                         $deliveredExternal = WhatsAppService::sendMessage(
                             (string)$creds['phone_number_id'],
@@ -831,7 +832,7 @@ class AutomationEngine
                 } elseif ($channel === 'telegram' && !empty($convo['external_chat_id'])) {
                     $ci = $db->prepare('SELECT credentials FROM channel_integrations WHERE organization_id = ? AND bot_id = ? AND channel_type = "telegram" AND status = "active" LIMIT 1');
                     $ci->execute([$organizationId, (int)$convo['bot_id']]);
-                    $creds = json_decode((string)$ci->fetchColumn(), true);
+                    $creds = CryptoService::decryptFields(json_decode((string)$ci->fetchColumn(), true) ?: [], ['bot_token', 'secret_token', 'verify_token']);
                     if (!empty($creds['bot_token'])) {
                         $deliveredExternal = TelegramService::sendMessage(
                             (string)$creds['bot_token'],

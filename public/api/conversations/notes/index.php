@@ -15,6 +15,10 @@ try {
 
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        SaaSAuth::requireCsrfToken();
+    }
+
     $pdo = Database::getConnection();
 
     $organizationId =

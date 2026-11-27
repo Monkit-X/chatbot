@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
+use App\Security\RateLimiter;
 use App\Services\WebScraperService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -29,6 +30,9 @@ try {
     if (!is_array($input)) {
         $input = $_POST;
     }
+
+    SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
+    RateLimiter::enforce('knowledge_crawl:' . SaaSAuth::organizationId(), 15, 300, false);
 
     $botId = (int) ($input['bot_id'] ?? 0);
     $url = trim((string) ($input['url'] ?? ''));

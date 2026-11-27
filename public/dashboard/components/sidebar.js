@@ -335,24 +335,34 @@
     if (!window.__fetchCsrfWrapped) {
         window.__fetchCsrfWrapped = true;
         const _nativeFetch = window.fetch;
-        window.fetch = function(resource, init = {}) {
+        window.fetch = async function(resource, init = {}) {
             const options = { ...init };
             const method = (options.method || 'GET').toUpperCase();
             if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-                const token = window.getCsrfToken();
-                if (token) {
-                    if (options.headers instanceof Headers) {
-                        if (!options.headers.has('X-CSRF-Token')) {
-                            options.headers.set('X-CSRF-Token', token);
-                        }
-                    } else if (Array.isArray(options.headers)) {
-                        if (!options.headers.some(([k]) => k.toLowerCase() === 'x-csrf-token')) {
-                            options.headers.push(['X-CSRF-Token', token]);
-                        }
-                    } else {
-                        options.headers = options.headers || {};
-                        if (!options.headers['X-CSRF-Token'] && !options.headers['x-csrf-token']) {
-                            options.headers['X-CSRF-Token'] = token;
+                const urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+                const isSameOriginApi = urlStr.startsWith('/api/') || urlStr.startsWith(window.location.origin + '/api/');
+                if (isSameOriginApi) {
+                    let token = window.getCsrfToken();
+                    if (!token && typeof window.__getSaasSession === 'function') {
+                        try {
+                            const session = await window.__getSaasSession();
+                            token = (session && session.csrf_token) || window.getCsrfToken();
+                        } catch (_) {}
+                    }
+                    if (token) {
+                        if (options.headers instanceof Headers) {
+                            if (!options.headers.has('X-CSRF-Token')) {
+                                options.headers.set('X-CSRF-Token', token);
+                            }
+                        } else if (Array.isArray(options.headers)) {
+                            if (!options.headers.some(([k]) => k.toLowerCase() === 'x-csrf-token')) {
+                                options.headers.push(['X-CSRF-Token', token]);
+                            }
+                        } else {
+                            options.headers = options.headers || {};
+                            if (!options.headers['X-CSRF-Token'] && !options.headers['x-csrf-token']) {
+                                options.headers['X-CSRF-Token'] = token;
+                            }
                         }
                     }
                 }

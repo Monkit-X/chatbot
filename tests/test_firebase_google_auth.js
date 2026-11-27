@@ -143,7 +143,7 @@ async function runTests() {
         queryDb(`UPDATE organizations SET onboarding_completed = 1 WHERE id = ${g1.body.organization.id}`);
 
         // Logout then login again with same Google account
-        const lo1 = await requestRaw('POST', '/api/auth/logout.php', {}, { Cookie: cookie1 });
+        const lo1 = await requestRaw('POST', '/api/auth/logout.php', {}, { Cookie: cookie1, 'X-CSRF-Token': sess1.body.csrf_token || '' });
         assert(lo1.status === 200 && lo1.body.success, 'Logout succeeded cleanly');
 
         const g2 = await requestRaw('POST', '/api/auth/google-login.php', { id_token: tokenGoogle });

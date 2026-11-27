@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 use App\Auth\AdminAuth;
 use App\Database\Database;
 use App\Security\RateLimiter;
+use App\Services\SystemSettingsService;
 
 AdminAuth::startSession();
 
@@ -35,8 +36,10 @@ try {
 
     $ip = RateLimiter::getClientIp();
     $rateLimitKey = 'admin_login:' . $ip;
+    $maxFailedLogins = RateLimiter::limitFor('max_failed_logins', 5);
+    $lockoutSeconds = RateLimiter::limitFor('lockout_minutes', 5) * 60;
 
-    if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+    if (RateLimiter::tooManyAttempts($rateLimitKey, $maxFailedLogins)) {
         $retryAfter = max(1, RateLimiter::availableIn($rateLimitKey));
         http_response_code(429);
         header("Retry-After: {$retryAfter}");
@@ -54,7 +57,7 @@ try {
     $admin = $stmt->fetch();
 
     if (!$admin || $admin['status'] !== 'active' || !password_verify($password, $admin['password_hash'])) {
-        RateLimiter::hit($rateLimitKey, 300);
+        RateLimiter::hit($rateLimitKey, $lockoutSeconds);
         http_response_code(401);
         echo json_encode(['success' => false, 'error' => 'Invalid admin credentials or account inactive']);
         exit;
@@ -83,7 +86,8 @@ try {
         ]
     ]);
 } catch (\Throwable $e) {
+    error_log('Admin login error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => 'Server error: ' . $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Internal server error']);
 }
 
