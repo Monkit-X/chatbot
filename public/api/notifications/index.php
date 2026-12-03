@@ -271,6 +271,44 @@ try {
             FROM audit_logs al
             WHERE al.organization_id = :org_id7 
               AND (al.action LIKE 'team.%' OR al.action LIKE 'security.%' OR al.action LIKE 'profile.%' OR al.action LIKE 'organization_settings.%'))
+
+            UNION ALL
+
+            (SELECT 
+                CONVERT(CONCAT('delreq-', adr.id, '-', adr.status) USING utf8mb4) COLLATE utf8mb4_unicode_ci AS id,
+                CONVERT('security' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS type,
+                CONVERT(
+                    CASE 
+                        WHEN adr.status = 'approved' THEN 'Deletion Request Approved'
+                        WHEN adr.status = 'rejected' THEN 'Deletion Request Rejected'
+                        WHEN adr.status = 'cancelled' THEN 'Deletion Request Cancelled'
+                        ELSE 'Deletion Request Submitted'
+                    END
+                    USING utf8mb4
+                ) COLLATE utf8mb4_unicode_ci AS title,
+                CONVERT(
+                    CONCAT(
+                        'Your ',
+                        CASE WHEN adr.scope = 'organization_workspace' THEN 'workspace' ELSE 'account' END,
+                        ' deletion request is ',
+                        CASE 
+                            WHEN adr.status = 'approved' THEN 'Approved'
+                            WHEN adr.status = 'rejected' THEN 'Rejected'
+                            WHEN adr.status = 'cancelled' THEN 'Cancelled'
+                            WHEN adr.status = 'under_review' THEN 'Under Review'
+                            ELSE 'Pending'
+                        END,
+                        CASE 
+                            WHEN adr.review_notes IS NOT NULL AND TRIM(adr.review_notes) != '' THEN CONCAT(' — ', TRIM(adr.review_notes))
+                            ELSE '.'
+                        END
+                    )
+                    USING utf8mb4
+                ) COLLATE utf8mb4_unicode_ci AS description,
+                CONVERT('/dashboard/settings/#privacy' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS link,
+                COALESCE(adr.reviewed_at, adr.created_at) AS created_at
+            FROM account_deletion_requests adr
+            WHERE adr.organization_id = :org_id8)
         ) AS all_notifications
     ";
 
@@ -288,6 +326,7 @@ try {
     $stmt->bindValue(':org_id5', $organizationId, PDO::PARAM_INT);
     $stmt->bindValue(':org_id6', $organizationId, PDO::PARAM_INT);
     $stmt->bindValue(':org_id7', $organizationId, PDO::PARAM_INT);
+    $stmt->bindValue(':org_id8', $organizationId, PDO::PARAM_INT);
     if ($unreadOnly && $lastReadStr !== null) {
         $stmt->bindValue(':last_read_filter', $lastReadStr, PDO::PARAM_STR);
     }
@@ -305,7 +344,8 @@ try {
             (SELECT COUNT(*) FROM bots b WHERE b.organization_id = :org_c4) +
             (SELECT COUNT(*) FROM billing_invoices bi WHERE bi.organization_id = :org_c5) +
             (SELECT COUNT(*) FROM audit_logs al WHERE al.organization_id = :org_c6 AND al.action LIKE 'billing.%') +
-            (SELECT COUNT(*) FROM audit_logs al WHERE al.organization_id = :org_c7 AND (al.action LIKE 'team.%' OR al.action LIKE 'security.%' OR al.action LIKE 'profile.%' OR al.action LIKE 'organization_settings.%'))
+            (SELECT COUNT(*) FROM audit_logs al WHERE al.organization_id = :org_c7 AND (al.action LIKE 'team.%' OR al.action LIKE 'security.%' OR al.action LIKE 'profile.%' OR al.action LIKE 'organization_settings.%')) +
+            (SELECT COUNT(*) FROM account_deletion_requests adr WHERE adr.organization_id = :org_c8)
         AS total_count
     ";
     $countStmt = $pdo->prepare($countSql);
@@ -316,6 +356,7 @@ try {
     $countStmt->bindValue(':org_c5', $organizationId, PDO::PARAM_INT);
     $countStmt->bindValue(':org_c6', $organizationId, PDO::PARAM_INT);
     $countStmt->bindValue(':org_c7', $organizationId, PDO::PARAM_INT);
+    $countStmt->bindValue(':org_c8', $organizationId, PDO::PARAM_INT);
     $countStmt->execute();
     $totalCount = (int)($countStmt->fetchColumn() ?: 0);
 
@@ -332,7 +373,8 @@ try {
                 (SELECT COUNT(*) FROM bots b WHERE b.organization_id = :u_c4 AND b.created_at > :lr4) +
                 (SELECT COUNT(*) FROM billing_invoices bi WHERE bi.organization_id = :u_c5 AND bi.created_at > :lr5) +
                 (SELECT COUNT(*) FROM audit_logs al WHERE al.organization_id = :u_c6 AND al.action LIKE 'billing.%' AND al.created_at > :lr6) +
-                (SELECT COUNT(*) FROM audit_logs al WHERE al.organization_id = :u_c7 AND (al.action LIKE 'team.%' OR al.action LIKE 'security.%' OR al.action LIKE 'profile.%' OR al.action LIKE 'organization_settings.%') AND al.created_at > :lr7)
+                (SELECT COUNT(*) FROM audit_logs al WHERE al.organization_id = :u_c7 AND (al.action LIKE 'team.%' OR al.action LIKE 'security.%' OR al.action LIKE 'profile.%' OR al.action LIKE 'organization_settings.%') AND al.created_at > :lr7) +
+                (SELECT COUNT(*) FROM account_deletion_requests adr WHERE adr.organization_id = :u_c8 AND COALESCE(adr.reviewed_at, adr.created_at) > :lr8)
             AS unread_count
         ";
         $uStmt = $pdo->prepare($unreadCountSql);
@@ -343,6 +385,7 @@ try {
         $uStmt->bindValue(':u_c5', $organizationId, PDO::PARAM_INT);
         $uStmt->bindValue(':u_c6', $organizationId, PDO::PARAM_INT);
         $uStmt->bindValue(':u_c7', $organizationId, PDO::PARAM_INT);
+        $uStmt->bindValue(':u_c8', $organizationId, PDO::PARAM_INT);
         $uStmt->bindValue(':lr1', $lastReadStr, PDO::PARAM_STR);
         $uStmt->bindValue(':lr2', $lastReadStr, PDO::PARAM_STR);
         $uStmt->bindValue(':lr3', $lastReadStr, PDO::PARAM_STR);
@@ -350,6 +393,7 @@ try {
         $uStmt->bindValue(':lr5', $lastReadStr, PDO::PARAM_STR);
         $uStmt->bindValue(':lr6', $lastReadStr, PDO::PARAM_STR);
         $uStmt->bindValue(':lr7', $lastReadStr, PDO::PARAM_STR);
+        $uStmt->bindValue(':lr8', $lastReadStr, PDO::PARAM_STR);
         $uStmt->execute();
         $rawUnread = (int)($uStmt->fetchColumn() ?: 0);
         $totalUnreadCount = max(0, $rawUnread - count($readIds));

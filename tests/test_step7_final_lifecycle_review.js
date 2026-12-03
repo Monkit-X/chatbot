@@ -162,7 +162,7 @@ async function run() {
             allow_advanced_analytics: parseInt(fp[11], 10)
         };
 
-        const adminLogin = await requestRaw('POST', '/api/admin/auth/login.php', { email: 'taruun93@gmail.com', password: 'Password123!' });
+        const adminLogin = await requestRaw('POST', '/api/admin/auth/login.php', { email: 'monkitx@gmail.com', password: 'Password123!' });
         const adminSid = extractCookie(adminLogin.cookies, 'monkitx_admin_session') || extractCookie(adminLogin.cookies, 'PHPSESSID');
         adminCookie = `monkitx_admin_session=${adminSid}; PHPSESSID=${adminSid}`;
         const adminSess = await requestRaw('GET', '/api/admin/auth/session.php', null, { Cookie: adminCookie });
@@ -175,7 +175,7 @@ async function run() {
         // ------------------------------------------------------------------
         console.log('\n1. CANCELLATION TIMING & PAID ACCESS...');
         const ts = Date.now();
-        const pwdHash = queryDb('SELECT password_hash FROM admins WHERE email="taruun93@gmail.com" LIMIT 1');
+        const pwdHash = queryDb('SELECT password_hash FROM admins WHERE email="monkitx@gmail.com" LIMIT 1');
         const orgId = parseInt(queryDb(`INSERT INTO organizations (name, slug, status, trial_used, onboarding_completed, created_at, updated_at) VALUES ('Step7Final Cancel Org', 'step7final-cancel-${ts}', 'active', 0, 1, NOW(), NOW()); SELECT LAST_INSERT_ID();`), 10);
         const userEmail = `step7final_cancel_${ts}@monkitx.test`;
         const userId = parseInt(queryDb(`INSERT INTO users (name, email, password_hash, status, email_verified_at, created_at, updated_at) VALUES ('Step7Final Owner', '${userEmail}', '${pwdHash}', 'active', NOW(), NOW(), NOW()); SELECT LAST_INSERT_ID();`), 10);

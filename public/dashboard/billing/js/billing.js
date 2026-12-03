@@ -858,7 +858,12 @@
 
     // Activate 72-Hour Free Trial
     window.activateTrial = async function() {
-        if (!confirm('Activate your 72-Hour Free Trial now?')) return;
+        const ok = await window.confirmDashboardAction({
+            title: 'Activate 72-Hour Free Trial',
+            message: 'Activate your 72-Hour Free Trial now?',
+            confirmText: 'Activate Trial',
+        });
+        if (!ok) return;
         try {
             const session = typeof window.__getSaasSession === 'function' 
                 ? await window.__getSaasSession() 

@@ -142,7 +142,7 @@ async function runTests() {
     // Login as Customer Admin
     let loginCookie = '';
     try {
-        const loginPayload = JSON.stringify({ email: 'taruun93@gmail.com', password: 'Password123!' });
+        const loginPayload = JSON.stringify({ email: 'monkitx@gmail.com', password: 'Password123!' });
         const loginRes = await request({
             hostname: 'localhost',
             port: 8080,

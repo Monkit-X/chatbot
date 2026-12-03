@@ -219,7 +219,7 @@ async function runBrowserBillingChecks(searchOrgName, capturePayId, captureInvId
         if (!navOk) await send('Page.navigate', { url: `${BASE_URL}/admin/login/` });
         await waitFor(`document.readyState !== 'loading' && document.querySelector('#adminEmail') !== null`);
         await evalJs(`(() => {
-            document.querySelector('#adminEmail').value = 'taruun93@gmail.com';
+            document.querySelector('#adminEmail').value = 'monkitx@gmail.com';
             document.querySelector('#adminPassword').value = 'Password123!';
             document.querySelector('#adminLoginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         })()`);
@@ -353,7 +353,7 @@ async function runSuite() {
         queryDb(`INSERT INTO billing_payments (organization_id, plan_id, user_id, razorpay_order_id, amount_paise, currency, status, billing_interval, created_at) VALUES (${orgPending.orgId}, 2, ${orgPending.userId}, 'order_s6_pend_${tsTag}', 199900, 'INR', 'created', 'monthly', NOW());`);
 
         // Authenticate Super Admin + Sub-Admin + Customer
-        const adminLogin = await requestRaw('POST', '/api/admin/auth/login.php', { email: 'taruun93@gmail.com', password: 'Password123!' });
+        const adminLogin = await requestRaw('POST', '/api/admin/auth/login.php', { email: 'monkitx@gmail.com', password: 'Password123!' });
         assert(adminLogin.status === 200 && adminLogin.body?.is_super_admin === true, 'Super Admin logs in successfully');
         const adminSid = extractCookie(adminLogin.cookies, 'monkitx_admin_session') || extractCookie(adminLogin.cookies, 'PHPSESSID');
         const adminCookie = `monkitx_admin_session=${adminSid}; PHPSESSID=${adminSid}`;

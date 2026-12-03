@@ -311,10 +311,13 @@
                                 </div>
                             </div>
 
-                            <div class="settings-card" data-search="branding company_logo platform_favicon primary secondary accent color">
+                            <div class="settings-card" data-search="branding company_logo platform_favicon primary secondary accent color r2 theme custom css html">
                                 <div class="card-title-row">
-                                    <div class="card-title-left"><div class="card-icon-badge">🎨</div><div class="card-title-wrap"><h3>Platform Branding (Logo, Favicon &amp; Theme Tokens)</h3><p>Registry status reflects whether backend asset upload and UI theme injection exist.</p></div></div>
-                                    <span class="cfg-badge badge-pending" id="brandingModuleStatusBadge">Pending Backend Integration</span>
+                                    <div class="card-title-left"><div class="card-icon-badge">🎨</div><div class="card-title-wrap"><h3>Platform Branding &amp; Global Runtime Theme (Cloudflare R2)</h3><p>Upload logos, favicons, and backgrounds to Cloudflare R2 and publish live CSS/HTML theme tokens across all pages.</p></div></div>
+                                    <div style="display:flex; gap:8px; align-items:center;">
+                                        <span class="cfg-badge badge-pending" id="r2RuntimeStatusBadge">Checking R2...</span>
+                                        <span class="cfg-badge badge-pending" id="brandingModuleStatusBadge">Pending Backend Integration</span>
+                                    </div>
                                 </div>
                                 <div class="settings-banner settings-banner-warning" id="brandingPendingNotice">
                                     <strong>Not Implemented for Global Runtime Rendering:</strong>
@@ -322,29 +325,93 @@
                                 </div>
                                 <div class="form-grid-2">
                                     <div class="admin-form-group" data-setting-key="company_logo">
-                                        <div class="field-label-row"><label class="admin-form-label" for="setting_company_logo">Company Logo URL</label><span class="field-meta-badges" id="badges_company_logo"></span></div>
-                                        <input type="url" id="setting_company_logo" name="company_logo" class="admin-form-input" placeholder="Requires asset storage integration">
-                                        <span class="field-hint" id="meta_company_logo">File upload &amp; global header rendering pending.</span>
+                                        <div class="field-label-row"><label class="admin-form-label" for="setting_company_logo">Company Logo (R2 Asset)</label><span class="field-meta-badges" id="badges_company_logo"></span></div>
+                                        <input type="url" id="setting_company_logo" name="company_logo" class="admin-form-input" placeholder="/api/runtime/asset.php?id=...">
+                                        <div style="display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;">
+                                            <input type="file" id="fileGlobalLogo" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+                                            <button type="button" class="btn-settings-secondary" id="btnUploadGlobalLogo">Upload Logo to R2</button>
+                                            <button type="button" class="btn-settings-secondary" id="btnRemoveGlobalLogo" hidden>Remove</button>
+                                            <img id="previewGlobalLogo" alt="Global Logo Preview" style="height:28px; max-width:120px; object-fit:contain; border-radius:4px; border:1px solid #e2e8f0; padding:2px;" hidden>
+                                        </div>
+                                        <progress id="progressGlobalLogo" value="0" max="100" style="width:100%; height:6px; margin-top:6px;" hidden></progress>
+                                        <span class="field-hint" id="meta_company_logo">Stored in Cloudflare R2; rendered globally without page reload.</span>
                                     </div>
                                     <div class="admin-form-group" data-setting-key="platform_favicon">
-                                        <div class="field-label-row"><label class="admin-form-label" for="setting_platform_favicon">Platform Favicon URL</label><span class="field-meta-badges" id="badges_platform_favicon"></span></div>
-                                        <input type="url" id="setting_platform_favicon" name="platform_favicon" class="admin-form-input" placeholder="Requires asset storage integration">
-                                        <span class="field-hint" id="meta_platform_favicon">Global favicon tag injection pending.</span>
+                                        <div class="field-label-row"><label class="admin-form-label" for="setting_platform_favicon">Platform Favicon (R2 Asset)</label><span class="field-meta-badges" id="badges_platform_favicon"></span></div>
+                                        <input type="url" id="setting_platform_favicon" name="platform_favicon" class="admin-form-input" placeholder="/api/runtime/asset.php?id=...">
+                                        <div style="display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;">
+                                            <input type="file" id="fileGlobalFavicon" accept="image/png,image/x-icon,image/vnd.microsoft.icon,image/svg+xml" hidden>
+                                            <button type="button" class="btn-settings-secondary" id="btnUploadGlobalFavicon">Upload Favicon to R2</button>
+                                            <button type="button" class="btn-settings-secondary" id="btnRemoveGlobalFavicon" hidden>Remove</button>
+                                            <img id="previewGlobalFavicon" alt="Favicon Preview" style="height:24px; width:24px; object-fit:contain; border-radius:4px; border:1px solid #e2e8f0;" hidden>
+                                        </div>
+                                        <progress id="progressGlobalFavicon" value="0" max="100" style="width:100%; height:6px; margin-top:6px;" hidden></progress>
+                                        <span class="field-hint" id="meta_platform_favicon">Stored in Cloudflare R2; injected into global &lt;link rel="icon"&gt;.</span>
                                     </div>
                                 </div>
                                 <div class="form-grid-3" style="margin-top:16px;">
                                     <div class="admin-form-group" data-setting-key="brand_primary_color">
                                         <div class="field-label-row"><label class="admin-form-label" for="setting_brand_primary_color">Primary Colour</label><span class="field-meta-badges" id="badges_brand_primary_color"></span></div>
-                                        <div class="color-input-box"><input type="color" id="picker_brand_primary_color" value="#5B3DF5" class="color-swatch-picker" aria-label="Primary color swatch" disabled><input type="text" id="setting_brand_primary_color" name="brand_primary_color" class="admin-form-input" style="border:none;background:transparent;padding:4px;" pattern="#[0-9A-Fa-f]{6}"></div>
+                                        <div class="color-input-box"><input type="color" id="picker_brand_primary_color" value="#5B3DF5" class="color-swatch-picker" aria-label="Primary color swatch"><input type="text" id="setting_brand_primary_color" name="brand_primary_color" class="admin-form-input" style="border:none;background:transparent;padding:4px;" pattern="#[0-9A-Fa-f]{6}"></div>
                                     </div>
                                     <div class="admin-form-group" data-setting-key="brand_secondary_color">
                                         <div class="field-label-row"><label class="admin-form-label" for="setting_brand_secondary_color">Secondary Colour</label><span class="field-meta-badges" id="badges_brand_secondary_color"></span></div>
-                                        <div class="color-input-box"><input type="color" id="picker_brand_secondary_color" value="#A78BFA" class="color-swatch-picker" aria-label="Secondary color swatch" disabled><input type="text" id="setting_brand_secondary_color" name="brand_secondary_color" class="admin-form-input" style="border:none;background:transparent;padding:4px;" pattern="#[0-9A-Fa-f]{6}"></div>
+                                        <div class="color-input-box"><input type="color" id="picker_brand_secondary_color" value="#A78BFA" class="color-swatch-picker" aria-label="Secondary color swatch"><input type="text" id="setting_brand_secondary_color" name="brand_secondary_color" class="admin-form-input" style="border:none;background:transparent;padding:4px;" pattern="#[0-9A-Fa-f]{6}"></div>
                                     </div>
                                     <div class="admin-form-group" data-setting-key="brand_accent_color">
                                         <div class="field-label-row"><label class="admin-form-label" for="setting_brand_accent_color">Accent Colour</label><span class="field-meta-badges" id="badges_brand_accent_color"></span></div>
-                                        <div class="color-input-box"><input type="color" id="picker_brand_accent_color" value="#EC4899" class="color-swatch-picker" aria-label="Accent color swatch" disabled><input type="text" id="setting_brand_accent_color" name="brand_accent_color" class="admin-form-input" style="border:none;background:transparent;padding:4px;" pattern="#[0-9A-Fa-f]{6}"></div>
+                                        <div class="color-input-box"><input type="color" id="picker_brand_accent_color" value="#EC4899" class="color-swatch-picker" aria-label="Accent color swatch"><input type="text" id="setting_brand_accent_color" name="brand_accent_color" class="admin-form-input" style="border:none;background:transparent;padding:4px;" pattern="#[0-9A-Fa-f]{6}"></div>
                                     </div>
+                                </div>
+                                <div class="form-grid-3" style="margin-top:14px;">
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="rt_background_color">Background Colour</label>
+                                        <input type="text" id="rt_background_color" class="admin-form-input" value="#F8FAFC" pattern="#[0-9A-Fa-f]{6}">
+                                    </div>
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="rt_surface_color">Surface Colour</label>
+                                        <input type="text" id="rt_surface_color" class="admin-form-input" value="#FFFFFF" pattern="#[0-9A-Fa-f]{6}">
+                                    </div>
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="rt_text_color">Text Colour</label>
+                                        <input type="text" id="rt_text_color" class="admin-form-input" value="#0F172A" pattern="#[0-9A-Fa-f]{6}">
+                                    </div>
+                                </div>
+                                <div class="form-grid-2" style="margin-top:14px;">
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="rt_font_family">Font Family</label>
+                                        <input type="text" id="rt_font_family" class="admin-form-input" value="Inter, system-ui, -apple-system, sans-serif">
+                                    </div>
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label">Background Image (R2 Asset)</label>
+                                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                            <input type="file" id="fileGlobalBg" accept="image/png,image/jpeg,image/webp" hidden>
+                                            <button type="button" class="btn-settings-secondary" id="btnUploadGlobalBg">Upload Background to R2</button>
+                                            <button type="button" class="btn-settings-secondary" id="btnRemoveGlobalBg" hidden>Remove</button>
+                                            <span id="labelGlobalBg" class="field-hint">None</span>
+                                        </div>
+                                        <progress id="progressGlobalBg" value="0" max="100" style="width:100%; height:6px; margin-top:6px;" hidden></progress>
+                                    </div>
+                                </div>
+                                <div class="form-grid-2" style="margin-top:14px;">
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="rt_custom_css">Custom Global CSS (Sanitized)</label>
+                                        <textarea id="rt_custom_css" class="admin-form-input" rows="3" placeholder=":root { --radius-lg: 12px; }"></textarea>
+                                    </div>
+                                    <div class="admin-form-group">
+                                        <label class="admin-form-label" for="rt_html_banner">Global Announcement Banner HTML (Sanitized)</label>
+                                        <textarea id="rt_html_banner" class="admin-form-input" rows="3" placeholder="Optional sanitized HTML banner..."></textarea>
+                                    </div>
+                                </div>
+                                <div id="globalThemeLivePreview" style="margin-top:14px; padding:14px 16px; border-radius:10px; border:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                                    <div style="display:flex; align-items:center; gap:10px;">
+                                        <img id="livePreviewLogoImg" alt="Preview" style="height:28px; object-fit:contain;" hidden>
+                                        <div>
+                                            <div id="livePreviewTitle" style="font-weight:700; font-size:0.9375rem;">Live Theme Preview</div>
+                                            <div id="livePreviewSub" style="font-size:0.75rem; opacity:0.8;">Tokens apply instantaneously across pages without reload.</div>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn-save-primary" id="btnPublishGlobalTheme">Save &amp; Publish Global Theme</button>
                                 </div>
                             </div>
                         </div>
@@ -1200,5 +1267,6 @@
     <script src="/admin/components/admin-shell.js"></script>
     <script src="/admin/settings/js/settings-modules.js"></script>
     <script src="/admin/settings/js/settings.js"></script>
+    <script src="/admin/settings/js/runtime-theme-admin.js"></script>
 </body>
 </html>

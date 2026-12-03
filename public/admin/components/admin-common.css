@@ -658,6 +658,7 @@ body.admin-body {
 
 .admin-form-label {
     display: block;
+    font-family: 'Inter', sans-serif;
     font-size: 0.85rem;
     font-weight: 600;
     margin-bottom: 6px;
@@ -671,7 +672,7 @@ body.admin-body {
     border-radius: var(--admin-radius);
     font-size: 0.875rem;
     outline: none;
-    font-family: inherit;
+    font-family: 'Inter', sans-serif;
 }
 
 .admin-form-input:focus, .admin-form-textarea:focus {
@@ -2490,4 +2491,56 @@ body.admin-body {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+dialog.admin-confirm-dialog {
+    margin: auto;
+    padding: 0;
+    width: min(440px, calc(100vw - 24px));
+    border: 1px solid var(--admin-border, #e2e8f0);
+    border-radius: 14px;
+    background: #ffffff;
+    color: var(--admin-text-primary, #0f172a);
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+}
+
+dialog.admin-confirm-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog.admin-confirm-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(2px);
+}
+
+.admin-confirm-header {
+    padding: 18px 20px 10px;
+}
+
+.admin-confirm-header h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--admin-text-primary, #0f172a);
+}
+
+.admin-confirm-body {
+    padding: 0 20px 18px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #475569;
+    white-space: pre-line;
+}
+
+.admin-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    background: #f8fafc;
+    border-top: 1px solid var(--admin-border, #e2e8f0);
+    border-radius: 0 0 14px 14px;
+}
+
 

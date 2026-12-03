@@ -110,11 +110,11 @@
             const s = customStartDate.value;
             const e = customEndDate.value;
             if (!s || !e) {
-                alert('Please select both start and end dates.');
+                if (window.showDashboardToast) window.showDashboardToast('Please select both start and end dates.', 'warning');
                 return;
             }
             if (s > e) {
-                alert('Start date cannot be after end date.');
+                if (window.showDashboardToast) window.showDashboardToast('Start date cannot be after end date.', 'warning');
                 return;
             }
 

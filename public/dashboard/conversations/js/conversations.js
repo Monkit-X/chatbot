@@ -124,7 +124,7 @@ async function loadConversations(preserveSelected = true) {
             <div class="conversations-error">
                 Failed to load conversations.
                 <br>
-                <button type="button" onclick="loadConversations()" style="margin-top:10px; border:0; background:none; color:#6366f1; cursor:pointer; font-weight:600;">
+                <button type="button" class="btn-link-retry" onclick="loadConversations()">
                     Try again
                 </button>
             </div>
@@ -718,7 +718,7 @@ async function handleComposerSubmit(event) {
             const data = await res.json();
             if (!res.ok || !data.success) {
                 if (data.code === 'FEATURE_RESTRICTED') {
-                    alert((data.error || 'Human handover is not included in your current plan.') + '\n\nPlease upgrade your plan in Billing.');
+                    if (window.showDashboardToast) window.showDashboardToast((data.error || 'Human handover is not included in your current plan.') + ' Please upgrade your plan in Billing.', 'warning');
                     return;
                 }
                 throw new Error(data.error || 'Failed to send reply to visitor.');
@@ -748,7 +748,7 @@ async function handleComposerSubmit(event) {
             await loadInternalNotes(selectedConversationId);
         }
     } catch (err) {
-        alert(err.message || 'Error processing message');
+        if (window.showDashboardToast) window.showDashboardToast(err.message || 'Error processing message', 'error');
     } finally {
         if (sendBtn) sendBtn.disabled = false;
     }
@@ -779,7 +779,7 @@ async function updateConversationStatus(conversationId, action) {
         const data = await res.json();
         if (!res.ok || !data.success) {
             if (data.code === 'FEATURE_RESTRICTED') {
-                alert((data.error || 'This feature is not included in your plan.') + '\n\nPlease upgrade your plan in Billing.');
+                if (window.showDashboardToast) window.showDashboardToast((data.error || 'This feature is not included in your plan.') + ' Please upgrade your plan in Billing.', 'warning');
                 return;
             }
             throw new Error(data.error || 'Failed to update status.');
@@ -791,7 +791,7 @@ async function updateConversationStatus(conversationId, action) {
         }
 
     } catch (err) {
-        alert(err.message || 'Error updating status');
+        if (window.showDashboardToast) window.showDashboardToast(err.message || 'Error updating status', 'error');
     }
 }
 
@@ -822,7 +822,7 @@ async function assignConversation(conversationId, userId) {
         await loadConversations(true);
 
     } catch (err) {
-        alert(err.message || 'Error updating assignee');
+        if (window.showDashboardToast) window.showDashboardToast(err.message || 'Error updating assignee', 'error');
     }
 }
 
@@ -865,7 +865,7 @@ async function toggleTranslation(messageId) {
 
         if (!res.ok || !data.success) {
             if (data.code === 'FEATURE_RESTRICTED') {
-                alert((data.error || 'Chat Translation is not included in your current plan.') + '\n\nPlease upgrade to Enterprise to enable Automatic Chat Translation.');
+                if (window.showDashboardToast) window.showDashboardToast((data.error || 'Chat Translation is not included in your current plan.') + ' Please upgrade to Enterprise to enable Automatic Chat Translation.', 'warning');
                 btn.textContent = '🌐 Translate';
                 return;
             }
@@ -879,7 +879,7 @@ async function toggleTranslation(messageId) {
         btn.setAttribute('data-translated', 'true');
 
     } catch (err) {
-        alert(err.message || 'Translation failed');
+        if (window.showDashboardToast) window.showDashboardToast(err.message || 'Translation failed', 'error');
         btn.textContent = '🌐 Translate';
     } finally {
         btn.disabled = false;

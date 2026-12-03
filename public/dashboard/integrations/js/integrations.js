@@ -413,7 +413,13 @@
     };
 
     window.rotateSecretHandler = async (id) => {
-        if (!confirm('Are you sure you want to rotate this webhook signing secret? The previous secret will immediately stop validating.')) {
+        const ok = await window.confirmDashboardAction({
+            title: 'Rotate Signing Secret',
+            message: 'Are you sure you want to rotate this webhook signing secret? The previous secret will immediately stop validating.',
+            confirmText: 'Rotate Secret',
+            danger: true,
+        });
+        if (!ok) {
             return;
         }
 
@@ -439,7 +445,13 @@
     };
 
     window.deleteWebhookHandler = async (id) => {
-        if (!confirm('Are you sure you want to delete this webhook endpoint? This cannot be undone.')) {
+        const ok = await window.confirmDashboardAction({
+            title: 'Delete Webhook Endpoint',
+            message: 'Are you sure you want to delete this webhook endpoint? This cannot be undone.',
+            confirmText: 'Delete Webhook',
+            danger: true,
+        });
+        if (!ok) {
             return;
         }
 
@@ -578,7 +590,13 @@
     }
 
     window.revokeTokenHandler = async (id) => {
-        if (!confirm('Are you sure you want to revoke this API token? Any application using this key will immediately be denied access.')) {
+        const ok = await window.confirmDashboardAction({
+            title: 'Revoke API Token',
+            message: 'Are you sure you want to revoke this API token? Any application using this key will immediately be denied access.',
+            confirmText: 'Revoke Token',
+            danger: true,
+        });
+        if (!ok) {
             return;
         }
 

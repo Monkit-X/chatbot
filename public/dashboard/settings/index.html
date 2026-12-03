@@ -555,6 +555,55 @@
                                             </div>
                                         </form>
                                     </div>
+
+                                    <!-- Workspace Runtime Theme & R2 Assets -->
+                                    <div class="settings-card" style="margin-top:20px;">
+                                        <div class="card-header-row" style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+                                            <div>
+                                                <h3 class="card-subtitle">Workspace Runtime Theme &amp; Cloudflare R2 Assets</h3>
+                                                <p class="card-caption">Customize workspace colors, font, R2-hosted logo/background, and sanitized CSS without page reload.</p>
+                                            </div>
+                                            <span class="badge-status-pill badge-neutral" id="wsRuntimeR2Badge">Checking R2...</span>
+                                        </div>
+                                        <div class="form-grid-3">
+                                            <div class="form-group">
+                                                <label for="wsThemePrimary">Primary Color</label>
+                                                <input type="color" id="wsThemePrimary" class="form-control" value="#5B3DF5" style="height:40px; padding:4px;">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="wsThemeSecondary">Secondary Color</label>
+                                                <input type="color" id="wsThemeSecondary" class="form-control" value="#A78BFA" style="height:40px; padding:4px;">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="wsThemeAccent">Accent Color</label>
+                                                <input type="color" id="wsThemeAccent" class="form-control" value="#EC4899" style="height:40px; padding:4px;">
+                                            </div>
+                                        </div>
+                                        <div class="form-grid-2">
+                                            <div class="form-group">
+                                                <label for="wsThemeFont">Font Family</label>
+                                                <input type="text" id="wsThemeFont" class="form-control" value="Inter, system-ui, -apple-system, sans-serif">
+                                            </div>
+                                            <div class="form-group">
+                                                <label>Workspace Runtime Logo (R2)</label>
+                                                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                                    <input type="file" id="fileWsRuntimeLogo" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+                                                    <button type="button" class="btn btn-outline btn-sm" id="btnUploadWsRuntimeLogo">Upload to R2</button>
+                                                    <button type="button" class="btn btn-outline btn-sm" id="btnRemoveWsRuntimeLogo" hidden>Remove</button>
+                                                    <img id="previewWsRuntimeLogo" alt="Workspace R2 Logo" style="height:28px; object-fit:contain;" hidden>
+                                                </div>
+                                                <progress id="progressWsRuntimeLogo" value="0" max="100" style="width:100%; height:6px; margin-top:6px;" hidden></progress>
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="wsThemeCustomCss">Custom Workspace CSS (Sanitized)</label>
+                                            <textarea id="wsThemeCustomCss" class="form-control textarea-control" rows="2" placeholder=":root { --radius-md: 10px; }"></textarea>
+                                        </div>
+                                        <div class="form-actions">
+                                            <button type="button" id="btnPublishWsTheme" class="btn btn-primary">Save &amp; Publish Workspace Theme</button>
+                                            <span id="wsThemeStatusMsg" class="form-status-msg"></span>
+                                        </div>
+                                    </div>
                                 </div>
                             </section>
 
@@ -1231,6 +1280,7 @@
     <script src="/dashboard/components/sidebar.js"></script>
     <script src="/dashboard/settings/js/settings.js"></script>
     <script src="/dashboard/settings/js/settings-modules.js"></script>
+    <script src="/dashboard/settings/js/runtime-theme-customer.js"></script>
 </body>
 
 </html>

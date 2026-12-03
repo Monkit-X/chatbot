@@ -555,21 +555,35 @@
                 return;
             }
             body.innerHTML = reqs.map((r) => {
-                const canCancel = r.status === 'pending' || r.status === 'under_review';
-                const badgeClass = r.status === 'cancelled' ? 'badge-neutral' : canCancel ? 'badge-warning' : 'badge-info';
+                const statusKey = String(r.status || '').toLowerCase();
+                const canCancel = statusKey === 'pending' || statusKey === 'under_review';
+                const statusMap = {
+                    pending: { label: 'Pending', cls: 'badge-warning' },
+                    under_review: { label: 'Under Review', cls: 'badge-info' },
+                    approved: { label: 'Approved', cls: 'badge-success' },
+                    rejected: { label: 'Rejected', cls: 'badge-danger' },
+                    cancelled: { label: 'Cancelled', cls: 'badge-neutral' },
+                };
+                const statusMeta = statusMap[statusKey] || { label: r.status || 'Unknown', cls: 'badge-neutral' };
+                const reviewNotesHtml = r.review_notes
+                    ? `<div class="cell-secondary" style="margin-top:4px;"><strong>Admin review:</strong> ${escapeHtml(r.review_notes)}</div>`
+                    : '';
                 return `
                     <tr>
                         <td>
                             <div class="cell-primary">${escapeHtml(r.scope)}</div>
                             <div class="cell-secondary">${escapeHtml(r.requester_email || '')}</div>
                         </td>
-                        <td><span class="badge-status-pill ${badgeClass}">${escapeHtml(r.status)}</span></td>
+                        <td><span class="badge-status-pill ${statusMeta.cls}">${escapeHtml(statusMeta.label)}</span></td>
                         <td>${escapeHtml(formatDateTime(r.cooling_off_ends_at))}</td>
-                        <td>${escapeHtml(r.reason || '—')}</td>
+                        <td>
+                            <div>${escapeHtml(r.reason || '—')}</div>
+                            ${reviewNotesHtml}
+                        </td>
                         <td class="text-right">
                             ${canCancel
                                 ? `<button type="button" class="btn btn-outline btn-sm btn-cancel-deletion" data-req-id="${Number(r.id)}">Cancel Request</button>`
-                                : `<span class="cell-secondary">${escapeHtml(r.status)}</span>`}
+                                : `<span class="cell-secondary">${escapeHtml(statusMeta.label)}</span>`}
                         </td>
                     </tr>
                 `;
@@ -595,6 +609,7 @@
                     }
                     showToast('Deletion request cancelled.', 'success');
                     loadDeletionRequests();
+                    window.dispatchEvent(new CustomEvent('notifications:refresh'));
                 });
             });
         } catch (err) {
@@ -693,6 +708,7 @@
                     formDel.reset();
                     showToast(data.message || 'Deletion request queued.', 'warning');
                     loadDeletionRequests();
+                    window.dispatchEvent(new CustomEvent('notifications:refresh'));
                 } catch (err) {
                     pwEl.value = '';
                     if (errEl) errEl.textContent = err.message;

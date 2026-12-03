@@ -125,7 +125,7 @@ async function runSuite() {
     // -----------------------------------------------------------------
     console.log('\n--- Scenario 3, 4, 5: Customer Login, Session Verification & Entitlements ---');
     const loginRes = await requestRaw('POST', '/api/auth/login.php', {
-        email: 'taruun93@gmail.com',
+        email: 'monkitx@gmail.com',
         password: 'Password123!'
     });
     assert(loginRes.status === 200 && loginRes.body && loginRes.body.success === true, 'Customer login succeeds with HTTP 200');
@@ -139,7 +139,7 @@ async function runSuite() {
     });
     assert(sessionRes.status === 200, '/api/auth/session.php returns HTTP 200');
     assert(sessionRes.body.authenticated === true, 'Session reports authenticated === true');
-    assert(sessionRes.body.user && sessionRes.body.user.email === 'taruun93@gmail.com', 'Session returns correct customer email: taruun93@gmail.com');
+    assert(sessionRes.body.user && sessionRes.body.user.email === 'monkitx@gmail.com', 'Session returns correct customer email: monkitx@gmail.com');
     assert(sessionRes.body.user.name && sessionRes.body.user.name.includes('Tarun'), 'Session returns customer name containing "Tarun"');
     assert(sessionRes.body.organization && sessionRes.body.organization.name === 'Monk IT X', 'Session returns organization name: Monk IT X');
     assert(typeof sessionRes.body.csrf_token === 'string' && sessionRes.body.csrf_token.length > 10, 'Session returns valid CSRF token');

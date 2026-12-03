@@ -997,6 +997,10 @@
         async function checkIncomingNotifications() {
             try {
                 const res = await fetch('/api/notifications/?unread_only=1&limit=1');
+                if (res.status === 401) {
+                    window.location.replace('/login/?reason=account_deleted');
+                    return;
+                }
                 const data = await res.json();
                 if (!res.ok || !data.success) return;
 
@@ -1034,10 +1038,12 @@
         }
 
         // Initial fetch to get badge dot and count
+        window.addEventListener('notifications:refresh', checkIncomingNotifications);
         fetchNotifications(false);
 
-        // Check for new notifications every 30 seconds
-        setInterval(checkIncomingNotifications, 30000);
+        // Check for new notifications / session validity every 10 seconds and on tab focus
+        setInterval(checkIncomingNotifications, 10000);
+        window.addEventListener('focus', checkIncomingNotifications);
     }
 
     /**

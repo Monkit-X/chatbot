@@ -776,26 +776,48 @@ a {
     white-space: nowrap;
 }
 
-#logoutButton {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-
-    background: #ffffff;
-
-    padding: 8px 13px;
-
-    color: var(--text);
-
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s ease;
-    white-space: nowrap;
+.sidebar-footer {
+    padding: 0 12px 14px;
     flex-shrink: 0;
 }
 
-#logoutButton:hover {
-    background: #f3f4f6;
+#logoutButton,
+.sidebar-logout-btn {
+    width: 100%;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    padding: 0 12px;
+    color: var(--sidebar-text, #aeb3c0);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+
+#logoutButton:hover,
+.sidebar-logout-btn:hover {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+}
+
+#logoutButton:focus-visible,
+.sidebar-logout-btn:focus-visible {
+    outline: 2px solid #818cf8;
+    outline-offset: 2px;
+}
+
+#logoutButton:disabled,
+.sidebar-logout-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 
@@ -975,11 +997,6 @@ a {
         font-size: 15px;
     }
 
-    #logoutButton {
-        padding: 7px 10px;
-        font-size: 12px;
-    }
-
     .notif-dropdown {
         width: 320px;
         right: -60px;
@@ -1008,11 +1025,6 @@ a {
 
     .topbar-controls {
         gap: 6px;
-    }
-
-    #logoutButton {
-        padding: 6px 8px;
-        font-size: 11px;
     }
 
     .notif-dropdown {
@@ -1140,6 +1152,22 @@ a {
 
     body.sidebar-collapsed .sidebar-sub-compact {
         display: flex;
+    }
+
+    body.sidebar-collapsed .sidebar-footer {
+        padding: 0 8px 12px;
+    }
+
+    body.sidebar-collapsed .sidebar-logout-btn {
+        width: 44px;
+        height: 40px;
+        padding: 0;
+        margin: 0 auto;
+        gap: 0;
+    }
+
+    body.sidebar-collapsed .sidebar-logout-label {
+        display: none;
     }
 }
 
@@ -1428,12 +1456,6 @@ a {
     .user-profile-info {
         display: none;
     }
-
-    #logoutButton {
-        padding: 6px 10px;
-        font-size: 12px;
-        white-space: nowrap;
-    }
 }
 
 @media (max-width: 380px) {
@@ -1449,10 +1471,178 @@ a {
     .topbar-controls {
         gap: 4px;
     }
-
-    #logoutButton {
-        padding: 5px 8px;
-        font-size: 11.5px;
-    }
 }
+
+/* ==========================================================================
+   SHARED BUTTON SYSTEM, TOASTS & NATIVE DIALOG CONFIRMATIONS
+   ========================================================================== */
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+
+.btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 12.5px;
+    border-radius: 7px;
+}
+
+.btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgba(109, 40, 217, 0.18);
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--primary-dark);
+    border-color: var(--primary-dark);
+}
+
+.btn-secondary,
+.btn-outline {
+    background: var(--surface);
+    border-color: #d1d5db;
+    color: #374151;
+}
+
+.btn-secondary:hover:not(:disabled),
+.btn-outline:hover:not(:disabled) {
+    background: #f8fafc;
+    border-color: #9ca3af;
+    color: var(--text);
+}
+
+.btn-danger {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+    background: #b91c1c;
+    border-color: #b91c1c;
+}
+
+.dashboard-toast-wrap {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: min(380px, calc(100vw - 24px));
+    pointer-events: none;
+}
+
+.dashboard-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 15px;
+    border-radius: 10px;
+    background: #111827;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    pointer-events: auto;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.dashboard-toast-success {
+    background: #14532d;
+    border-color: #166534;
+}
+
+.dashboard-toast-error {
+    background: #991b1b;
+    border-color: #b91c1c;
+}
+
+.dashboard-toast-warning {
+    background: #78350f;
+    border-color: #92400e;
+}
+
+dialog.dashboard-confirm-dialog {
+    margin: auto;
+    padding: 0;
+    width: min(440px, calc(100vw - 24px));
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22);
+}
+
+dialog.dashboard-confirm-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog.dashboard-confirm-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(2px);
+}
+
+.dashboard-confirm-header {
+    padding: 18px 20px 10px;
+}
+
+.dashboard-confirm-header h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.dashboard-confirm-body {
+    padding: 0 20px 18px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #4b5563;
+    white-space: pre-line;
+}
+
+.dashboard-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    background: #f8fafc;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 14px 14px;
+}
+
 

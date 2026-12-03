@@ -21,6 +21,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     loadTenants(1);
+    refreshDeletionQueueBadge();
+    if (urlParams.get('open_deletion_queue') === '1') {
+        openDeletionQueueModal();
+    }
 
     // Filter listeners
     document.getElementById('tenantSearch')?.addEventListener('input', debounce(() => loadTenants(1), 250));
@@ -405,7 +409,13 @@ function setupActionDropdown() {
         const newStatus = isSuspended ? 'active' : 'suspended';
         const actionVerb = isSuspended ? 'activate' : 'suspend';
 
-        if (!confirm(`Are you sure you want to ${actionVerb} tenant '${tenant.name}'?`)) return;
+        const ok = await AdminShell.confirmAction({
+            title: `${isSuspended ? 'Activate' : 'Suspend'} Tenant`,
+            message: `Are you sure you want to ${actionVerb} tenant '${tenant.name}'?`,
+            confirmText: isSuspended ? 'Activate' : 'Suspend',
+            danger: !isSuspended,
+        });
+        if (!ok) return;
 
         try {
             const res = await fetch('/api/admin/tenants/index.php', {
@@ -436,7 +446,13 @@ function setupActionDropdown() {
         const tenant = activeTenant;
         closeActionDropdown();
 
-        if (!confirm(`Warning: Are you sure you want to PERMANENTLY delete tenant '${tenant.name}'?\n\nThis will permanently remove the organization and all its AI bots, knowledge documents, conversations, and member accesses. This action cannot be undone.`)) return;
+        const ok = await AdminShell.confirmAction({
+            title: 'Delete Tenant Organization',
+            message: `Are you sure you want to PERMANENTLY delete tenant '${tenant.name}'?\n\nThis will permanently remove the organization and all its AI bots, knowledge documents, conversations, and member accesses. This action cannot be undone.`,
+            confirmText: 'Delete Permanently',
+            danger: true,
+        });
+        if (!ok) return;
 
         try {
             const res = await fetch('/api/admin/tenants/index.php', {
@@ -445,7 +461,9 @@ function setupActionDropdown() {
                 headers: AdminShell.getCsrfHeaders(),
                 body: JSON.stringify({
                     action: 'delete_tenant',
-                    organization_id: tenant.id
+                    organization_id: tenant.id,
+                    confirm: true,
+                    reason: 'Super Admin manual deletion'
                 })
             });
             const data = await res.json();
@@ -826,11 +844,43 @@ function closeDeletionQueueModal() {
     if (modal) modal.style.display = 'none';
 }
 
+async function refreshDeletionQueueBadge() {
+    const badge = document.getElementById('deletionQueueBadge');
+    if (!badge) return;
+    try {
+        const res = await fetch('/api/admin/tenants/deletion-queue.php', { credentials: 'same-origin' });
+        const data = await res.json();
+        if (data && data.success) {
+            const totalPending = Number(data.queue_count || 0) + Number(data.customer_requests_count || 0);
+            badge.textContent = totalPending;
+            badge.style.display = totalPending > 0 ? 'inline-block' : 'none';
+        }
+    } catch (_) {
+        // Silent badge refresh failure
+    }
+}
+
+function formatCustomerDeletionStatus(status) {
+    const map = {
+        pending: { label: 'Pending', style: 'background:#fffbeb; color:#d97706; border:1px solid #fde68a;' },
+        under_review: { label: 'Under Review', style: 'background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe;' },
+        approved: { label: 'Approved', style: 'background:#ecfdf5; color:#059669; border:1px solid #a7f3d0;' },
+        rejected: { label: 'Rejected', style: 'background:#fef2f2; color:#dc2626; border:1px solid #fecaca;' },
+        cancelled: { label: 'Cancelled', style: 'background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;' }
+    };
+    const cfg = map[String(status || '').toLowerCase()] || { label: String(status || 'Unknown'), style: '' };
+    return `<span class="admin-badge" style="${cfg.style}">${escapeHtml(cfg.label)}</span>`;
+}
+
 async function loadDeletionQueue() {
     const tbody = document.getElementById('deletionQueueTableBody');
+    const custBody = document.getElementById('customerDeletionRequestsTableBody');
     if (!tbody) return;
 
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--admin-text-muted);">Fetching suspended accounts...</td></tr>';
+    if (custBody) {
+        custBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--admin-text-muted);">Fetching customer deletion requests...</td></tr>';
+    }
 
     try {
         const res = await fetch('/api/admin/tenants/deletion-queue.php', { credentials: 'same-origin' });
@@ -838,13 +888,62 @@ async function loadDeletionQueue() {
 
         if (!data.success) {
             tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#ef4444;">Error: ${escapeHtml(data.error)}</td></tr>`;
+            if (custBody) {
+                custBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#ef4444;">Error: ${escapeHtml(data.error)}</td></tr>`;
+            }
             return;
         }
 
+        const totalPending = Number(data.queue_count || 0) + Number(data.customer_requests_count || 0);
         const badge = document.getElementById('deletionQueueBadge');
         if (badge) {
-            badge.textContent = data.queue_count || 0;
-            badge.style.display = (data.queue_count > 0) ? 'inline-block' : 'none';
+            badge.textContent = totalPending;
+            badge.style.display = (totalPending > 0) ? 'inline-block' : 'none';
+        }
+
+        if (custBody) {
+            const custReqs = Array.isArray(data.customer_requests) ? data.customer_requests : [];
+            if (custReqs.length === 0) {
+                custBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--admin-text-muted);">No customer account deletion requests found.</td></tr>';
+            } else {
+                custBody.innerHTML = custReqs.map(req => {
+                    const isPending = req.status === 'pending' || req.status === 'under_review';
+                    const scopeLabel = req.scope === 'organization_workspace' ? 'Organization Workspace' : 'User Account';
+                    const requester = req.requester_name || req.requester_email || `User #${req.requested_by_user_id}`;
+                    const orgName = req.organization_name || `Org #${req.organization_id}`;
+                    const summary = `${requester} (${orgName} - ${scopeLabel})`.replace(/'/g, "\\'");
+                    const reasonText = req.reason ? escapeHtml(req.reason) : '<span style="color:var(--admin-text-muted);">—</span>';
+                    const notesHtml = req.review_notes
+                        ? `<div style="font-size:0.75rem; color:var(--admin-text-muted); margin-top:4px;"><strong>Admin note:</strong> ${escapeHtml(req.review_notes)}</div>`
+                        : '';
+                    const coolingOff = req.cooling_off_ends_at ? escapeHtml(String(req.cooling_off_ends_at).substring(0, 10)) : '—';
+
+                    let actionHtml = '';
+                    if (isPending) {
+                        actionHtml = `
+                            <button type="button" class="btn-admin btn-admin-danger" style="background:#059669; color:#fff; font-size:0.75rem; padding:4px 8px;" onclick="openReviewCustomerDeletionModal(${Number(req.id)}, 'approve_customer_request', '${summary}')">Approve</button>
+                            <button type="button" class="btn-admin btn-admin-secondary" style="font-size:0.75rem; padding:4px 8px; margin-left:6px; color:#dc2626; border-color:#fecaca;" onclick="openReviewCustomerDeletionModal(${Number(req.id)}, 'reject_customer_request', '${summary}')">Reject</button>
+                        `;
+                    } else {
+                        const reviewer = req.reviewed_by_admin_name ? `by ${escapeHtml(req.reviewed_by_admin_name)}` : '';
+                        actionHtml = `<span style="font-size:0.75rem; color:var(--admin-text-muted);">${reviewer || 'Processed'}</span>`;
+                    }
+
+                    return `
+                        <tr>
+                            <td>
+                                <div style="font-weight:600; color:#0f172a;">${escapeHtml(requester)}</div>
+                                <div style="font-size:0.75rem; color:var(--admin-text-muted);">${escapeHtml(orgName)} • #${Number(req.id)}</div>
+                            </td>
+                            <td><span class="admin-badge">${escapeHtml(scopeLabel)}</span></td>
+                            <td style="font-size:0.8125rem; max-width:220px;">${reasonText}${notesHtml}</td>
+                            <td style="font-size:0.8125rem;">${coolingOff}</td>
+                            <td>${formatCustomerDeletionStatus(req.status)}</td>
+                            <td style="text-align:right; white-space:nowrap;">${actionHtml}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
         }
 
         if (!data.queue || data.queue.length === 0) {
@@ -946,7 +1045,12 @@ async function executeDeletionApproval() {
 }
 
 async function rejectDeletion(orgId, orgName) {
-    if (!confirm(`Reject deletion request for "${orgName}" and maintain account in suspended state?`)) {
+    const ok = await AdminShell.confirmAction({
+        title: 'Reject Deletion Request',
+        message: `Reject deletion request for "${orgName}" and maintain account in suspended state?`,
+        confirmText: 'Reject Request',
+    });
+    if (!ok) {
         return;
     }
 
@@ -971,5 +1075,79 @@ async function rejectDeletion(orgId, orgName) {
         }
     } catch (_) {
         AdminShell.showToast('Network error rejecting deletion', 'error');
+    }
+}
+
+function openReviewCustomerDeletionModal(requestId, action, summaryText) {
+    const modal = document.getElementById('reviewCustomerDeletionModal');
+    if (!modal) return;
+    const isApprove = action === 'approve_customer_request';
+    document.getElementById('reviewCustomerDelReqId').value = requestId;
+    document.getElementById('reviewCustomerDelAction').value = action;
+    document.getElementById('reviewCustomerDeletionTitle').textContent = isApprove
+        ? 'Approve Customer Deletion Request'
+        : 'Reject Customer Deletion Request';
+    document.getElementById('reviewCustomerDeletionDesc').textContent = isApprove
+        ? `Approve deletion request for ${summaryText}? The customer will receive a real-time notification.`
+        : `Reject deletion request for ${summaryText}? Please provide a reason for the customer.`;
+    document.getElementById('reviewCustomerDeletionNotesLabel').textContent = isApprove
+        ? 'Review Notes (optional)'
+        : 'Rejection Reason *';
+    const notesEl = document.getElementById('reviewCustomerDeletionNotes');
+    notesEl.value = '';
+    notesEl.placeholder = isApprove
+        ? 'Optional administrative notes...'
+        : 'Specify why this deletion request is being rejected...';
+    const btn = document.getElementById('btnSubmitCustomerDeletionReview');
+    btn.textContent = isApprove ? 'Approve Request' : 'Reject Request';
+    btn.style.background = isApprove ? '#059669' : '#ef4444';
+    btn.style.color = '#fff';
+    modal.style.display = 'flex';
+}
+
+function closeReviewCustomerDeletionModal() {
+    const modal = document.getElementById('reviewCustomerDeletionModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function submitCustomerDeletionReview() {
+    const requestId = Number(document.getElementById('reviewCustomerDelReqId').value);
+    const action = document.getElementById('reviewCustomerDelAction').value;
+    const reason = (document.getElementById('reviewCustomerDeletionNotes').value || '').trim();
+    const btn = document.getElementById('btnSubmitCustomerDeletionReview');
+
+    if (action === 'reject_customer_request' && !reason) {
+        AdminShell.showToast('Please enter a rejection reason.', 'error');
+        return;
+    }
+
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Processing...';
+
+    try {
+        const res = await fetch('/api/admin/tenants/deletion-queue.php', {
+            method: 'POST',
+            headers: AdminShell.getCsrfHeaders(),
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                action,
+                request_id: requestId,
+                reason
+            })
+        });
+        const data = await res.json();
+        if (data.success) {
+            AdminShell.showToast(data.message || 'Customer deletion request updated.', 'success');
+            closeReviewCustomerDeletionModal();
+            loadDeletionQueue();
+        } else {
+            AdminShell.showToast(data.error || 'Failed to update deletion request.', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error updating deletion request.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
     }
 }

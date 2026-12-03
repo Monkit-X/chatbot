@@ -199,7 +199,7 @@ async function runTests() {
     assert(scaleLarge.max >= 1248500, `Dynamic Y-scale for max=1,248,500 yields max=${scaleLarge.max}`);
 
     console.log('\n--- Phase 5: Live API Backend Verification ---');
-    const adminCookie = await loginAdmin('taruun93@gmail.com', 'Password123!');
+    const adminCookie = await loginAdmin('monkitx@gmail.com', 'Password123!');
     assert(Boolean(adminCookie), 'Admin authentication successful');
 
     const res = await apiRequest('/api/admin/overview.php', adminCookie);

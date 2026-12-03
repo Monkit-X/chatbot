@@ -58,7 +58,7 @@ check(str_contains($certPem, 'BEGIN CERTIFICATE'), 'Exported ephemeral X.509 cer
 $kid = 'test-firebase-kid-001';
 $certs = [$kid => $certPem];
 $now = time();
-$projectId = 'chatbot-167dc';
+$projectId = 'unit-test-firebase-project';
 
 $baseClaims = [
     'iss' => "https://securetoken.google.com/{$projectId}",

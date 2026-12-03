@@ -55,7 +55,7 @@ async function runTests() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' }
         }, {
-            email: 'taruun93@gmail.com',
+            email: 'monkitx@gmail.com',
             password: 'Password123!'
         });
 

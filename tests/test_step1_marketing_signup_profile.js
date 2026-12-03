@@ -207,7 +207,7 @@ async function runStep1Suite() {
     console.log('\n--- Domain 11: Active Subscription Customer Displays Plan Name & Active Pill ---');
 
     const paidLoginRes = await requestRaw('POST', '/api/auth/login.php', {
-        email: 'taruun93@gmail.com',
+        email: 'monkitx@gmail.com',
         password: 'Password123!'
     });
     assert(paidLoginRes.status === 200, 'Paid user login succeeds');

@@ -28,7 +28,7 @@ function assert(condition, testName) {
 function loginAndGetCookie() {
     return new Promise((resolve, reject) => {
         const postData = JSON.stringify({
-            email: 'taruun93@gmail.com',
+            email: 'monkitx@gmail.com',
             password: 'Password123!'
         });
 

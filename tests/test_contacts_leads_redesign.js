@@ -138,7 +138,7 @@ async function runSuite() {
     console.log('\n--- Phase 2: Live Backend API Verification ---');
 
     // 1. Login as customer
-    const loginPayload = JSON.stringify({ email: 'taruun93@gmail.com', password: 'Password123!' });
+    const loginPayload = JSON.stringify({ email: 'monkitx@gmail.com', password: 'Password123!' });
     const loginRes = await request({
         hostname: 'localhost',
         port: 8080,

@@ -222,7 +222,7 @@ async function handleTicketReply(event) {
         await loadTickets();
 
     } catch (err) {
-        alert(err.message || 'Error posting reply');
+        if (window.showDashboardToast) window.showDashboardToast(err.message || 'Error posting reply', 'error');
     } finally {
         if (btn) btn.disabled = false;
     }
@@ -247,7 +247,7 @@ async function handleCreateTicket(event) {
     const btn = document.getElementById('btnSubmitTicket');
 
     if (!subject || !description) {
-        alert('Please fill in both subject and description.');
+        if (window.showDashboardToast) window.showDashboardToast('Please fill in both subject and description.', 'warning');
         return;
     }
 
@@ -269,7 +269,7 @@ async function handleCreateTicket(event) {
         const data = await res.json();
         if (!res.ok || !data.success) {
             if (data.code === 'FEATURE_RESTRICTED') {
-                alert((data.error || 'Support tickets feature is not enabled on your plan.') + '\n\nPlease upgrade in Billing.');
+                if (window.showDashboardToast) window.showDashboardToast((data.error || 'Support tickets feature is not enabled on your plan.') + ' Please upgrade in Billing.', 'warning');
                 return;
             }
             throw new Error(data.error || 'Failed to create support ticket');
@@ -277,6 +277,7 @@ async function handleCreateTicket(event) {
 
         closeNewTicketModal();
         document.getElementById('newTicketForm')?.reset();
+        if (window.showDashboardToast) window.showDashboardToast('Support ticket submitted successfully.', 'success');
         await loadTickets();
 
         if (data.ticket_id) {
@@ -284,7 +285,7 @@ async function handleCreateTicket(event) {
         }
 
     } catch (err) {
-        alert(err.message || 'Error submitting ticket');
+        if (window.showDashboardToast) window.showDashboardToast(err.message || 'Error submitting ticket', 'error');
     } finally {
         if (btn) btn.disabled = false;
     }

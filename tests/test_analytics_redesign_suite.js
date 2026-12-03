@@ -125,7 +125,7 @@ async function runTests() {
     // -------------------------------------------------------------
     console.log('\n--- Phase 2: Live HTTP API Integration (Org 1 - Monk IT X) ---');
 
-    const loginPayload = JSON.stringify({ email: 'taruun93@gmail.com', password: 'Password123!' });
+    const loginPayload = JSON.stringify({ email: 'monkitx@gmail.com', password: 'Password123!' });
     const loginRes = await request({
         hostname: 'localhost',
         port: 8080,

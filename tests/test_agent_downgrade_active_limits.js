@@ -115,7 +115,7 @@ async function runTests() {
 
     // Login as user to get session
     let sessionCookie = '';
-    const loginPayload = JSON.stringify({ email: 'taruun93@gmail.com', password: 'Password123!' });
+    const loginPayload = JSON.stringify({ email: 'monkitx@gmail.com', password: 'Password123!' });
     const loginRes = await request({
         hostname: 'localhost',
         port: 8080,

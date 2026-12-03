@@ -133,8 +133,8 @@
                     if (btnCreateRule) {
                         btnCreateRule.addEventListener('click', (e) => {
                             e.stopImmediatePropagation();
-                            alert(`The Automation Engine is not included in your ${data.data.plan.name} plan. Please upgrade to unlock automations.`);
-                            window.location.href = '/dashboard/billing/';
+                            if (window.showDashboardToast) window.showDashboardToast(`The Automation Engine is not included in your ${data.data.plan.name} plan. Please upgrade to unlock automations.`, 'warning');
+                            setTimeout(() => { window.location.href = '/dashboard/billing/'; }, 900);
                         }, true);
                     }
                 }
@@ -378,7 +378,7 @@
                     const data = await res.json();
                     if (!data.success) {
                         e.target.checked = !isChecked;
-                        alert(data.error || 'Failed to toggle rule');
+                        if (window.showDashboardToast) window.showDashboardToast(data.error || 'Failed to toggle rule', 'error');
                     } else {
                         fetchOverview();
                     }
@@ -404,7 +404,7 @@
                         fetchRules();
                         fetchOverview();
                     } else {
-                        alert(data.error || 'Failed to duplicate rule');
+                        if (window.showDashboardToast) window.showDashboardToast(data.error || 'Failed to duplicate rule', 'error');
                     }
                 } catch (e) {
                     btn.disabled = false;
@@ -945,7 +945,7 @@
             });
 
             if (actions.length === 0) {
-                alert('Please add at least one action for this rule.');
+                if (window.showDashboardToast) window.showDashboardToast('Please add at least one action for this rule.', 'warning');
                 return;
             }
 
@@ -981,15 +981,16 @@
                 submitBtn.textContent = 'Save Automation Rule';
 
                 if (!data.success) {
-                    alert(data.error || 'Failed to save automation rule');
+                    if (window.showDashboardToast) window.showDashboardToast(data.error || 'Failed to save automation rule', 'error');
                     return;
                 }
 
                 hideModal(modalRuleBuilder);
+                if (window.showDashboardToast) window.showDashboardToast('Automation rule saved.', 'success');
                 fetchRules();
                 fetchOverview();
             } catch (err) {
-                alert('Network error while saving rule');
+                if (window.showDashboardToast) window.showDashboardToast('Network error while saving rule', 'error');
                 document.getElementById('btnSubmitRuleModal').disabled = false;
                 document.getElementById('btnSubmitRuleModal').textContent = 'Save Automation Rule';
             }
@@ -1032,17 +1033,17 @@
                 btnSave.innerHTML = `<span>Save Business Hours</span>`;
 
                 if (!data.success) {
-                    alert(data.error || 'Failed to save business hours');
+                    if (window.showDashboardToast) window.showDashboardToast(data.error || 'Failed to save business hours', 'error');
                     return;
                 }
 
                 fetchOverview();
                 fetchBusinessHours();
-                alert('Business hours schedule updated successfully!');
+                if (window.showDashboardToast) window.showDashboardToast('Business hours schedule updated successfully!', 'success');
             } catch (err) {
                 btnSave.disabled = false;
                 btnSave.innerHTML = `<span>Save Business Hours</span>`;
-                alert('Network error saving business hours');
+                if (window.showDashboardToast) window.showDashboardToast('Network error saving business hours', 'error');
             }
         });
 
@@ -1074,7 +1075,7 @@
                     fetchRules();
                     fetchOverview();
                 } else {
-                    alert(data.error || 'Failed to delete rule');
+                    if (window.showDashboardToast) window.showDashboardToast(data.error || 'Failed to delete rule', 'error');
                 }
             } catch (e) {
                 btnConfirmDeleteRule.disabled = false;
@@ -1168,10 +1169,10 @@
                         }
                         await fetchSlaPolicy();
                     } else {
-                        alert(data.error || 'Failed to save SLA policy');
+                        if (window.showDashboardToast) window.showDashboardToast(data.error || 'Failed to save SLA policy', 'error');
                     }
                 } catch (err) {
-                    alert('Network error saving SLA policy');
+                    if (window.showDashboardToast) window.showDashboardToast('Network error saving SLA policy', 'error');
                 } finally {
                     saveBtn.disabled = false;
                     saveBtn.textContent = 'Save SLA Policy';

@@ -107,10 +107,26 @@ async function runTests() {
     try {
         // 1. Firebase Config Endpoint
         console.log('--- 1. Firebase Config API & Client Assets ---');
+        const envRaw = fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8');
+        const envVars = {};
+        for (const line of envRaw.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue;
+            const eqIdx = trimmed.indexOf('=');
+            const k = trimmed.slice(0, eqIdx).trim();
+            let v = trimmed.slice(eqIdx + 1).trim();
+            if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+                v = v.slice(1, -1);
+            }
+            envVars[k] = v;
+        }
+        const expectedProjectId = envVars.FIREBASE_PROJECT_ID || '';
+        const expectedAuthDomain = envVars.FIREBASE_AUTH_DOMAIN || (expectedProjectId ? `${expectedProjectId}.firebaseapp.com` : '');
+
         const cfgRes = await requestRaw('GET', '/api/auth/firebase-config.php');
         assert(cfgRes.status === 200 && cfgRes.body && cfgRes.body.configured === true, '/api/auth/firebase-config.php returns configured=true');
-        assert(cfgRes.body.config.projectId === 'chatbot-167dc', 'projectId matches existing chatbot-167dc project');
-        assert(cfgRes.body.config.authDomain === 'chatbot-167dc.firebaseapp.com', 'authDomain matches chatbot-167dc.firebaseapp.com');
+        assert(expectedProjectId !== '' && cfgRes.body.config.projectId === expectedProjectId, 'projectId matches canonical .env FIREBASE_PROJECT_ID');
+        assert(expectedAuthDomain !== '' && cfgRes.body.config.authDomain === expectedAuthDomain, 'authDomain matches canonical .env FIREBASE_AUTH_DOMAIN');
 
         const helperRes = await requestRaw('GET', '/js/firebase-google-auth.js');
         assert(helperRes.status === 200, 'Shared frontend helper /js/firebase-google-auth.js is reachable (HTTP 200)');

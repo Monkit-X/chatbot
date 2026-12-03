@@ -373,7 +373,13 @@ function setupUserActionDropdown() {
         const newStatus = isActive ? 'inactive' : 'active';
         const verb = isActive ? 'deactivate' : 'activate';
 
-        if (!confirm(`Are you sure you want to ${verb} user '${user.name}'?`)) return;
+        const ok = await AdminShell.confirmAction({
+            title: `${isActive ? 'Deactivate' : 'Activate'} User`,
+            message: `Are you sure you want to ${verb} user '${user.name}'?`,
+            confirmText: isActive ? 'Deactivate' : 'Activate',
+            danger: isActive,
+        });
+        if (!ok) return;
 
         try {
             const res = await fetch('/api/admin/users/index.php', {
@@ -400,7 +406,13 @@ function setupUserActionDropdown() {
         const user = activeUser;
         closeUserActionDropdown();
 
-        if (!confirm(`Terminate all active sessions for '${user.name}'?`)) return;
+        const ok = await AdminShell.confirmAction({
+            title: 'Revoke User Sessions',
+            message: `Terminate all active sessions for '${user.name}'?`,
+            confirmText: 'Revoke Sessions',
+            danger: true,
+        });
+        if (!ok) return;
 
         try {
             const res = await fetch('/api/admin/users/index.php', {
@@ -426,7 +438,13 @@ function setupUserActionDropdown() {
         const user = activeUser;
         closeUserActionDropdown();
 
-        if (!confirm(`Warning: Are you sure you want to PERMANENTLY delete user '${user.name}' (${user.email})?\n\nThis will permanently remove their platform account, permissions, and workspace access. This action cannot be undone.`)) return;
+        const ok = await AdminShell.confirmAction({
+            title: 'Delete User Account',
+            message: `Are you sure you want to PERMANENTLY delete user '${user.name}' (${user.email})?\n\nThis will permanently remove their platform account, permissions, and workspace access. This action cannot be undone.`,
+            confirmText: 'Delete Permanently',
+            danger: true,
+        });
+        if (!ok) return;
 
         try {
             const res = await fetch('/api/admin/users/index.php', {

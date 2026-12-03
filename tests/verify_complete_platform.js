@@ -166,7 +166,7 @@ async function runVerification() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: {
-            email: 'taruun93@gmail.com',
+            email: 'monkitx@gmail.com',
             password: 'Password123!'
         }
     });

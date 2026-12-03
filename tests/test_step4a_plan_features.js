@@ -167,7 +167,7 @@ async function runTests() {
     // Section 3: Customer Protected Overview API (/api/billing/overview.php)
     // -------------------------------------------------------------
     console.log('\n--- Section 3: Customer Overview API (/api/billing/overview.php) ---');
-    const loginPayload = JSON.stringify({ email: 'taruun93@gmail.com', password: 'Password123!' });
+    const loginPayload = JSON.stringify({ email: 'monkitx@gmail.com', password: 'Password123!' });
     const loginRes = await request({
         hostname: '127.0.0.1',
         port: 8080,
@@ -218,7 +218,7 @@ async function runTests() {
     // Section 4: Super Admin Plans API (/api/admin/subscriptions/plans.php)
     // -------------------------------------------------------------
     console.log('\n--- Section 4: Super Admin Plans API (/api/admin/subscriptions/plans.php) ---');
-    const adminLoginPayload = JSON.stringify({ email: 'taruun93@gmail.com', password: 'Password123!' });
+    const adminLoginPayload = JSON.stringify({ email: 'monkitx@gmail.com', password: 'Password123!' });
     const adminLoginRes = await request({
         hostname: '127.0.0.1',
         port: 8080,

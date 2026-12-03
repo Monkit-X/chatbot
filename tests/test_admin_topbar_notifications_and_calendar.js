@@ -133,7 +133,7 @@ async function runTests() {
     assert(unauthRes.status === 401 || (unauthRes.data && unauthRes.data.authenticated === false) || unauthRes.status === 302, 'Unauthenticated access to /api/admin/notifications/ blocked');
 
     // Admin login
-    const adminCookie = await loginAdmin('taruun93@gmail.com', 'Password123!');
+    const adminCookie = await loginAdmin('monkitx@gmail.com', 'Password123!');
     assert(Boolean(adminCookie), 'Admin authentication successful');
 
     // GET /api/admin/notifications/?limit=10

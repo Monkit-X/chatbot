@@ -1164,3 +1164,50 @@
         max-width: 100%;
     }
 }
+
+.composer-mode-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.composer-tabs-group {
+    display: flex;
+    gap: 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.composer-tab {
+    border: none;
+    background: none;
+    cursor: pointer;
+    color: #64748b;
+    padding: 0 0 4px;
+    border-bottom: 2px solid transparent;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.composer-tab.active {
+    color: var(--primary, #6d28d9);
+    border-bottom-color: var(--primary, #6d28d9);
+}
+
+.composer-mode-hint {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.btn-link-retry {
+    margin-top: 10px;
+    border: 0;
+    background: none;
+    color: var(--primary, #6d28d9);
+    cursor: pointer;
+    font-weight: 600;
+    text-decoration: underline;
+}
+

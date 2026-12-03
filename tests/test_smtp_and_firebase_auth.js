@@ -301,7 +301,7 @@ async function runTests() {
     // -----------------------------------------------------------------
     console.log('\n--- 8. Testing Security Invariant: Privileged Roles Blocked ---');
     // Ensure Super Admin email cannot bypass via Google sign-in to gain root admin session
-    const superAdminMock = `mock_google_token_taruun93@gmail.com`;
+    const superAdminMock = `mock_google_token_monkitx@gmail.com`;
     const superAdminRes = await request('POST', '/api/auth/google-login.php', {
         id_token: superAdminMock
     });

@@ -136,16 +136,16 @@
 
                         <!-- Sticky Bottom Dual-Mode Composer (Reply to Visitor & Internal Note) -->
                         <div class="conversation-sticky-bottom" id="conversationStickyBottom">
-                            <div class="composer-mode-bar" id="composerModeBar" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                                <div style="display:flex; gap:12px; font-size:12px; font-weight:600;">
-                                    <button type="button" class="composer-tab active" id="tabReplyVisitor" onclick="switchComposerMode('reply')" style="border:none; background:none; cursor:pointer; color:#4f46e5; border-bottom:2px solid #4f46e5; padding-bottom:4px;">
+                            <div class="composer-mode-bar" id="composerModeBar">
+                                <div class="composer-tabs-group">
+                                    <button type="button" class="composer-tab active" id="tabReplyVisitor" onclick="switchComposerMode('reply')">
                                         💬 Reply to Visitor
                                     </button>
-                                    <button type="button" class="composer-tab" id="tabInternalNote" onclick="switchComposerMode('note')" style="border:none; background:none; cursor:pointer; color:#64748b; padding-bottom:4px;">
+                                    <button type="button" class="composer-tab" id="tabInternalNote" onclick="switchComposerMode('note')">
                                         📝 Internal Note
                                     </button>
                                 </div>
-                                <div id="composerModeHint" style="font-size:11px; color:#64748b;">
+                                <div id="composerModeHint" class="composer-mode-hint">
                                     Message sends directly to visitor widget
                                 </div>
                             </div>
@@ -188,7 +188,6 @@
 </div>
 
 <script src="/dashboard/components/sidebar.js"></script>
-<script src="/dashboard/js/dashboard.js"></script>
 <script src="/dashboard/conversations/js/conversations.js"></script>
 
 </body>

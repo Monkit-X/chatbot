@@ -16,22 +16,28 @@ try {
     $storageBucket = trim((string) (Config::get('FIREBASE_STORAGE_BUCKET') ?? ''));
     $messagingSenderId = trim((string) (Config::get('FIREBASE_MESSAGING_SENDER_ID') ?? ''));
     $appId = trim((string) (Config::get('FIREBASE_APP_ID') ?? ''));
+    $measurementId = trim((string) (Config::get('FIREBASE_MEASUREMENT_ID') ?? ''));
 
     $resolvedAuthDomain = $authDomain !== '' ? $authDomain : ($projectId !== '' ? "{$projectId}.firebaseapp.com" : '');
     $resolvedStorageBucket = $storageBucket !== '' ? $storageBucket : ($projectId !== '' ? "{$projectId}.appspot.com" : '');
     $isConfigured = $apiKey !== '' && $projectId !== '' && $resolvedAuthDomain !== '';
 
+    $clientConfig = [
+        'apiKey' => $apiKey,
+        'authDomain' => $resolvedAuthDomain,
+        'projectId' => $projectId,
+        'storageBucket' => $resolvedStorageBucket,
+        'messagingSenderId' => $messagingSenderId,
+        'appId' => $appId,
+    ];
+    if ($measurementId !== '') {
+        $clientConfig['measurementId'] = $measurementId;
+    }
+
     echo json_encode([
         'success' => true,
         'configured' => $isConfigured,
-        'config' => [
-            'apiKey' => $apiKey,
-            'authDomain' => $resolvedAuthDomain,
-            'projectId' => $projectId,
-            'storageBucket' => $resolvedStorageBucket,
-            'messagingSenderId' => $messagingSenderId,
-            'appId' => $appId
-        ]
+        'config' => $clientConfig,
     ]);
 } catch (\Throwable $e) {
     http_response_code(500);

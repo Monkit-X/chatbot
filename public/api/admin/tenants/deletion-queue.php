@@ -128,6 +128,44 @@ try {
         ');
         $history = $stmtHistory->fetchAll();
 
+        // Also fetch customer-initiated deletion requests from account_deletion_requests
+        $stmtCustomerReqs = $pdo->query('
+            SELECT
+                adr.id,
+                adr.organization_id,
+                adr.requested_by_user_id,
+                adr.scope,
+                adr.target_user_id,
+                adr.status,
+                adr.reason,
+                adr.cooling_off_ends_at,
+                adr.reviewed_by_admin_id,
+                adr.reviewed_at,
+                adr.review_notes,
+                adr.created_at,
+                o.name AS organization_name,
+                o.status AS organization_status,
+                req_u.name AS requester_name,
+                req_u.email AS requester_email,
+                tgt_u.name AS target_user_name,
+                tgt_u.email AS target_user_email,
+                rev_a.name AS reviewed_by_admin_name
+            FROM account_deletion_requests adr
+            LEFT JOIN organizations o ON o.id = adr.organization_id
+            LEFT JOIN users req_u ON req_u.id = adr.requested_by_user_id
+            LEFT JOIN users tgt_u ON tgt_u.id = adr.target_user_id
+            LEFT JOIN admins rev_a ON rev_a.id = adr.reviewed_by_admin_id
+            ORDER BY CASE WHEN adr.status IN ("pending", "under_review") THEN 0 ELSE 1 END ASC, adr.id DESC
+            LIMIT 100
+        ');
+        $customerRequests = $stmtCustomerReqs->fetchAll(PDO::FETCH_ASSOC);
+        $customerPendingCount = 0;
+        foreach ($customerRequests as $cr) {
+            if (in_array($cr['status'] ?? '', ['pending', 'under_review'], true)) {
+                $customerPendingCount++;
+            }
+        }
+
         echo json_encode([
             'success' => true,
             'is_super_admin' => AdminAuth::isSuperAdmin(),
@@ -138,6 +176,8 @@ try {
             ],
             'queue' => $queue,
             'queue_count' => count($queue),
+            'customer_requests' => $customerRequests,
+            'customer_requests_count' => $customerPendingCount,
             'history' => $history
         ]);
         exit;
@@ -156,6 +196,271 @@ try {
         AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $action = (string) ($input['action'] ?? '');
+
+        if ($action === 'approve_customer_request' || $action === 'reject_customer_request') {
+            $requestId = (int)($input['request_id'] ?? 0);
+            if ($requestId <= 0) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Valid request_id is required.']);
+                exit;
+            }
+
+            $stmtReq = $pdo->prepare('
+                SELECT adr.*, o.name AS organization_name, u.name AS requester_name, u.email AS requester_email
+                FROM account_deletion_requests adr
+                LEFT JOIN organizations o ON o.id = adr.organization_id
+                LEFT JOIN users u ON u.id = adr.requested_by_user_id
+                WHERE adr.id = ?
+                LIMIT 1
+            ');
+            $stmtReq->execute([$requestId]);
+            $delReq = $stmtReq->fetch(PDO::FETCH_ASSOC);
+
+            if (!$delReq) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => 'Customer deletion request not found.']);
+                exit;
+            }
+
+            if (!in_array((string)($delReq['status'] ?? ''), ['pending', 'under_review'], true)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'This deletion request has already been processed or cancelled.']);
+                exit;
+            }
+
+            $adminId = AdminAuth::adminId();
+            $adminName = AdminAuth::adminName();
+            $reviewNotes = trim((string)($input['reason'] ?? $input['review_notes'] ?? ''));
+
+            if ($action === 'reject_customer_request') {
+                if ($reviewNotes === '') {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => 'Rejection reason is required.']);
+                    exit;
+                }
+
+                $stmtUpdate = $pdo->prepare('
+                    UPDATE account_deletion_requests
+                    SET status = "rejected",
+                        reviewed_by_admin_id = ?,
+                        reviewed_at = NOW(),
+                        review_notes = ?
+                    WHERE id = ?
+                ');
+                $stmtUpdate->execute([$adminId, $reviewNotes, $requestId]);
+
+                $stmtAudit = $pdo->prepare('
+                    INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
+                    VALUES (?, NULL, "admin_customer_deletion_rejected", "account_deletion_request", ?, ?, ?, NOW())
+                ');
+                $stmtAudit->execute([
+                    (int)$delReq['organization_id'],
+                    $requestId,
+                    json_encode([
+                        'scope' => $delReq['scope'],
+                        'requester_email' => $delReq['requester_email'],
+                        'reason' => $reviewNotes,
+                        'admin_id' => $adminId,
+                        'admin_name' => $adminName
+                    ]),
+                    $_SERVER['REMOTE_ADDR'] ?? null
+                ]);
+
+                echo json_encode([
+                    'success' => true,
+                    'message' => 'Customer deletion request rejected.',
+                    'request_id' => $requestId,
+                    'status' => 'rejected'
+                ]);
+                exit;
+            }
+
+            // approve_customer_request
+            $targetOrgId = (int)$delReq['organization_id'];
+            $scope = (string)($delReq['scope'] ?? 'user_account');
+            $targetUserId = (int)($delReq['target_user_id'] ?: $delReq['requested_by_user_id']);
+
+            if ($targetOrgId === 1 && $scope === 'organization_workspace') {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Root platform organization workspace cannot be approved for deletion.']);
+                exit;
+            }
+
+            if ($reviewNotes === '') {
+                $reviewNotes = 'Approved by Super Admin';
+            }
+
+            $pdo->beginTransaction();
+            try {
+                if ($scope === 'organization_workspace') {
+                    // 1. Fetch bots for Qdrant vector cleanup
+                    $stmtBots = $pdo->prepare('SELECT id FROM bots WHERE organization_id = ?');
+                    $stmtBots->execute([$targetOrgId]);
+                    $botIds = $stmtBots->fetchAll(PDO::FETCH_COLUMN);
+
+                    if (class_exists('\QdrantService')) {
+                        $qdrantService = new \QdrantService();
+                        foreach ($botIds as $bId) {
+                            try {
+                                $qdrantService->deleteByBot((int)$bId);
+                            } catch (\Throwable $_) {
+                                // Best-effort vector cleanup
+                            }
+                        }
+                    }
+
+                    // 2. Delete knowledge document physical files
+                    $stmtDocs = $pdo->prepare('
+                        SELECT d.file_path
+                        FROM documents d
+                        JOIN bots b ON b.id = d.bot_id
+                        WHERE b.organization_id = ?
+                    ');
+                    $stmtDocs->execute([$targetOrgId]);
+                    foreach ($stmtDocs->fetchAll(PDO::FETCH_COLUMN) as $filePath) {
+                        if ($filePath && file_exists($filePath)) {
+                            @unlink($filePath);
+                        }
+                    }
+
+                    // 3. Delete export files for this organization
+                    $exportDir = dirname(__DIR__, 4) . '/storage/exports/' . $targetOrgId;
+                    if (is_dir($exportDir)) {
+                        foreach (glob($exportDir . '/*') ?: [] as $expFile) {
+                            if (is_file($expFile)) {
+                                @unlink($expFile);
+                            }
+                        }
+                        @rmdir($exportDir);
+                    }
+
+                    // 4. Collect member user IDs before removing memberships
+                    $stmtMembers = $pdo->prepare('SELECT user_id FROM organization_members WHERE organization_id = ?');
+                    $stmtMembers->execute([$targetOrgId]);
+                    $memberUserIds = array_map('intval', $stmtMembers->fetchAll(PDO::FETCH_COLUMN));
+
+                    // 5. Purge non-financial workspace records (preserving billing_payments, billing_invoices, audit_logs)
+                    $pdo->prepare('DELETE FROM usage_logs WHERE bot_id IN (SELECT id FROM bots WHERE organization_id = ?)')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM error_logs WHERE bot_id IN (SELECT id FROM bots WHERE organization_id = ?)')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM bots WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM channel_integrations WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM webhooks WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM automation_rules WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM contacts WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM tenant_api_tokens WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM organization_invitations WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM organization_member_bot_assignments WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM user_notification_preferences WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM user_notification_reads WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM data_export_requests WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM organization_settings WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM user_sessions WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM organization_members WHERE organization_id = ?')->execute([$targetOrgId]);
+                    $pdo->prepare('DELETE FROM organization_onboarding WHERE organization_id = ?')->execute([$targetOrgId]);
+
+                    // 6. Mark organization deleted & cancel subscription
+                    $pdo->prepare('
+                        UPDATE organizations
+                        SET status = "deleted", deleted_at = NOW(), deletion_approved_by = ?, updated_at = NOW()
+                        WHERE id = ?
+                    ')->execute([$adminId, $targetOrgId]);
+                    $pdo->prepare('UPDATE organization_subscriptions SET status = "canceled", updated_at = NOW() WHERE organization_id = ?')
+                        ->execute([$targetOrgId]);
+
+                    // 7. Permanently delete orphaned user accounts belonging solely to this organization
+                    foreach ($memberUserIds as $mUid) {
+                        if ($mUid <= 0) continue;
+                        $stmtOther = $pdo->prepare('SELECT COUNT(*) FROM organization_members WHERE user_id = ?');
+                        $stmtOther->execute([$mUid]);
+                        if ((int)$stmtOther->fetchColumn() === 0) {
+                            $pdo->prepare('DELETE FROM email_verifications WHERE user_id = ?')->execute([$mUid]);
+                            $pdo->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$mUid]);
+                            $pdo->prepare('DELETE FROM login_history WHERE user_id = ?')->execute([$mUid]);
+                            $pdo->exec('SAVEPOINT sp_del_user');
+                            try {
+                                $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$mUid]);
+                                $pdo->exec('RELEASE SAVEPOINT sp_del_user');
+                            } catch (\Throwable $_) {
+                                $pdo->exec('ROLLBACK TO SAVEPOINT sp_del_user');
+                                $pdo->prepare('UPDATE users SET status = "suspended", session_version = session_version + 1, updated_at = NOW() WHERE id = ?')->execute([$mUid]);
+                            }
+                        } else {
+                            $pdo->prepare('UPDATE users SET session_version = session_version + 1, updated_at = NOW() WHERE id = ?')->execute([$mUid]);
+                        }
+                    }
+                } else {
+                    // user_account scope: remove member from organization, revoke sessions, and delete user if orphaned
+                    $pdo->prepare('DELETE FROM organization_member_bot_assignments WHERE organization_id = ? AND user_id = ?')->execute([$targetOrgId, $targetUserId]);
+                    $pdo->prepare('DELETE FROM user_notification_preferences WHERE organization_id = ? AND user_id = ?')->execute([$targetOrgId, $targetUserId]);
+                    $pdo->prepare('DELETE FROM user_notification_reads WHERE organization_id = ? AND user_id = ?')->execute([$targetOrgId, $targetUserId]);
+                    $pdo->prepare('DELETE FROM user_sessions WHERE organization_id = ? AND user_id = ?')->execute([$targetOrgId, $targetUserId]);
+                    $pdo->prepare('DELETE FROM organization_members WHERE organization_id = ? AND user_id = ?')->execute([$targetOrgId, $targetUserId]);
+
+                    $stmtOther = $pdo->prepare('SELECT COUNT(*) FROM organization_members WHERE user_id = ?');
+                    $stmtOther->execute([$targetUserId]);
+                    if ((int)$stmtOther->fetchColumn() === 0) {
+                        $pdo->prepare('DELETE FROM email_verifications WHERE user_id = ?')->execute([$targetUserId]);
+                        $pdo->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$targetUserId]);
+                        $pdo->prepare('DELETE FROM login_history WHERE user_id = ?')->execute([$targetUserId]);
+                        $pdo->exec('SAVEPOINT sp_del_user');
+                        try {
+                            $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$targetUserId]);
+                            $pdo->exec('RELEASE SAVEPOINT sp_del_user');
+                        } catch (\Throwable $_) {
+                            $pdo->exec('ROLLBACK TO SAVEPOINT sp_del_user');
+                            $pdo->prepare('UPDATE users SET status = "suspended", session_version = session_version + 1, updated_at = NOW() WHERE id = ?')->execute([$targetUserId]);
+                        }
+                    } else {
+                        $pdo->prepare('UPDATE users SET session_version = session_version + 1, updated_at = NOW() WHERE id = ?')->execute([$targetUserId]);
+                    }
+                }
+
+                // Update deletion request record status
+                $pdo->prepare('
+                    UPDATE account_deletion_requests
+                    SET status = "approved",
+                        reviewed_by_admin_id = ?,
+                        reviewed_at = NOW(),
+                        review_notes = ?
+                    WHERE id = ?
+                ')->execute([$adminId, $reviewNotes, $requestId]);
+
+                $pdo->prepare('
+                    INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
+                    VALUES (?, NULL, "admin_customer_deletion_approved", "account_deletion_request", ?, ?, ?, NOW())
+                ')->execute([
+                    $targetOrgId,
+                    $requestId,
+                    json_encode([
+                        'scope' => $scope,
+                        'target_user_id' => $targetUserId,
+                        'requester_email' => $delReq['requester_email'],
+                        'review_notes' => $reviewNotes,
+                        'admin_id' => $adminId,
+                        'admin_name' => $adminName,
+                        'financial_records_preserved' => true
+                    ]),
+                    $_SERVER['REMOTE_ADDR'] ?? null
+                ]);
+
+                $pdo->commit();
+            } catch (\Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
+            }
+
+            echo json_encode([
+                'success' => true,
+                'message' => $scope === 'organization_workspace'
+                    ? 'Customer deletion request approved and workspace permanently purged (financial records preserved).'
+                    : 'Customer account deletion request approved and account permanently deleted.',
+                'request_id' => $requestId,
+                'status' => 'approved',
+                'scope' => $scope
+            ]);
+            exit;
+        }
+
         $orgId = (int) ($input['organization_id'] ?? 0);
 
         if ($orgId <= 0) {
@@ -397,7 +702,7 @@ try {
         }
 
         http_response_code(400);
-        echo json_encode(['success' => false, 'error' => 'Unsupported action. Allowed actions: approve_deletion, reject_deletion']);
+        echo json_encode(['success' => false, 'error' => 'Unsupported action. Allowed actions: approve_deletion, reject_deletion, approve_customer_request, reject_customer_request']);
         exit;
     }
 

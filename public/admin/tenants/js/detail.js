@@ -453,7 +453,13 @@ async function confirmStatusToggle() {
     const newStatus = isSuspended ? 'active' : 'suspended';
     const actionVerb = isSuspended ? 'activate' : 'suspend';
 
-    if (!confirm(`Are you sure you want to ${actionVerb} this tenant organization (${currentTenant.name})?`)) {
+    const ok = await AdminShell.confirmAction({
+        title: `${isSuspended ? 'Activate' : 'Suspend'} Tenant`,
+        message: `Are you sure you want to ${actionVerb} this tenant organization (${currentTenant.name})?`,
+        confirmText: isSuspended ? 'Activate' : 'Suspend',
+        danger: !isSuspended,
+    });
+    if (!ok) {
         return;
     }
 

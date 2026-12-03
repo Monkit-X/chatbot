@@ -1267,3 +1267,21 @@ input:checked + .slider:before {
     color: #dc2626;
 }
 
+.channel-modal-close {
+    background: none;
+    border: none;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    color: #6b7280;
+    padding: 4px 6px;
+    border-radius: 6px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.channel-modal-close:hover {
+    background: #f3f4f6;
+    color: #111827;
+}
+
+

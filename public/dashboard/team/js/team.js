@@ -148,8 +148,8 @@
         if (btnOpenInviteModal) {
             btnOpenInviteModal.addEventListener('click', () => {
                 if (state.teamQuota && !state.teamQuota.allowed) {
-                    alert(state.teamQuota.reason || 'You have reached your plan limit for team members. Please upgrade your subscription.');
-                    window.location.href = '/dashboard/billing/';
+                    if (window.showDashboardToast) window.showDashboardToast(state.teamQuota.reason || 'You have reached your plan limit for team members. Please upgrade your subscription.', 'warning');
+                    setTimeout(() => { window.location.href = '/dashboard/billing/'; }, 900);
                     return;
                 }
                 openInviteModal();
@@ -497,7 +497,7 @@
         const roleId = Number(inviteRoleSelect.value);
 
         if (!email || roleId <= 0) {
-            alert('Please provide a valid email and select a workspace role.');
+            if (window.showDashboardToast) window.showDashboardToast('Please provide a valid email and select a workspace role.', 'warning');
             return;
         }
 
@@ -600,7 +600,7 @@
                 });
                 const dataRole = await resRole.json();
                 if (!dataRole.success) {
-                    alert(dataRole.error || 'Failed to update member role.');
+                    if (window.showDashboardToast) window.showDashboardToast(dataRole.error || 'Failed to update member role.', 'error');
                     return;
                 }
             }
@@ -614,16 +614,17 @@
                 });
                 const dataStatus = await resStatus.json();
                 if (!dataStatus.success) {
-                    alert(dataStatus.error || 'Failed to update member status.');
+                    if (window.showDashboardToast) window.showDashboardToast(dataStatus.error || 'Failed to update member status.', 'error');
                     return;
                 }
             }
 
             closeModal('modalEditMember');
+            if (window.showDashboardToast) window.showDashboardToast('Member updated successfully.', 'success');
             await loadOverview();
             await loadMembers();
         } catch (err) {
-            alert('An unexpected error occurred while updating member.');
+            if (window.showDashboardToast) window.showDashboardToast('An unexpected error occurred while updating member.', 'error');
         }
     }
 
@@ -671,7 +672,7 @@
             });
             const data = await res.json();
             if (!data.success) {
-                alert(data.error || 'Failed to remove member.');
+                if (window.showDashboardToast) window.showDashboardToast(data.error || 'Failed to remove member.', 'error');
                 btnConfirmRemoveMember.disabled = false;
                 btnConfirmRemoveMember.textContent = 'Confirm & Remove';
                 return;

@@ -231,17 +231,21 @@ try {
 
     // Dispatch emails (safe after commit so failures never roll back account creation)
     if ($verificationRequired && $otpCode !== null) {
+        $mailResult = ['success' => false];
         try {
-            MailService::sendSignupOtp($email, $name, $otpCode, 15);
+            $mailResult = MailService::sendSignupOtp($email, $name, $otpCode, 15);
         } catch (\Throwable $e) {
-            // Keep going
+            error_log('signup verification email dispatch failed: ' . $e->getMessage());
         }
 
         $resp = [
             'success' => true,
             'verification_required' => true,
+            'email_sent' => !empty($mailResult['success']),
             'email' => $email,
-            'message' => 'Workspace provisioned! Please enter the 6-digit verification code sent to your email to activate your account.',
+            'message' => !empty($mailResult['success'])
+                ? 'Workspace provisioned! Please enter the 6-digit verification code sent to your email to activate your account.'
+                : 'Workspace provisioned, but the verification email could not be sent. Please request a new code later.',
             'cooldown_seconds' => 60,
             'user' => [
                 'id' => $userId,

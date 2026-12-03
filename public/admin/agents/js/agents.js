@@ -386,7 +386,12 @@ function setupAgentActionDropdown() {
         const agent = activeAgent;
         closeAgentActionDropdown();
 
-        if (!confirm(`Duplicate agent '${agent.name}' for ${agent.organization_name}?`)) return;
+        const ok = await AdminShell.confirmAction({
+            title: 'Duplicate AI Agent',
+            message: `Duplicate agent '${agent.name}' for ${agent.organization_name}?`,
+            confirmText: 'Duplicate Agent',
+        });
+        if (!ok) return;
 
         try {
             const res = await fetch('/api/admin/agents/index.php', {
@@ -437,7 +442,13 @@ function setupAgentActionDropdown() {
         const agent = activeAgent;
         closeAgentActionDropdown();
 
-        if (!confirm(`Warning: Are you sure you want to PERMANENTLY delete AI agent '${agent.name}'?\n\nThis will permanently delete its API keys, knowledge base documents, and conversation logs. This action cannot be undone.`)) return;
+        const ok = await AdminShell.confirmAction({
+            title: 'Delete AI Agent',
+            message: `Are you sure you want to PERMANENTLY delete AI agent '${agent.name}'?\n\nThis will permanently delete its API keys, knowledge base documents, and conversation logs. This action cannot be undone.`,
+            confirmText: 'Delete Permanently',
+            danger: true,
+        });
+        if (!ok) return;
 
         try {
             const res = await fetch('/api/admin/agents/index.php', {

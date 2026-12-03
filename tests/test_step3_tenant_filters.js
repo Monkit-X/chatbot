@@ -117,7 +117,7 @@ async function runStep3FilterTestSuite() {
 
     // 2. Admin login
     const loginRes = await requestRaw('POST', '/api/admin/auth/login.php', {
-        email: 'taruun93@gmail.com',
+        email: 'monkitx@gmail.com',
         password: 'Password123!'
     });
     assert(loginRes.status === 200, 'Super Admin login returns HTTP 200');

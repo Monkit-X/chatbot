@@ -433,7 +433,12 @@ window.savePlanConfiguration = async function() {
         allow_advanced_analytics: document.getElementById('cfgPermAnalytics').checked ? 1 : 0
     };
 
-    if (!window.confirm(`Confirm saving plan updates for "${payload.name}"? Historical invoices and payments will not be modified.`)) {
+    const ok = await AdminShell.confirmAction({
+        title: 'Save Plan Updates',
+        message: `Confirm saving plan updates for "${payload.name}"? Historical invoices and payments will not be modified.`,
+        confirmText: 'Save Plan',
+    });
+    if (!ok) {
         return;
     }
 
@@ -494,7 +499,12 @@ window.saveTrialConfiguration = async function() {
         kb_storage_limit_mb: parseInt(document.getElementById('trCfgStorage').value, 10)
     };
 
-    if (!window.confirm('Confirm updating Free Trial policy for future eligible activations? Existing trial_used records and trials remain unchanged.')) {
+    const ok = await AdminShell.confirmAction({
+        title: 'Update Free Trial Policy',
+        message: 'Confirm updating Free Trial policy for future eligible activations? Existing trial_used records and trials remain unchanged.',
+        confirmText: 'Update Policy',
+    });
+    if (!ok) {
         return;
     }
 

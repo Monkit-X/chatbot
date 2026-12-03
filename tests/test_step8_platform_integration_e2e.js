@@ -321,7 +321,7 @@ async function runScenarioD(cleanupContext) {
     runSql(`INSERT INTO organization_subscriptions (organization_id, plan_id, status, billing_cycle, current_period_start, current_period_end, created_at, updated_at) VALUES (${orgId}, ${proId}, 'active', 'monthly', NOW(), DATE_ADD(NOW(), INTERVAL 1 MONTH), NOW(), NOW())`);
 
     // 2. Super Admin Login
-    const adminEmail = 'taruun93@gmail.com';
+    const adminEmail = 'monkitx@gmail.com';
     const adminPass = 'Password123!';
     const adminLoginRes = await httpRequest('POST', '/api/admin/auth/login.php', {}, {
         email: adminEmail,

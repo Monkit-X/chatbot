@@ -136,7 +136,7 @@ STEP 1 — MARKETING PROFILE DUPLICATE FIX VERIFICATION SUITE
   [PASS] Profile dropdown is initially closed
   [PASS] Clicking #marketingProfileBtn opens #marketingProfileDropdown
   [PASS] Dropdown customer name matches: Tarun Owner
-  [PASS] Dropdown customer email matches: taruun93@gmail.com
+  [PASS] Dropdown customer email matches: monkitx@gmail.com
   [PASS] Dropdown organization name matches: Monk IT X
   [PASS] Dropdown displays active plan: Enterprise Plan
   [PASS] Dropdown displays status pill: Active
@@ -182,7 +182,7 @@ STEP 1 — MARKETING PROFILE DUPLICATE FIX VERIFICATION SUITE
   [PASS] Clicking hamburger opens mobile navigation drawer
   [PASS] Mobile auth card is visible inside drawer (275x178px)
   [PASS] Mobile card name matches: Tarun Owner
-  [PASS] Mobile card email matches: taruun93@gmail.com
+  [PASS] Mobile card email matches: monkitx@gmail.com
   [PASS] Mobile card contains "Go to Dashboard" button
   [PASS] Mobile card contains "Sign Out" button
 
@@ -239,7 +239,7 @@ The following screenshots have been captured and saved to the artifact repositor
 - [x] Header initialization is 100% idempotent (tested across 5 consecutive calls with zero duplicates).
 - [x] Duplicate event listeners prevented (document click and keydown bound once).
 - [x] Customer name preserved ("Tarun Owner").
-- [x] Customer email preserved ("taruun93@gmail.com").
+- [x] Customer email preserved ("monkitx@gmail.com").
 - [x] Organization name preserved ("Monk IT X").
 - [x] Current plan/status preserved ("Enterprise Plan", "Active").
 - [x] "Go to Dashboard" navigation link preserved and functional.

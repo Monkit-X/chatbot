@@ -288,7 +288,7 @@ async function runBrowserSuperAdminChecks(custEmail, custPassword) {
         }
         await waitFor(`document.readyState !== 'loading' && document.querySelector('#adminEmail') !== null && document.querySelector('#adminLoginForm') !== null`);
         await evalJs(`(() => {
-            document.querySelector('#adminEmail').value = 'taruun93@gmail.com';
+            document.querySelector('#adminEmail').value = 'monkitx@gmail.com';
             document.querySelector('#adminPassword').value = 'Password123!';
             document.querySelector('#adminLoginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         })()`);
@@ -445,7 +445,7 @@ async function runSuite() {
         createdOrgIds.push(custA.orgId, custB.orgId);
 
         const adminLoginRes = await requestRaw('POST', '/api/admin/auth/login.php', {
-            email: 'taruun93@gmail.com',
+            email: 'monkitx@gmail.com',
             password: 'Password123!'
         });
         assert(adminLoginRes.status === 200 && adminLoginRes.body?.is_super_admin === true, 'Super Admin authentication still works cleanly');

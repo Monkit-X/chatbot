@@ -195,11 +195,11 @@ async function main() {
         assert(notifR.status === 200 && Array.isArray(notifR.body?.notifications), 'GET /api/admin/notifications/index.php returns notifications');
         assert(auditR.status === 200 && Array.isArray(auditR.body?.logs), 'GET /api/admin/audit/index.php returns logs');
 
-        // Verify exact 17 unimplemented keys in live registry response
+        // Verify exact 12 unimplemented keys in live registry response (5 branding keys now implemented via Global Runtime Rendering)
         const unimplKeys = Object.entries(regR.body.registry.settings)
             .filter(([, def]) => def.implemented === false)
             .map(([k]) => k);
-        assert(unimplKeys.length === 17, `Live registry reports exact 17 unimplemented keys (got ${unimplKeys.length})`);
+        assert(unimplKeys.length === 12, `Live registry reports exact 12 unimplemented keys (got ${unimplKeys.length})`);
 
         // RBAC checks: Sub Admin
         const subSnap = await requestRaw('GET', '/api/admin/settings/index.php', null, { Cookie: subCookie });

@@ -222,7 +222,7 @@ async function runTests() {
         queryDb('DELETE FROM admins WHERE email LIKE "step7_subadmin_%"');
 
         const loginRes = await requestRaw('POST', '/api/admin/auth/login.php', {
-            email: 'taruun93@gmail.com',
+            email: 'monkitx@gmail.com',
             password: 'Password123!'
         });
         assert(loginRes.status === 200 && loginRes.body?.success, 'Super Admin authenticated cleanly');
@@ -240,7 +240,7 @@ async function runTests() {
         });
 
         // Create temporary sub_admin in `admins` table for RBAC test
-        const pwdHash = queryDb('SELECT password_hash FROM admins WHERE email="taruun93@gmail.com" LIMIT 1');
+        const pwdHash = queryDb('SELECT password_hash FROM admins WHERE email="monkitx@gmail.com" LIMIT 1');
         const subAdminId = parseInt(queryDb(`INSERT INTO admins (name, email, password_hash, role, status, created_at, updated_at) VALUES ('Step7 SubAdmin', '${subAdminEmail}', '${pwdHash}', 'sub_admin', 'active', NOW(), NOW()); SELECT LAST_INSERT_ID();`), 10);
         createdAdminIds.push(subAdminId);
 
@@ -657,7 +657,7 @@ async function runTests() {
             await cdp.send('Page.navigate', { url: `${BASE_URL}/admin/login/` });
             await waitFor(`document.readyState !== 'loading' && document.querySelector('#adminEmail') !== null`);
             await cdp.eval(`(() => {
-                document.querySelector('#adminEmail').value = 'taruun93@gmail.com';
+                document.querySelector('#adminEmail').value = 'monkitx@gmail.com';
                 document.querySelector('#adminPassword').value = 'Password123!';
                 document.querySelector('#adminLoginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
             })()`);

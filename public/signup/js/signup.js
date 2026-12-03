@@ -194,7 +194,7 @@
                     pendingVerificationEmail = email;
 
                     if (data.verification_required) {
-                        setStatus(data.message, 'success');
+                        setStatus(data.message, data.email_sent === false ? 'error' : 'success');
                         showOtpView(email, data.cooldown_seconds || 60);
                     } else {
                         setStatus('Workspace created successfully! Redirecting...', 'success');

@@ -132,7 +132,7 @@ async function runStep1BrowserSuite() {
 
         // Perform login
         await evalJs(`(() => {
-            document.querySelector('#email').value = 'taruun93@gmail.com';
+            document.querySelector('#email').value = 'monkitx@gmail.com';
             document.querySelector('#password').value = 'Password123!';
             document.querySelector('#loginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         })()`);
@@ -216,7 +216,7 @@ async function runStep1BrowserSuite() {
         })()`);
 
         assert(dropdownDetails.userName === 'Tarun Owner', `Dropdown customer name matches: ${dropdownDetails.userName}`);
-        assert(dropdownDetails.userEmail === 'taruun93@gmail.com', `Dropdown customer email matches: ${dropdownDetails.userEmail}`);
+        assert(dropdownDetails.userEmail === 'monkitx@gmail.com', `Dropdown customer email matches: ${dropdownDetails.userEmail}`);
         assert(dropdownDetails.orgName === 'Monk IT X', `Dropdown organization name matches: ${dropdownDetails.orgName}`);
         assert(dropdownDetails.planBadge.includes('Enterprise'), `Dropdown displays active plan: ${dropdownDetails.planBadge}`);
         assert(dropdownDetails.statusPill === 'Active', `Dropdown displays status pill: ${dropdownDetails.statusPill}`);
@@ -384,7 +384,7 @@ async function runStep1BrowserSuite() {
 
         assert(mobileDrawerCard && mobileDrawerCard.visible, `Mobile auth card is visible inside drawer (${mobileDrawerCard.width}x${mobileDrawerCard.height}px)`);
         assert(mobileDrawerCard.name === 'Tarun Owner', `Mobile card name matches: ${mobileDrawerCard.name}`);
-        assert(mobileDrawerCard.email === 'taruun93@gmail.com', `Mobile card email matches: ${mobileDrawerCard.email}`);
+        assert(mobileDrawerCard.email === 'monkitx@gmail.com', `Mobile card email matches: ${mobileDrawerCard.email}`);
         assert(mobileDrawerCard.hasDashboardBtn, 'Mobile card contains "Go to Dashboard" button');
         assert(mobileDrawerCard.hasLogoutBtn, 'Mobile card contains "Sign Out" button');
 

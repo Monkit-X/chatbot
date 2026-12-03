@@ -59,6 +59,7 @@ class MailService
             $username = (string) ($smtpCfg['username'] ?? '');
             $password = (string) ($smtpCfg['password'] ?? '');
             $encryption = strtolower((string) ($smtpCfg['encryption'] ?? 'tls'));
+            $timeout = max(5, min(60, (int) ($smtpCfg['timeout'] ?? Config::getInt('MAIL_TIMEOUT', 15))));
 
             if (empty($host)) {
                 throw new \RuntimeException('MAIL_HOST is not configured');
@@ -76,7 +77,8 @@ class MailService
                 $toName,
                 $subject,
                 $htmlBody,
-                $textBody
+                $textBody,
+                $timeout
             );
 
             self::logMail(
@@ -486,12 +488,14 @@ HTML;
         string $toName,
         string $subject,
         string $htmlBody,
-        ?string $textBody = null
+        ?string $textBody = null,
+        int $timeout = 15
     ): void {
-        $timeout = 15;
-        $remoteTarget = ($encryption === 'ssl' || $port === 465) ? "ssl://{$host}:{$port}" : "tcp://{$host}:{$port}";
+        $timeout = max(5, min(60, $timeout));
+        $useImplicitTls = $encryption === 'ssl' || $port === 465;
+        $remoteTarget = $useImplicitTls ? "ssl://{$host}:{$port}" : "tcp://{$host}:{$port}";
 
-        $isProduction = (getenv('APP_ENV') === 'production');
+        $isProduction = Config::isProduction();
         $context = stream_context_create([
             'ssl' => [
                 'verify_peer' => $isProduction,
@@ -513,7 +517,7 @@ HTML;
         self::writeSmtpCommand($socket, "EHLO {$clientHostname}");
         self::expectSmtpResponse($socket, [250]);
 
-        if ($encryption === 'tls' || ($port === 587 && $encryption !== 'ssl')) {
+        if (!$useImplicitTls && $encryption === 'tls') {
             self::writeSmtpCommand($socket, 'STARTTLS');
             self::expectSmtpResponse($socket, [220]);
 
@@ -593,7 +597,17 @@ HTML;
 
     private static function writeSmtpCommand($socket, string $command): void
     {
-        fwrite($socket, $command . "\r\n");
+        $data = $command . "\r\n";
+        $length = strlen($data);
+        $written = 0;
+
+        while ($written < $length) {
+            $bytes = fwrite($socket, substr($data, $written));
+            if ($bytes === false || $bytes === 0) {
+                throw new \RuntimeException('Failed to write to SMTP server');
+            }
+            $written += $bytes;
+        }
     }
 
     private static function expectSmtpResponse($socket, array $expectedCodes): string

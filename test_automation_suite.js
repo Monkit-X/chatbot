@@ -95,7 +95,7 @@ async function runTests() {
     try {
         // Step 1: Authentication
         console.log('--- Step 1: Authentication ---');
-        cookiesTenant1 = await login('taruun93@gmail.com', 'Password123!');
+        cookiesTenant1 = await login('monkitx@gmail.com', 'Password123!');
         assert(cookiesTenant1.length > 0, 'Tenant 1 (Monk IT X Owner) Login');
 
         cookiesTenant2 = await login('acme_admin@example.com', 'Password123!');

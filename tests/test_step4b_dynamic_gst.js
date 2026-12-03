@@ -144,7 +144,7 @@ async function runTests() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
     }, {
-        email: 'taruun93@gmail.com',
+        email: 'monkitx@gmail.com',
         password: 'Password123!'
     });
 
@@ -389,7 +389,7 @@ async function runTests() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
     }, {
-        email: 'taruun93@gmail.com', // taruun93 is also user #1 of org #1
+        email: 'monkitx@gmail.com', // taruun93 is also user #1 of org #1
         password: 'Password123!'
     });
 

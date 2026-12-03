@@ -107,7 +107,7 @@ async function runStep2Suite() {
 
     // Login as Tarun (Org 1)
     const loginRes = await requestRaw('POST', '/api/auth/login.php', {
-        email: 'taruun93@gmail.com',
+        email: 'monkitx@gmail.com',
         password: 'Password123!'
     });
     assert(loginRes.status === 200 && loginRes.body.success, 'Logged in as Org 1 customer');
@@ -267,7 +267,7 @@ async function runStep2Suite() {
 
         // Submit credentials
         await evalJs(`(() => {
-            document.querySelector('#email').value = 'taruun93@gmail.com';
+            document.querySelector('#email').value = 'monkitx@gmail.com';
             document.querySelector('#password').value = 'Password123!';
             document.querySelector('#loginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         })()`);

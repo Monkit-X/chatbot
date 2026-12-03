@@ -138,7 +138,7 @@ async function runTests() {
 
     console.log('\n--- Phase 2: Live Backend API Verification (Customer Org 1) ---');
 
-    const customerCookie = await login('taruun93@gmail.com', 'Password123!');
+    const customerCookie = await login('monkitx@gmail.com', 'Password123!');
     assert(Boolean(customerCookie), 'Customer login successful');
 
     // GET /api/notifications/?limit=10

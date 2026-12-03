@@ -103,11 +103,21 @@ try {
 
     // Dispatch email
     $mailResult = MailService::sendSignupOtp($email, $userName, $otpCode, 15);
+    if (empty($mailResult['success'])) {
+        http_response_code(502);
+        echo json_encode([
+            'success' => false,
+            'error' => 'Unable to send the verification email. Please try again later.',
+            'email_sent' => false
+        ]);
+        exit;
+    }
 
     $response = [
         'success' => true,
         'message' => 'Verification code sent to your email address.',
         'email' => $email,
+        'email_sent' => true,
         'cooldown_seconds' => 60,
         'expires_in_minutes' => 15
     ];

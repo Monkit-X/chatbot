@@ -2,6 +2,13 @@
 
     'use strict';
 
+    if (!document.querySelector('script[src*="/assets/js/runtime-renderer.js"]')) {
+        const rs = document.createElement('script');
+        rs.src = '/assets/js/runtime-renderer.js';
+        rs.defer = true;
+        document.head.appendChild(rs);
+    }
+
     const ROUTE_HEADINGS = {
         'dashboard': 'Dashboard',
         'agents': 'AI Agents',
@@ -367,7 +374,16 @@
                     }
                 }
             }
-            return _nativeFetch.call(this, resource, options);
+            const res = await _nativeFetch.call(this, resource, options);
+            if (res && res.status === 401 && window.location.pathname.startsWith('/dashboard')) {
+                const urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+                const isSameOriginApi = urlStr.startsWith('/api/') || urlStr.startsWith(window.location.origin + '/api/');
+                const isAuthEndpoint = urlStr.includes('/api/auth/');
+                if (isSameOriginApi && !isAuthEndpoint) {
+                    window.location.replace('/login/?reason=account_deleted');
+                }
+            }
+            return res;
         };
     }
 
@@ -535,11 +551,6 @@
             <span class="user-profile-role user-profile-name" id="userName">Loading...</span>
             <span id="userRole" style="display: none;"></span>
         </div>
-
-        <!-- Logout Button -->
-        <button type="button" id="logoutButton">
-            Logout
-        </button>
 
     </div>
 </header>
@@ -1071,6 +1082,14 @@
         async function checkIncomingNotifications() {
             try {
                 const res = await fetch('/api/notifications/?unread_only=1&limit=1');
+                if (res.status === 401) {
+                    if (typeof window.__saasPerformLogout === 'function') {
+                        window.__saasPerformLogout('/login/?reason=account_deleted');
+                    } else {
+                        window.location.replace('/login/?reason=account_deleted');
+                    }
+                    return;
+                }
                 const data = await res.json();
                 if (!res.ok || !data.success) return;
 
@@ -1108,10 +1127,12 @@
         }
 
         // Initial fetch to get badge dot and count
+        window.addEventListener('notifications:refresh', checkIncomingNotifications);
         fetchNotifications(false);
 
-        // Check for new notifications every 30 seconds
-        setInterval(checkIncomingNotifications, 30000);
+        // Check for new notifications / session validity every 10 seconds and on tab focus
+        setInterval(checkIncomingNotifications, 10000);
+        window.addEventListener('focus', checkIncomingNotifications);
     }
 
     /**
@@ -1609,10 +1630,35 @@
                     <span class="sidebar-sub-dot badge-active"></span>
                 </a>
 
+                <div class="sidebar-footer">
+                    <button
+                        type="button"
+                        id="logoutButton"
+                        class="sidebar-logout-btn"
+                        title="Logout"
+                        aria-label="Logout"
+                    >
+                        <span class="sidebar-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                                <polyline points="16 17 21 12 16 7"/>
+                                <line x1="21" y1="12" x2="9" y2="12"/>
+                            </svg>
+                        </span>
+                        <span class="sidebar-logout-label">Logout</span>
+                    </button>
+                </div>
+
             </aside>
         `;
 
         applySidebarCollapsedState(initialCollapsed, false);
+
+        const sidebarLogoutBtn = document.getElementById('logoutButton');
+        if (sidebarLogoutBtn && !sidebarLogoutBtn.dataset.boundLogout) {
+            sidebarLogoutBtn.dataset.boundLogout = 'true';
+            sidebarLogoutBtn.addEventListener('click', () => window.__saasPerformLogout('/'));
+        }
 
         const sidebar = document.getElementById('sidebar');
         const toggle = document.getElementById('sidebarToggle');
@@ -1721,5 +1767,86 @@
         });
         updateTopbarHeading();
     });
+
+    window.showDashboardToast = function (message, type = 'info') {
+        let wrap = document.getElementById('dashboardSharedToastWrap');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'dashboardSharedToastWrap';
+            wrap.className = 'dashboard-toast-wrap';
+            wrap.setAttribute('aria-live', 'polite');
+            document.body.appendChild(wrap);
+        }
+        const toast = document.createElement('div');
+        const safeType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+        toast.className = `dashboard-toast dashboard-toast-${safeType}`;
+        toast.textContent = String(message || '');
+        wrap.appendChild(toast);
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            setTimeout(() => toast.remove(), 250);
+        }, 4000);
+    };
+
+    window.confirmDashboardAction = function (options = {}) {
+        const {
+            title = 'Confirm Action',
+            message = 'Are you sure you want to continue?',
+            confirmText = 'Confirm',
+            cancelText = 'Cancel',
+            danger = false,
+        } = typeof options === 'string' ? { message: options } : options;
+
+        return new Promise((resolve) => {
+            let dialog = document.getElementById('dashboardSharedConfirmDialog');
+            if (!dialog) {
+                dialog = document.createElement('dialog');
+                dialog.id = 'dashboardSharedConfirmDialog';
+                dialog.className = 'dashboard-confirm-dialog';
+                dialog.setAttribute('aria-labelledby', 'dashboardConfirmDialogTitle');
+                dialog.innerHTML = `
+                    <form method="dialog">
+                        <div class="dashboard-confirm-header">
+                            <h1 id="dashboardConfirmDialogTitle"></h1>
+                        </div>
+                        <div class="dashboard-confirm-body" id="dashboardConfirmDialogBody"></div>
+                        <div class="dashboard-confirm-actions">
+                            <button type="submit" value="cancel" class="btn btn-secondary btn-sm" id="dashboardConfirmCancelBtn" autofocus>Cancel</button>
+                            <button type="submit" value="confirm" class="btn btn-primary btn-sm" id="dashboardConfirmOkBtn">Confirm</button>
+                        </div>
+                    </form>
+                `;
+                document.body.appendChild(dialog);
+            }
+
+            if (typeof dialog.showModal !== 'function') {
+                resolve(false);
+                return;
+            }
+
+            const titleEl = document.getElementById('dashboardConfirmDialogTitle');
+            const bodyEl = document.getElementById('dashboardConfirmDialogBody');
+            const cancelBtn = document.getElementById('dashboardConfirmCancelBtn');
+            const okBtn = document.getElementById('dashboardConfirmOkBtn');
+
+            if (titleEl) titleEl.textContent = title;
+            if (bodyEl) bodyEl.textContent = message;
+            if (cancelBtn) cancelBtn.textContent = cancelText;
+            if (okBtn) {
+                okBtn.textContent = confirmText;
+                okBtn.className = `btn btn-sm ${danger ? 'btn-danger' : 'btn-primary'}`;
+            }
+
+            const onClose = () => {
+                const confirmed = dialog.returnValue === 'confirm';
+                dialog.returnValue = '';
+                dialog.removeEventListener('close', onClose);
+                resolve(confirmed);
+            };
+            dialog.addEventListener('close', onClose);
+            dialog.returnValue = '';
+            dialog.showModal();
+        });
+    };
 
 })();

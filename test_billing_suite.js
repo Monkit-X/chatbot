@@ -101,8 +101,8 @@ async function runSuite() {
     // 1. Authenticate Test Users
     console.log('--- 1. User Authentication Setup ---');
     try {
-        cookiesTenant1 = await login('taruun93@gmail.com', 'Password123!');
-        assert(Boolean(cookiesTenant1), 'Tenant 1 Owner (taruun93@gmail.com) authenticated');
+        cookiesTenant1 = await login('monkitx@gmail.com', 'Password123!');
+        assert(Boolean(cookiesTenant1), 'Tenant 1 Owner (monkitx@gmail.com) authenticated');
 
         cookiesTenant2 = await login('acme_admin@example.com', 'Password123!');
         assert(Boolean(cookiesTenant2), 'Tenant 2 Owner (acme_admin@example.com) authenticated');

@@ -72,7 +72,7 @@ async function runTests() {
     // Step 1: Login as Tenant 1
     const loginRes = await request('/api/auth/login.php', {
         method: 'POST',
-        body: { email: 'taruun93@gmail.com', password: 'Password123!' }
+        body: { email: 'monkitx@gmail.com', password: 'Password123!' }
     });
     assert('Customer Login Status 200', loginRes.statusCode === 200);
     const cookie = loginRes.cookies[0].split(';')[0];

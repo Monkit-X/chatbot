@@ -1001,6 +1001,7 @@ class SystemSettingsService
                     'encryption' => strtolower((string) Config::get('MAIL_ENCRYPTION', 'tls')),
                     'from_address' => trim((string) (Config::get('MAIL_FROM_ADDRESS') ?: 'no-reply@monkitx.com')),
                     'from_name' => trim((string) (Config::get('MAIL_FROM_NAME') ?: 'Monk IT X')),
+                    'timeout' => max(5, min(60, Config::getInt('MAIL_TIMEOUT', 15))),
                 ];
             }
 
@@ -1038,6 +1039,7 @@ class SystemSettingsService
                 'encryption' => $encryption,
                 'from_address' => $fromEmail,
                 'from_name' => $fromName,
+                'timeout' => max(5, min(60, Config::getInt('MAIL_TIMEOUT', 15))),
             ];
         }
 

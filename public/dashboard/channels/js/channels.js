@@ -406,7 +406,13 @@
     }
 
     window.__removeChannelDomain = async function(domainId, botId) {
-        if (!confirm('Are you sure you want to remove this authorized domain?')) return;
+        const ok = await window.confirmDashboardAction({
+            title: 'Remove Authorized Domain',
+            message: 'Are you sure you want to remove this authorized domain?',
+            confirmText: 'Remove Domain',
+            danger: true,
+        });
+        if (!ok) return;
         try {
             const res = await fetch('/api/channels/widget/domains.php', {
                 method: 'DELETE',
@@ -1084,7 +1090,13 @@
         const modal = document.getElementById('channelConfigModal');
         const disconnectBtn = document.getElementById('disconnectChannelBtn');
 
-        if (!confirm(`Are you sure you want to disconnect ${channelType}? Incoming messages will no longer be answered.`)) {
+        const ok = await window.confirmDashboardAction({
+            title: 'Disconnect Channel',
+            message: `Are you sure you want to disconnect ${channelType}? Incoming messages will no longer be answered.`,
+            confirmText: 'Disconnect',
+            danger: true,
+        });
+        if (!ok) {
             return;
         }
 

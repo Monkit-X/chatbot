@@ -119,7 +119,7 @@ async function runTests() {
     try {
         // Step 1: Authentication
         console.log('--- Step 1: Authentication ---');
-        const loginT1 = await formLogin('taruun93@gmail.com', 'Password123!');
+        const loginT1 = await formLogin('monkitx@gmail.com', 'Password123!');
         assert(loginT1.status === 200 && loginT1.json && loginT1.json.success, 'Tenant 1 (Monk IT X Owner) Login');
         cookiesTenant1 = loginT1.cookies;
 
@@ -149,7 +149,7 @@ async function runTests() {
         assert(membersList.json.members.length >= 2, 'Tenant 1 has at least 2 members (Owner and Viewer)');
 
         const searchRes = await request('/api/team/members.php?search=taruun', 'GET', null, cookiesTenant1);
-        assert(searchRes.json && searchRes.json.members.length === 1 && searchRes.json.members[0].email === 'taruun93@gmail.com', 'Search filter by name/email matches exact member');
+        assert(searchRes.json && searchRes.json.members.length === 1 && searchRes.json.members[0].email === 'monkitx@gmail.com', 'Search filter by name/email matches exact member');
 
         const roleFilterRes = await request('/api/team/members.php?role_id=5', 'GET', null, cookiesTenant1);
         assert(roleFilterRes.json && roleFilterRes.json.members.length >= 1 && roleFilterRes.json.members[0].role_name === 'Viewer', 'Role filter matches Viewer members');
@@ -273,7 +273,7 @@ async function runTests() {
 
         const t2Members = await request('/api/team/members.php', 'GET', null, cookiesTenant2);
         const hasT2Owner = t2Members.json && t2Members.json.members && t2Members.json.members.some(m => m.email === 'acme_admin@example.com');
-        const hasNoT1Members = t2Members.json && t2Members.json.members && !t2Members.json.members.some(m => m.email === 'taruun93@gmail.com');
+        const hasNoT1Members = t2Members.json && t2Members.json.members && !t2Members.json.members.some(m => m.email === 'monkitx@gmail.com');
         assert(t2Members.status === 200 && hasT2Owner && hasNoT1Members, 'Tenant 2 can ONLY see their own members');
 
         const t2Email = 'acme.staff.' + Date.now() + '@example.test';

@@ -173,8 +173,8 @@ function testInitialsAndRouting() {
     });
 
     // Test getDisplayName cases
-    assert(getDisplayNameFn({ name: 'Tarun Owner', email: 'taruun93@gmail.com' }) === 'Tarun Owner', 'getDisplayName returns user name if present');
-    assert(getDisplayNameFn({ name: '', email: 'taruun93@gmail.com' }) === 'taruun93@gmail.com', 'getDisplayName falls back to email if name empty');
+    assert(getDisplayNameFn({ name: 'Tarun Owner', email: 'monkitx@gmail.com' }) === 'Tarun Owner', 'getDisplayName returns user name if present');
+    assert(getDisplayNameFn({ name: '', email: 'monkitx@gmail.com' }) === 'monkitx@gmail.com', 'getDisplayName falls back to email if name empty');
     assert(getDisplayNameFn({ name: null, email: null }) === 'Account', 'getDisplayName falls back to "Account" if name and email absent');
 
     // Test route resolution
@@ -226,7 +226,7 @@ async function testAuthenticatedSessions() {
 
     const testAccounts = [
         {
-            email: 'taruun93@gmail.com',
+            email: 'monkitx@gmail.com',
             password: 'Password123!',
             expectedName: 'Tarun',
             expectedInitials: 'T',

@@ -83,7 +83,7 @@ async function runTests() {
     const loginRes = await request('/api/auth/login.php', {
         method: 'POST',
         body: {
-            email: 'taruun93@gmail.com',
+            email: 'monkitx@gmail.com',
             password: 'Password123!'
         }
     });

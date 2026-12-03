@@ -5,6 +5,13 @@
 (() => {
     'use strict';
 
+    if (!document.querySelector('script[src*="/assets/js/runtime-renderer.js"]')) {
+        const rs = document.createElement('script');
+        rs.src = '/assets/js/runtime-renderer.js';
+        rs.defer = true;
+        document.head.appendChild(rs);
+    }
+
     /**
      * Synthesizes and plays a gentle, soft notification chime using the Web Audio API
      */
@@ -964,6 +971,67 @@
                 toast.style.transition = 'opacity 0.3s ease';
                 setTimeout(() => toast.remove(), 300);
             }, 3500);
+        },
+
+        confirmAction(options = {}) {
+            const {
+                title = 'Confirm Action',
+                message = 'Are you sure you want to continue?',
+                confirmText = 'Confirm',
+                cancelText = 'Cancel',
+                danger = false,
+            } = typeof options === 'string' ? { message: options } : options;
+
+            return new Promise((resolve) => {
+                let dialog = document.getElementById('adminSharedConfirmDialog');
+                if (!dialog) {
+                    dialog = document.createElement('dialog');
+                    dialog.id = 'adminSharedConfirmDialog';
+                    dialog.className = 'admin-confirm-dialog';
+                    dialog.setAttribute('aria-labelledby', 'adminConfirmDialogTitle');
+                    dialog.innerHTML = `
+                        <form method="dialog">
+                            <div class="admin-confirm-header">
+                                <h1 id="adminConfirmDialogTitle"></h1>
+                            </div>
+                            <div class="admin-confirm-body" id="adminConfirmDialogBody"></div>
+                            <div class="admin-confirm-actions">
+                                <button type="submit" value="cancel" class="btn-admin btn-admin-secondary btn-admin-sm" id="adminConfirmCancelBtn" autofocus>Cancel</button>
+                                <button type="submit" value="confirm" class="btn-admin btn-admin-primary btn-admin-sm" id="adminConfirmOkBtn">Confirm</button>
+                            </div>
+                        </form>
+                    `;
+                    document.body.appendChild(dialog);
+                }
+
+                if (typeof dialog.showModal !== 'function') {
+                    resolve(false);
+                    return;
+                }
+
+                const titleEl = document.getElementById('adminConfirmDialogTitle');
+                const bodyEl = document.getElementById('adminConfirmDialogBody');
+                const cancelBtn = document.getElementById('adminConfirmCancelBtn');
+                const okBtn = document.getElementById('adminConfirmOkBtn');
+
+                if (titleEl) titleEl.textContent = title;
+                if (bodyEl) bodyEl.textContent = message;
+                if (cancelBtn) cancelBtn.textContent = cancelText;
+                if (okBtn) {
+                    okBtn.textContent = confirmText;
+                    okBtn.className = `btn-admin btn-admin-sm ${danger ? 'btn-admin-danger' : 'btn-admin-primary'}`;
+                }
+
+                const onClose = () => {
+                    const confirmed = dialog.returnValue === 'confirm';
+                    dialog.returnValue = '';
+                    dialog.removeEventListener('close', onClose);
+                    resolve(confirmed);
+                };
+                dialog.addEventListener('close', onClose);
+                dialog.returnValue = '';
+                dialog.showModal();
+            });
         }
     };
 })();

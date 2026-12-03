@@ -119,7 +119,7 @@ async function runTests() {
     try {
         // --- 1. Authentication Setup ---
         console.log('--- 1. User Authentication Setup ---');
-        const loginT1 = await formLogin('taruun93@gmail.com', 'Password123!');
+        const loginT1 = await formLogin('monkitx@gmail.com', 'Password123!');
         assert(loginT1.status === 200 && loginT1.json && loginT1.json.success, 'Tenant 1 (Monk IT X Owner) Login');
         cookiesTenant1 = loginT1.cookies;
 
@@ -201,7 +201,7 @@ async function runTests() {
         console.log('\n--- 5. Profile Operations & Secret Protection ---');
         const p1 = await request('/api/settings/profile.php', 'GET', null, cookiesTenant1);
         assert(p1.status === 200 && p1.json.success, 'Owner GET /api/settings/profile.php succeeds (200 OK)');
-        assert(p1.json.profile.email === 'taruun93@gmail.com', 'Profile matches authenticated user');
+        assert(p1.json.profile.email === 'monkitx@gmail.com', 'Profile matches authenticated user');
         assert(p1.json.profile.role_name === 'Owner', 'Profile role is Owner');
         assert(!('password_hash' in p1.json.profile) && !('password' in p1.json.profile), 'CRITICAL: Profile never exposes password_hash or passwords');
 

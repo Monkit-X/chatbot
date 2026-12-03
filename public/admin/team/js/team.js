@@ -163,7 +163,13 @@ async function submitInvite() {
 }
 
 async function toggleStatus(adminId, newStatus) {
-    if (!confirm(`Change administrator status to ${newStatus}?`)) return;
+    const ok = await AdminShell.confirmAction({
+        title: 'Change Administrator Status',
+        message: `Change administrator status to ${newStatus}?`,
+        confirmText: 'Update Status',
+        danger: newStatus !== 'active',
+    });
+    if (!ok) return;
 
     try {
         const res = await fetch('/api/admin/team/index.php', {
@@ -189,7 +195,13 @@ async function toggleStatus(adminId, newStatus) {
 }
 
 async function removeAdmin(adminId, adminName) {
-    if (!confirm(`Are you sure you want to completely remove ${adminName} from administrators?`)) return;
+    const ok = await AdminShell.confirmAction({
+        title: 'Remove Administrator',
+        message: `Are you sure you want to completely remove ${adminName} from administrators?`,
+        confirmText: 'Remove Administrator',
+        danger: true,
+    });
+    if (!ok) return;
 
     try {
         const res = await fetch('/api/admin/team/index.php', {

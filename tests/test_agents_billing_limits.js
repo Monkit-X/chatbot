@@ -161,7 +161,7 @@ async function runTests() {
     const loginRes = await requestHttp({
         path: '/api/auth/login.php',
         method: 'POST',
-        body: JSON.stringify({ email: 'taruun93@gmail.com', password: 'Password123!' })
+        body: JSON.stringify({ email: 'monkitx@gmail.com', password: 'Password123!' })
     });
     assert(loginRes.statusCode === 200, 'Customer Login for Enterprise user returns 200');
     const rawCookies = loginRes.headers['set-cookie'];

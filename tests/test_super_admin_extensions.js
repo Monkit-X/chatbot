@@ -81,7 +81,7 @@ async function runTests() {
     const loginRes = await request('/api/admin/auth/login.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: { email: 'taruun93@gmail.com', password: 'Password123!' }
+        body: { email: 'monkitx@gmail.com', password: 'Password123!' }
     });
 
     assert('Super Admin Login HTTP 200', loginRes.statusCode === 200);

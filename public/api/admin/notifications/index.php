@@ -204,6 +204,35 @@ try {
                 al.created_at
             FROM audit_logs al
             WHERE al.action IN ('security.password_changed', 'admin_change_password', 'admin_tenant_suspended', 'admin_tenant_delete', 'billing.payment_signature_failed', 'admin_invite_sub_admin', 'admin_remove_sub_admin', 'admin_override_subscription_status'))
+
+            UNION ALL
+
+            (SELECT 
+                CONVERT(CONCAT('delreq-', adr.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci AS id,
+                CONVERT('security' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS type,
+                CONVERT(
+                    CASE 
+                        WHEN adr.scope = 'organization_workspace' THEN 'Workspace Deletion Request'
+                        ELSE 'Account Deletion Request'
+                    END
+                    USING utf8mb4
+                ) COLLATE utf8mb4_unicode_ci AS title,
+                CONVERT(
+                    CONCAT(
+                        COALESCE(NULLIF(TRIM(u.name), ''), u.email, 'Customer'),
+                        ' requested ',
+                        CASE WHEN adr.scope = 'organization_workspace' THEN 'workspace' ELSE 'account' END,
+                        ' deletion for ',
+                        COALESCE(o.name, 'Tenant'),
+                        ' (', adr.status, ').'
+                    )
+                    USING utf8mb4
+                ) COLLATE utf8mb4_unicode_ci AS description,
+                CONVERT('/admin/tenants/?open_deletion_queue=1' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS link,
+                adr.created_at
+            FROM account_deletion_requests adr
+            LEFT JOIN organizations o ON o.id = adr.organization_id
+            LEFT JOIN users u ON u.id = adr.requested_by_user_id)
         ) AS admin_notifications
     ";
 
@@ -230,7 +259,8 @@ try {
             (SELECT COUNT(*) FROM billing_invoices) +
             (SELECT COUNT(*) FROM bots) +
             (SELECT COUNT(*) FROM users) +
-            (SELECT COUNT(*) FROM audit_logs WHERE action IN ('security.password_changed', 'admin_change_password', 'admin_tenant_suspended', 'admin_tenant_delete', 'billing.payment_signature_failed', 'admin_invite_sub_admin', 'admin_remove_sub_admin', 'admin_override_subscription_status'))
+            (SELECT COUNT(*) FROM audit_logs WHERE action IN ('security.password_changed', 'admin_change_password', 'admin_tenant_suspended', 'admin_tenant_delete', 'billing.payment_signature_failed', 'admin_invite_sub_admin', 'admin_remove_sub_admin', 'admin_override_subscription_status')) +
+            (SELECT COUNT(*) FROM account_deletion_requests)
         AS total_count
     ";
     $totalCount = (int)($pdo->query($countSql)->fetchColumn() ?: 0);
@@ -247,7 +277,8 @@ try {
                 (SELECT COUNT(*) FROM billing_invoices WHERE created_at > :lr3) +
                 (SELECT COUNT(*) FROM bots WHERE created_at > :lr4) +
                 (SELECT COUNT(*) FROM users WHERE created_at > :lr5) +
-                (SELECT COUNT(*) FROM audit_logs WHERE action IN ('security.password_changed', 'admin_change_password', 'admin_tenant_suspended', 'admin_tenant_delete', 'billing.payment_signature_failed', 'admin_invite_sub_admin', 'admin_remove_sub_admin', 'admin_override_subscription_status') AND created_at > :lr6)
+                (SELECT COUNT(*) FROM audit_logs WHERE action IN ('security.password_changed', 'admin_change_password', 'admin_tenant_suspended', 'admin_tenant_delete', 'billing.payment_signature_failed', 'admin_invite_sub_admin', 'admin_remove_sub_admin', 'admin_override_subscription_status') AND created_at > :lr6) +
+                (SELECT COUNT(*) FROM account_deletion_requests WHERE created_at > :lr7)
             AS unread_count
         ";
         $uStmt = $pdo->prepare($unreadCountSql);
@@ -257,6 +288,7 @@ try {
         $uStmt->bindValue(':lr4', $lastReadStr, PDO::PARAM_STR);
         $uStmt->bindValue(':lr5', $lastReadStr, PDO::PARAM_STR);
         $uStmt->bindValue(':lr6', $lastReadStr, PDO::PARAM_STR);
+        $uStmt->bindValue(':lr7', $lastReadStr, PDO::PARAM_STR);
         $uStmt->execute();
         $rawUnread = (int)($uStmt->fetchColumn() ?: 0);
         $totalUnreadCount = max(0, $rawUnread - count($readIds));

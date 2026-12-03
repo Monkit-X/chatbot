@@ -110,8 +110,8 @@ async function runE2EVerification() {
     try {
         // --- SECTION 1: AUTHENTICATION SETUP ---
         console.log('--- 1. Authentication & Session Setup ---');
-        const loginT1 = await formLogin('taruun93@gmail.com', 'Password123!');
-        assert(loginT1.status === 200 && loginT1.json && loginT1.json.success, 'Tenant 1 Owner (taruun93@gmail.com) authenticated successfully');
+        const loginT1 = await formLogin('monkitx@gmail.com', 'Password123!');
+        assert(loginT1.status === 200 && loginT1.json && loginT1.json.success, 'Tenant 1 Owner (monkitx@gmail.com) authenticated successfully');
         cookiesTenant1 = loginT1.cookies;
 
         const loginT2 = await formLogin('acme_admin@example.com', 'Password123!');
@@ -127,7 +127,7 @@ async function runE2EVerification() {
         // Initial fetch
         const pInitial = await request('/api/settings/profile.php', 'GET', null, cookiesTenant1);
         assert(pInitial.status === 200 && pInitial.json.success, 'Profile data loads from GET /api/settings/profile.php (200 OK)');
-        assert(pInitial.json.profile.email === 'taruun93@gmail.com', 'Profile email matches authenticated user');
+        assert(pInitial.json.profile.email === 'monkitx@gmail.com', 'Profile email matches authenticated user');
         assert(pInitial.json.profile.role_name === 'Owner', 'Profile role correctly reflects Owner');
         assert(!('password_hash' in pInitial.json.profile), 'CRITICAL: password_hash is omitted from profile response');
         assert(!('password' in pInitial.json.profile), 'CRITICAL: password is omitted from profile response');
@@ -204,7 +204,7 @@ async function runE2EVerification() {
         assert(pwSame.status === 400 && pwSame.json.error.includes('different from current'), 'New password identical to current password rejected (400 Bad Request)');
 
         // CRITICAL CHECK: Verify real user account password remains untouched
-        const loginRecheck = await formLogin('taruun93@gmail.com', 'Password123!');
+        const loginRecheck = await formLogin('monkitx@gmail.com', 'Password123!');
         assert(loginRecheck.status === 200 && loginRecheck.json.success, 'SAFETY: Real user account credentials remain 100% functional and un-reset');
 
         // --- SECTION 4: ORGANIZATION & NOTIFICATION MIGRATION LIMITATION (409) ---
