@@ -442,10 +442,24 @@ function setupAgentActionDropdown() {
         const agent = activeAgent;
         closeAgentActionDropdown();
 
+        let summaryLines = `This will deactivate the AI agent and permanently purge its documents and conversation logs after 72 hours.`;
+        try {
+            const sumRes = await fetch(`/api/admin/agents/index.php?action=deletion_summary&bot_id=${agent.id}`, { credentials: 'same-origin' });
+            const sumData = await sumRes.json();
+            if (sumRes.ok && sumData.success && sumData.summary) {
+                const s = sumData.summary;
+                summaryLines = [
+                    `Impact Summary (permanent purge in ${sumData.retention_hours || 72} hours):`,
+                    `• Knowledge documents: ${s.knowledge_documents}`,
+                    `• Conversations: ${s.conversations} | Leads: ${s.leads}`,
+                ].join('\n');
+            }
+        } catch (_) {}
+
         const ok = await AdminShell.confirmAction({
             title: 'Delete AI Agent',
-            message: `Are you sure you want to PERMANENTLY delete AI agent '${agent.name}'?\n\nThis will permanently delete its API keys, knowledge base documents, and conversation logs. This action cannot be undone.`,
-            confirmText: 'Delete Permanently',
+            message: `Are you sure you want to delete AI agent '${agent.name}'?\n\n${summaryLines}`,
+            confirmText: 'Queue for Deletion',
             danger: true,
         });
         if (!ok) return;

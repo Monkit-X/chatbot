@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../../../app/Services/QdrantService.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Services\AdminLifecycleService;
 
 AdminAuth::requireLogin();
 
@@ -166,6 +167,28 @@ try {
             }
         }
 
+        // Also fetch scheduled permanent deletion queue (48-72h retention)
+        $stmtScheduled = $pdo->query('
+            SELECT sdq.*, a.name AS queued_by_admin_name
+            FROM scheduled_deletion_queue sdq
+            LEFT JOIN admins a ON a.id = sdq.queued_by_admin_id
+            ORDER BY CASE WHEN sdq.status = "queued" THEN 0 ELSE 1 END ASC, sdq.purge_after ASC
+            LIMIT 100
+        ');
+        $scheduledQueue = $stmtScheduled->fetchAll(PDO::FETCH_ASSOC);
+        $scheduledPendingCount = 0;
+        foreach ($scheduledQueue as &$sq) {
+            $sq['entity_meta'] = $sq['entity_meta_json'] ? (json_decode((string) $sq['entity_meta_json'], true) ?: []) : [];
+            if (($sq['status'] ?? '') === 'queued') {
+                $scheduledPendingCount++;
+                $secsLeft = max(0, strtotime((string) $sq['purge_after']) - time());
+                $sq['hours_remaining'] = round($secsLeft / 3600, 1);
+            } else {
+                $sq['hours_remaining'] = 0;
+            }
+        }
+        unset($sq);
+
         echo json_encode([
             'success' => true,
             'is_super_admin' => AdminAuth::isSuperAdmin(),
@@ -178,6 +201,8 @@ try {
             'queue_count' => count($queue),
             'customer_requests' => $customerRequests,
             'customer_requests_count' => $customerPendingCount,
+            'scheduled_queue' => $scheduledQueue,
+            'scheduled_queue_count' => $scheduledPendingCount,
             'history' => $history
         ]);
         exit;
@@ -196,6 +221,32 @@ try {
         AdminAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
 
         $action = (string) ($input['action'] ?? '');
+
+        if ($action === 'purge_scheduled_now' || $action === 'cancel_scheduled_deletion') {
+            $queueId = (int) ($input['queue_id'] ?? 0);
+            if ($queueId <= 0) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Valid queue_id is required.']);
+                exit;
+            }
+            if ($action === 'cancel_scheduled_deletion') {
+                $res = AdminLifecycleService::cancelQueuedDeletion($pdo, $queueId, AdminAuth::adminId());
+                echo json_encode($res);
+                exit;
+            }
+            $results = AdminLifecycleService::purgeDueDeletions($pdo, 1, $queueId);
+            if (empty($results) || ($results[0]['status'] ?? '') !== 'purged') {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => $results[0]['error'] ?? 'Queued item not found or purge failed.']);
+                exit;
+            }
+            echo json_encode([
+                'success' => true,
+                'message' => 'Scheduled deletion permanently purged.',
+                'result' => $results[0],
+            ]);
+            exit;
+        }
 
         if ($action === 'approve_customer_request' || $action === 'reject_customer_request') {
             $requestId = (int)($input['request_id'] ?? 0);

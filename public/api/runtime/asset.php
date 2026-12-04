@@ -37,7 +37,7 @@ try {
 
     // Access control: public/global assets are readable by all; organization-private assets require matching org or Admin
     if (($asset['visibility'] ?? 'organization') !== 'public' && $asset['organization_id'] !== null) {
-        $isAdmin = AdminAuth::isLoggedIn();
+        $isAdmin = !empty($_COOKIE['monkitx_admin_session']) && AdminAuth::check();
         if (!$isAdmin) {
             SaaSAuth::requireLogin();
             if (SaaSAuth::organizationId() !== (int) $asset['organization_id']) {

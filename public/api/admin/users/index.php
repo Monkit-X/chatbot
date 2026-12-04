@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Services\AdminLifecycleService;
 
 AdminAuth::requireLogin();
 
@@ -34,6 +35,17 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
+        if (($_GET['action'] ?? '') === 'deletion_summary') {
+            AdminAuth::requireSuperAdmin();
+            $uId = (int) ($_GET['user_id'] ?? 0);
+            if ($uId <= 0) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Valid user ID is required']);
+                exit;
+            }
+            echo json_encode(['success' => true] + AdminLifecycleService::getDeletionSummary($pdo, 'user', $uId));
+            exit;
+        }
         $orgId = (int) ($_GET['organization_id'] ?? 0);
         $roleId = (int) ($_GET['role_id'] ?? 0);
         $status = trim((string) ($_GET['status'] ?? ''));
@@ -56,9 +68,11 @@ try {
             $params[] = $roleId;
         }
 
-        if ($status !== '' && in_array($status, ['active', 'inactive', 'invited', 'suspended'], true)) {
+        if ($status !== '' && in_array($status, ['active', 'inactive', 'invited', 'suspended', 'deleted'], true)) {
             $where .= ' AND u.status = ?';
             $params[] = $status;
+        } else {
+            $where .= " AND u.status != 'deleted'";
         }
 
         if ($search !== '') {
@@ -392,62 +406,28 @@ try {
             exit;
         }
 
-        // Action 10: Permanent Delete User (Super Admin only)
+        // Action 10: Queue User for Scheduled Permanent Deletion (48-72h)
         if ($action === 'delete' || $action === 'delete_user') {
             AdminAuth::requireSuperAdmin();
-            $stmtUser = $pdo->prepare('SELECT id, name, email FROM users WHERE id = ? LIMIT 1');
-            $stmtUser->execute([$userId]);
-            $targetUser = $stmtUser->fetch();
-            if (!$targetUser) {
+            $reason = trim((string) ($input['reason'] ?? 'Super Admin user deletion'));
+            $retentionHours = (int) ($input['retention_hours'] ?? AdminLifecycleService::DEFAULT_RETENTION_HOURS);
+            try {
+                $res = AdminLifecycleService::queueEntityDeletion(
+                    $pdo,
+                    'user',
+                    $userId,
+                    AdminAuth::adminId(),
+                    $reason,
+                    $retentionHours
+                );
+                echo json_encode($res);
+            } catch (\InvalidArgumentException $e) {
                 http_response_code(404);
-                echo json_encode(['success' => false, 'error' => 'User not found']);
-                exit;
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } catch (\RuntimeException $e) {
+                http_response_code($e->getCode() === 403 ? 403 : 400);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
             }
-
-            // Protect primary admin user account
-            if ($userId === 1) {
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'The primary administrator account is protected and cannot be deleted']);
-                exit;
-            }
-
-            // Protect users matching super admin console staff emails
-            $stmtAdminCheck = $pdo->prepare('SELECT id FROM admins WHERE LOWER(email) = LOWER(?) LIMIT 1');
-            $stmtAdminCheck->execute([$targetUser['email']]);
-            if ($stmtAdminCheck->fetch()) {
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'Super admin staff accounts cannot be deleted from platform user management']);
-                exit;
-            }
-
-            $pdo->beginTransaction();
-
-            // Record audit log
-            $stmtAudit = $pdo->prepare('
-                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
-                VALUES (NULL, NULL, "admin_user_permanent_delete", "user", ?, ?, ?, NOW())
-            ');
-            $stmtAudit->execute([
-                $userId,
-                json_encode([
-                    'admin_id' => AdminAuth::adminId(),
-                    'deleted_user_id' => $userId,
-                    'deleted_user_name' => $targetUser['name'],
-                    'deleted_user_email' => $targetUser['email']
-                ]),
-                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
-            ]);
-
-            // Permanent cascade deletion via foreign keys
-            $stmtDel = $pdo->prepare('DELETE FROM users WHERE id = ?');
-            $stmtDel->execute([$userId]);
-
-            $pdo->commit();
-
-            echo json_encode([
-                'success' => true,
-                'message' => "User '{$targetUser['name']}' permanently deleted"
-            ]);
             exit;
         }
 

@@ -11,7 +11,8 @@ use App\Security\RateLimiter;
 use App\Security\WidgetSecurity;
 use App\Services\SystemSettingsService;
 
-WidgetSecurity::handlePreflight('GET, POST, OPTIONS', 'Content-Type');
+WidgetSecurity::handlePreflight('GET, POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
+WidgetSecurity::emitPermittedOriginOnError('GET, POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 SystemSettingsService::enforceMaintenance(false);
 
 try {
@@ -62,7 +63,7 @@ try {
     }
 
     $botId = (int) $bot['bot_id'];
-    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'GET, POST, OPTIONS', 'Content-Type');
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'GET, POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
     $orgId = (int) $bot['organization_id'];
     $userAgent = substr(trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? '')), 0, 512);
     $currentUrl = substr($currentUrl, 0, 2048);

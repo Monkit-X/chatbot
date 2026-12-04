@@ -28,29 +28,31 @@
      * ==========================================
      */
 
+    const apiBase = (script.getAttribute("data-api-base") || "").trim() || script.src;
+
     const API_URL = new URL(
         "/api/chat-stream.php",
-        script.src
+        apiBase
     ).toString();
 
     const LEAD_API_URL = new URL(
         "/api/submit-lead.php",
-        script.src
+        apiBase
     ).toString();
 
     const CONFIG_API_URL = new URL(
         "/api/widget/config.php",
-        script.src
+        apiBase
     ).toString();
 
     const PRESENCE_API_URL = new URL(
         "/api/widget/presence.php",
-        script.src
+        apiBase
     ).toString();
 
     const MESSAGES_API_URL = new URL(
         "/api/widget/messages.php",
-        script.src
+        apiBase
     ).toString();
 
     const STORAGE_KEY = "ai_chatbot_session_" + botApiKey;

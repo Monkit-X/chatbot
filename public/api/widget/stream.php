@@ -10,7 +10,6 @@ header('Content-Type: text/event-stream; charset=utf-8');
 header('Cache-Control: no-cache, no-transform');
 header('Connection: keep-alive');
 header('X-Accel-Buffering: no');
-header('Access-Control-Allow-Origin: *');
 
 ob_implicit_flush(true);
 
@@ -26,6 +25,10 @@ function sendSseEvent(string $event, array $data): void {
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Database\Database;
+use App\Security\WidgetSecurity;
+
+WidgetSecurity::handlePreflight('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
+WidgetSecurity::emitPermittedOriginOnError('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 
 try {
     $apiKey = trim((string) ($_GET['key'] ?? $_GET['api_key'] ?? ''));
@@ -55,6 +58,7 @@ try {
     }
 
     $botId = (int) $bot['bot_id'];
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS, true);
     $maxSeconds = 25; // Keep stream open for 25s, then let client seamlessly reconnect
     $startTime = time();
 

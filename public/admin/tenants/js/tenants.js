@@ -440,16 +440,33 @@ function setupActionDropdown() {
         }
     });
 
-    // 9. Delete Tenant
+    // 9. Delete Tenant (with pre-deletion impact summary & 48-72h scheduled purge)
     document.getElementById('actDeleteTenant')?.addEventListener('click', async () => {
         if (!activeTenant) return;
         const tenant = activeTenant;
         closeActionDropdown();
 
+        let summaryLines = `This will cascade-deactivate the organization, its users, and its AI agents, and schedule permanent removal in 72 hours (48–72h retention).`;
+        try {
+            const sumRes = await fetch(`/api/admin/tenants/index.php?action=deletion_summary&organization_id=${tenant.id}`, { credentials: 'same-origin' });
+            const sumData = await sumRes.json();
+            if (sumRes.ok && sumData.success && sumData.summary) {
+                const s = sumData.summary;
+                summaryLines = [
+                    `The following will be deactivated immediately and permanently purged in ${sumData.retention_hours || 72} hours:`,
+                    `• Users affected: ${s.users_associated} (${s.users_to_be_deleted} sole-org accounts deactivated/deleted, ${s.users_multi_org_detached} detached)`,
+                    `• AI Agents: ${s.ai_agents} | Knowledge Docs: ${s.knowledge_documents}`,
+                    `• Conversations: ${s.conversations} | Leads: ${s.leads} | Contacts: ${s.contacts}`,
+                    `• R2 Assets: ${s.r2_assets}`,
+                    `• Financial Records Preserved: ${s.preserved_invoices} invoices, ${s.preserved_payments} payments`,
+                ].join('\n');
+            }
+        } catch (_) {}
+
         const ok = await AdminShell.confirmAction({
             title: 'Delete Tenant Organization',
-            message: `Are you sure you want to PERMANENTLY delete tenant '${tenant.name}'?\n\nThis will permanently remove the organization and all its AI bots, knowledge documents, conversations, and member accesses. This action cannot be undone.`,
-            confirmText: 'Delete Permanently',
+            message: `Are you sure you want to delete tenant '${tenant.name}'?\n\n${summaryLines}`,
+            confirmText: 'Queue for Deletion',
             danger: true,
         });
         if (!ok) return;
@@ -468,8 +485,9 @@ function setupActionDropdown() {
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                AdminShell.showToast(data.message || 'Tenant permanently deleted');
+                AdminShell.showToast(data.message || 'Tenant queued for permanent deletion');
                 loadTenants(currentPage);
+                refreshDeletionQueueBadge();
             } else {
                 AdminShell.showToast(data.error || 'Failed to delete tenant', 'error');
             }
@@ -851,7 +869,7 @@ async function refreshDeletionQueueBadge() {
         const res = await fetch('/api/admin/tenants/deletion-queue.php', { credentials: 'same-origin' });
         const data = await res.json();
         if (data && data.success) {
-            const totalPending = Number(data.queue_count || 0) + Number(data.customer_requests_count || 0);
+            const totalPending = Number(data.queue_count || 0) + Number(data.customer_requests_count || 0) + Number(data.scheduled_queue_count || 0);
             badge.textContent = totalPending;
             badge.style.display = totalPending > 0 ? 'inline-block' : 'none';
         }
@@ -875,11 +893,15 @@ function formatCustomerDeletionStatus(status) {
 async function loadDeletionQueue() {
     const tbody = document.getElementById('deletionQueueTableBody');
     const custBody = document.getElementById('customerDeletionRequestsTableBody');
+    const schedBody = document.getElementById('scheduledDeletionQueueTableBody');
     if (!tbody) return;
 
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--admin-text-muted);">Fetching suspended accounts...</td></tr>';
     if (custBody) {
         custBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--admin-text-muted);">Fetching customer deletion requests...</td></tr>';
+    }
+    if (schedBody) {
+        schedBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--admin-text-muted);">Fetching scheduled deletions...</td></tr>';
     }
 
     try {
@@ -891,14 +913,54 @@ async function loadDeletionQueue() {
             if (custBody) {
                 custBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#ef4444;">Error: ${escapeHtml(data.error)}</td></tr>`;
             }
+            if (schedBody) {
+                schedBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#ef4444;">Error: ${escapeHtml(data.error)}</td></tr>`;
+            }
             return;
         }
 
-        const totalPending = Number(data.queue_count || 0) + Number(data.customer_requests_count || 0);
+        const totalPending = Number(data.queue_count || 0) + Number(data.customer_requests_count || 0) + Number(data.scheduled_queue_count || 0);
         const badge = document.getElementById('deletionQueueBadge');
         if (badge) {
             badge.textContent = totalPending;
             badge.style.display = (totalPending > 0) ? 'inline-block' : 'none';
+        }
+
+        if (schedBody) {
+            const schedItems = Array.isArray(data.scheduled_queue) ? data.scheduled_queue : [];
+            if (schedItems.length === 0) {
+                schedBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--admin-text-muted);">No items currently in 48–72h scheduled deletion queue.</td></tr>';
+            } else {
+                schedBody.innerHTML = schedItems.map(item => {
+                    const isQueued = item.status === 'queued';
+                    const meta = item.entity_meta || {};
+                    const metaSummary = Object.entries(meta).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).slice(0, 3).join(' • ') || '—';
+                    const badgeHtml = isQueued
+                        ? `<span class="admin-badge admin-badge-warning" style="background:#fffbeb; color:#d97706; border:1px solid #fde68a;">Queued (${item.hours_remaining}h left)</span>`
+                        : item.status === 'purged'
+                            ? `<span class="admin-badge" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0;">Purged</span>`
+                            : `<span class="admin-badge" style="background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;">Cancelled</span>`;
+
+                    const actionBtns = isQueued
+                        ? `<button type="button" class="btn-admin btn-admin-danger" style="background:#ef4444; color:#fff; font-size:0.75rem; padding:4px 8px;" onclick="purgeScheduledDeletionNow(${Number(item.id)}, '${escapeHtml(item.entity_name).replace(/'/g, "\\'")}')">Purge Now</button>
+                           <button type="button" class="btn-admin btn-admin-secondary" style="font-size:0.75rem; padding:4px 8px; margin-left:6px;" onclick="cancelScheduledDeletion(${Number(item.id)}, '${escapeHtml(item.entity_name).replace(/'/g, "\\'")}')">Restore</button>`
+                        : `<span style="font-size:0.75rem; color:var(--admin-text-muted);">${escapeHtml(item.purged_at || item.cancelled_at || 'Done')}</span>`;
+
+                    return `
+                        <tr>
+                            <td>
+                                <div style="font-weight:600; color:#0f172a;">${escapeHtml(item.entity_name)}</div>
+                                <div style="font-size:0.75rem; color:var(--admin-text-muted);">#${Number(item.entity_id)} • Queue #${Number(item.id)}</div>
+                            </td>
+                            <td><span class="admin-badge">${escapeHtml(item.entity_type)}</span></td>
+                            <td style="font-size:0.75rem; max-width:220px;">${escapeHtml(metaSummary)}</td>
+                            <td style="font-size:0.8125rem;">${escapeHtml(String(item.purge_after || '').substring(0, 16))}</td>
+                            <td>${badgeHtml}</td>
+                            <td style="text-align:right; white-space:nowrap;">${actionBtns}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
         }
 
         if (custBody) {
@@ -1149,5 +1211,63 @@ async function submitCustomerDeletionReview() {
     } finally {
         btn.disabled = false;
         btn.textContent = origText;
+    }
+}
+
+async function purgeScheduledDeletionNow(queueId, entityName) {
+    const ok = await AdminShell.confirmAction({
+        title: 'Execute Permanent Purge Now',
+        message: `Permanently purge '${entityName}' from the database and storage immediately? This bypasses the remaining 48–72h retention window and cannot be undone.`,
+        confirmText: 'Purge Permanently',
+        danger: true,
+    });
+    if (!ok) return;
+
+    try {
+        const res = await fetch('/api/admin/tenants/deletion-queue.php', {
+            method: 'POST',
+            headers: AdminShell.getCsrfHeaders(),
+            credentials: 'same-origin',
+            body: JSON.stringify({ action: 'purge_scheduled_now', queue_id: queueId }),
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            AdminShell.showToast(data.message || 'Permanently purged');
+            loadDeletionQueue();
+            loadTenants(currentPage);
+        } else {
+            AdminShell.showToast(data.error || 'Failed to purge item', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error purging item', 'error');
+    }
+}
+
+async function cancelScheduledDeletion(queueId, entityName) {
+    const ok = await AdminShell.confirmAction({
+        title: 'Restore From Deletion Queue',
+        message: `Restore '${entityName}' and cancel its scheduled permanent deletion?`,
+        confirmText: 'Restore Entity',
+        danger: false,
+    });
+    if (!ok) return;
+
+    try {
+        const res = await fetch('/api/admin/tenants/deletion-queue.php', {
+            method: 'POST',
+            headers: AdminShell.getCsrfHeaders(),
+            credentials: 'same-origin',
+            body: JSON.stringify({ action: 'cancel_scheduled_deletion', queue_id: queueId }),
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            AdminShell.showToast(data.message || 'Entity restored');
+            loadDeletionQueue();
+            loadTenants(currentPage);
+        } else {
+            AdminShell.showToast(data.error || 'Failed to restore item', 'error');
+        }
+    } catch (_) {
+        AdminShell.showToast('Network error restoring item', 'error');
     }
 }

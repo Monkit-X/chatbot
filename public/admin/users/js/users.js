@@ -432,16 +432,30 @@ function setupUserActionDropdown() {
         }
     });
 
-    // 10. Delete User
+    // 10. Delete User (with pre-deletion summary & 48-72h scheduled purge)
     document.getElementById('actUserDelete')?.addEventListener('click', async () => {
         if (!activeUser) return;
         const user = activeUser;
         closeUserActionDropdown();
 
+        let summaryLines = `This will deactivate their account, revoke active sessions, and permanently purge the user after 72 hours.`;
+        try {
+            const sumRes = await fetch(`/api/admin/users/index.php?action=deletion_summary&user_id=${user.id}`, { credentials: 'same-origin' });
+            const sumData = await sumRes.json();
+            if (sumRes.ok && sumData.success && sumData.summary) {
+                const s = sumData.summary;
+                summaryLines = [
+                    `Impact Summary (permanent purge in ${sumData.retention_hours || 72} hours):`,
+                    `• Organization memberships: ${s.organization_memberships}`,
+                    `• Active sessions to revoke: ${s.active_sessions_to_revoke}`,
+                ].join('\n');
+            }
+        } catch (_) {}
+
         const ok = await AdminShell.confirmAction({
             title: 'Delete User Account',
-            message: `Are you sure you want to PERMANENTLY delete user '${user.name}' (${user.email})?\n\nThis will permanently remove their platform account, permissions, and workspace access. This action cannot be undone.`,
-            confirmText: 'Delete Permanently',
+            message: `Are you sure you want to delete user '${user.name}' (${user.email})?\n\n${summaryLines}`,
+            confirmText: 'Queue for Deletion',
             danger: true,
         });
         if (!ok) return;

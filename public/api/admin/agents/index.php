@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Services\AdminLifecycleService;
 
 AdminAuth::requireLogin();
 
@@ -49,6 +50,17 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
+        if (($_GET['action'] ?? '') === 'deletion_summary') {
+            AdminAuth::requireSuperAdmin();
+            $bId = (int) ($_GET['bot_id'] ?? 0);
+            if ($bId <= 0) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Valid bot ID is required']);
+                exit;
+            }
+            echo json_encode(['success' => true] + AdminLifecycleService::getDeletionSummary($pdo, 'agent', $bId));
+            exit;
+        }
         $orgId = (int) ($_GET['organization_id'] ?? 0);
         $status = trim((string) ($_GET['status'] ?? ''));
         $model = trim((string) ($_GET['model'] ?? ''));
@@ -66,9 +78,11 @@ try {
             $params[] = $orgId;
         }
 
-        if ($status !== '' && in_array($status, ['active', 'paused', 'inactive'], true)) {
+        if ($status !== '' && in_array($status, ['active', 'paused', 'inactive', 'deleted'], true)) {
             $where .= ' AND b.status = ?';
             $params[] = $status;
+        } else {
+            $where .= " AND b.status != 'deleted'";
         }
 
         if ($model !== '') {
@@ -414,61 +428,28 @@ try {
             exit;
         }
 
-        // Action 8: Permanent Delete Agent (Super Admin only)
+        // Action 8: Queue AI Agent for Scheduled Permanent Deletion (48-72h)
         if ($action === 'delete_agent' || $action === 'delete') {
             AdminAuth::requireSuperAdmin();
-            $stmtBot = $pdo->prepare('SELECT id, organization_id, name, slug FROM bots WHERE id = ? LIMIT 1');
-            $stmtBot->execute([$botId]);
-            $bot = $stmtBot->fetch();
-            if (!$bot) {
+            $reason = trim((string) ($input['reason'] ?? 'Super Admin agent deletion'));
+            $retentionHours = (int) ($input['retention_hours'] ?? AdminLifecycleService::DEFAULT_RETENTION_HOURS);
+            try {
+                $res = AdminLifecycleService::queueEntityDeletion(
+                    $pdo,
+                    'agent',
+                    $botId,
+                    AdminAuth::adminId(),
+                    $reason,
+                    $retentionHours
+                );
+                echo json_encode($res);
+            } catch (\InvalidArgumentException $e) {
                 http_response_code(404);
-                echo json_encode(['success' => false, 'error' => 'Agent not found']);
-                exit;
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } catch (\RuntimeException $e) {
+                http_response_code($e->getCode() === 403 ? 403 : 400);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
             }
-
-            // Protect root bot on root platform tenant
-            if ($botId === 1 && (int) $bot['organization_id'] === 1) {
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'The default root platform AI bot is protected and cannot be deleted']);
-                exit;
-            }
-
-            $pdo->beginTransaction();
-
-            // 1. Clean non-FK dependent tables (usage_logs, error_logs)
-            $stmtUsage = $pdo->prepare('DELETE FROM usage_logs WHERE bot_id = ?');
-            $stmtUsage->execute([$botId]);
-
-            $stmtError = $pdo->prepare('DELETE FROM error_logs WHERE bot_id = ?');
-            $stmtError->execute([$botId]);
-
-            // 2. Audit log platform action
-            $stmtAudit = $pdo->prepare('
-                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
-                VALUES (?, NULL, "admin_agent_permanent_delete", "bot", ?, ?, ?, NOW())
-            ');
-            $stmtAudit->execute([
-                $bot['organization_id'],
-                $botId,
-                json_encode([
-                    'admin_id' => AdminAuth::adminId(),
-                    'deleted_bot_id' => $botId,
-                    'deleted_bot_name' => $bot['name'],
-                    'deleted_bot_slug' => $bot['slug']
-                ]),
-                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
-            ]);
-
-            // 3. Permanent cascade deletion via foreign keys
-            $stmtDel = $pdo->prepare('DELETE FROM bots WHERE id = ?');
-            $stmtDel->execute([$botId]);
-
-            $pdo->commit();
-
-            echo json_encode([
-                'success' => true,
-                'message' => "AI Agent '{$bot['name']}' and all knowledge documents permanently deleted"
-            ]);
             exit;
         }
 

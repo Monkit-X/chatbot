@@ -12,7 +12,8 @@ use App\Security\RateLimiter;
 use App\Security\WidgetSecurity;
 use App\Services\SystemSettingsService;
 
-WidgetSecurity::handlePreflight('GET, OPTIONS', 'Content-Type');
+WidgetSecurity::handlePreflight('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
+WidgetSecurity::emitPermittedOriginOnError('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 SystemSettingsService::enforceMaintenance(false);
 
 try {
@@ -60,7 +61,7 @@ try {
         exit;
     }
 
-    WidgetSecurity::enforceCorsAndOrigin($db, (int) $row['id'], 'GET, OPTIONS', 'Content-Type');
+    WidgetSecurity::enforceCorsAndOrigin($db, (int) $row['id'], 'GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 
     $settings = [];
     if (!empty($row['widget_settings']) && is_string($row['widget_settings'])) {

@@ -20,7 +20,8 @@ use App\Security\RateLimiter;
 use App\Security\WidgetSecurity;
 use App\Services\SystemSettingsService;
 
-WidgetSecurity::handlePreflight('POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token');
+WidgetSecurity::handlePreflight('POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
+WidgetSecurity::emitPermittedOriginOnError('POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 SystemSettingsService::enforceMaintenance(true);
 
 $streamSlotHandle = null;
@@ -190,6 +191,13 @@ try {
         exit;
     }
 
+    /*
+     * ==========================================
+     * DOMAIN VERIFICATION & CORS (MUST RUN BEFORE ANY sendEvent OUTPUT!)
+     * ==========================================
+     */
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS, true);
+
     // Tenant-isolated concurrent SSE stream guard (fail-closed if shared locking unavailable)
     $maxConcurrent = RateLimiter::limitFor('max_concurrent_streams', 10);
     $slotBucket = $organizationId > 0
@@ -231,13 +239,6 @@ try {
     if ($sessionId === '') {
         $sessionId = bin2hex(random_bytes(16));
     }
-
-    /*
-     * ==========================================
-     * DOMAIN VERIFICATION & CORS
-     * ==========================================
-     */
-    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token', true);
 
     /*
      * ==========================================

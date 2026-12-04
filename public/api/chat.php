@@ -13,7 +13,8 @@ use App\Security\RateLimiter;
 use App\Security\WidgetSecurity;
 use App\Services\SystemSettingsService;
 
-WidgetSecurity::handlePreflight('POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token');
+WidgetSecurity::handlePreflight('POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
+WidgetSecurity::emitPermittedOriginOnError('POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 SystemSettingsService::enforceMaintenance(false);
 
 try {
@@ -140,7 +141,7 @@ try {
         exit;
     }
 
-    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'POST, OPTIONS', 'Content-Type, X-API-Key, X-Preview-Token');
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 
     $stmt = $pdo->prepare(
         'SELECT id, organization_id, system_prompt

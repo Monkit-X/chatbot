@@ -10,7 +10,10 @@ use App\Database\Database;
 use App\Services\ContactService;
 use App\Services\SystemSettingsService;
 use App\Security\RateLimiter;
+use App\Security\WidgetSecurity;
 
+WidgetSecurity::handlePreflight('POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
+WidgetSecurity::emitPermittedOriginOnError('POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 SystemSettingsService::enforceMaintenance(false);
 
 try {
@@ -141,6 +144,8 @@ try {
 
     $botId = (int)$apiKeyRow['bot_id'];
     $organizationId = (int)$apiKeyRow['organization_id'];
+
+    WidgetSecurity::enforceCorsAndOrigin($db, $botId, 'POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 
     /*
      * Verify the conversation belongs to this bot.

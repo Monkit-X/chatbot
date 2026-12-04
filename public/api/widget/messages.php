@@ -11,7 +11,8 @@ use App\Security\RateLimiter;
 use App\Security\WidgetSecurity;
 use App\Services\SystemSettingsService;
 
-WidgetSecurity::handlePreflight('GET, OPTIONS', 'Content-Type');
+WidgetSecurity::handlePreflight('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
+WidgetSecurity::emitPermittedOriginOnError('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 SystemSettingsService::enforceMaintenance(false);
 
 try {
@@ -53,7 +54,7 @@ try {
     }
 
     $botId = (int) $bot['bot_id'];
-    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'GET, OPTIONS', 'Content-Type');
+    WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 
     // Resolve conversation
     $convoStmt = $pdo->prepare(

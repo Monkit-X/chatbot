@@ -24,7 +24,8 @@ try {
     }
 
     $scope = trim((string) ($_GET['scope'] ?? $input['scope'] ?? ''));
-    $isGlobal = ($scope === 'global') || ($scope === '' && AdminAuth::isLoggedIn() && !SaaSAuth::isLoggedIn());
+    $hasAdminCookie = !empty($_COOKIE['monkitx_admin_session']);
+    $isGlobal = ($scope === 'global') || ($scope === '' && $hasAdminCookie && AdminAuth::check());
 
     $organizationId = null;
     $adminId = null;

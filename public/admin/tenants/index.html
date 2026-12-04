@@ -347,6 +347,30 @@
                         </table>
                     </div>
                 </div>
+
+                <div style="margin-top:24px;">
+                    <div style="margin-bottom:10px;">
+                        <h4 style="margin:0; font-size:0.9375rem; font-weight:600; color:#0f172a;">Scheduled Permanent Deletion Queue (48–72h Retention)</h4>
+                        <p style="margin:2px 0 0; font-size:0.75rem; color:var(--admin-text-muted);">Deleted organizations, users, and AI agents are deactivated immediately and permanently purged after 48–72 hours.</p>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="admin-table" id="scheduledDeletionQueueTable">
+                            <thead>
+                                <tr>
+                                    <th>Entity</th>
+                                    <th>Type</th>
+                                    <th>Impact Summary</th>
+                                    <th>Purge Scheduled</th>
+                                    <th>Status</th>
+                                    <th style="text-align:right;">Super Admin Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="scheduledDeletionQueueTableBody">
+                                <tr><td colspan="6" style="text-align:center; padding:24px; color:var(--admin-text-muted);">Loading scheduled deletion queue...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
             <div class="admin-modal-footer">
                 <button type="button" class="btn-admin btn-admin-secondary" onclick="closeDeletionQueueModal()">Close</button>

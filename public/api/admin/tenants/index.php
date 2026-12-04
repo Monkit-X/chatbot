@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
 use App\Database\Database;
+use App\Services\AdminLifecycleService;
 use App\Services\AdminSubscriptionService;
 
 AdminAuth::requireLogin();
@@ -17,6 +18,17 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
+        if (($_GET['action'] ?? '') === 'deletion_summary') {
+            AdminAuth::requireSuperAdmin();
+            $orgId = (int) ($_GET['organization_id'] ?? 0);
+            if ($orgId <= 0) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Valid organization ID is required']);
+                exit;
+            }
+            echo json_encode(['success' => true] + AdminLifecycleService::getDeletionSummary($pdo, 'organization', $orgId));
+            exit;
+        }
         $status = trim((string) ($_GET['status'] ?? ''));
         $search = trim((string) ($_GET['search'] ?? ''));
         $planId = (int) ($_GET['plan_id'] ?? 0);
@@ -357,52 +369,19 @@ try {
             exit;
         }
 
-        // Action 3: Update Status (Active / Suspended / Trial) (Super Admin only)
+        // Action 3: Update Status (Active / Suspended / Inactive / Trial) with User & Agent Sync (Super Admin only)
         if ($action === 'update_status') {
             AdminAuth::requireSuperAdmin();
             $newStatus = (string) ($input['status'] ?? '');
-            if (!in_array($newStatus, ['active', 'suspended', 'trial'], true)) {
+            if (!in_array($newStatus, ['active', 'suspended', 'inactive', 'trial'], true)) {
                 http_response_code(400);
                 echo json_encode(['success' => false, 'error' => 'Invalid status']);
                 exit;
             }
 
-            $stmt = $pdo->prepare('UPDATE organizations SET status = ?, updated_at = NOW() WHERE id = ?');
-            $stmt->execute([$newStatus, $orgId]);
-
             $reason = trim((string) ($input['reason'] ?? ''));
-
-            // Sync organization_subscriptions
-            if ($newStatus === 'trial') {
-                $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "trialing", updated_at = NOW() WHERE organization_id = ?');
-                $stmtSub->execute([$orgId]);
-            } elseif ($newStatus === 'suspended') {
-                $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "suspended", suspended_at = NOW(), suspension_reason = ?, updated_at = NOW() WHERE organization_id = ?');
-                $stmtSub->execute([$reason !== '' ? $reason : 'Suspended by Super Admin', $orgId]);
-                $pdo->prepare('UPDATE users u INNER JOIN organization_members om ON om.user_id = u.id SET u.session_version = u.session_version + 1 WHERE om.organization_id = ?')
-                    ->execute([$orgId]);
-            } elseif ($newStatus === 'active') {
-                $stmtSub = $pdo->prepare('UPDATE organization_subscriptions SET status = "active", suspended_at = NULL, suspension_reason = NULL, updated_at = NOW() WHERE organization_id = ?');
-                $stmtSub->execute([$orgId]);
-            }
-
-            $stmtAudit = $pdo->prepare('
-                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
-                VALUES (?, ?, ?, "organization", ?, ?, ?, NOW())
-            ');
-            $stmtAudit->execute([
-                $orgId,
-                null,
-                'admin_tenant_' . $newStatus,
-                $orgId,
-                json_encode(['admin_id' => AdminAuth::adminId(), 'new_status' => $newStatus]),
-                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
-            ]);
-
-            echo json_encode([
-                'success' => true,
-                'message' => "Tenant status updated to {$newStatus}"
-            ]);
+            $syncRes = AdminLifecycleService::syncOrganizationStatus($pdo, $orgId, $newStatus, AdminAuth::adminId(), $reason);
+            echo json_encode($syncRes);
             exit;
         }
 
@@ -428,25 +407,9 @@ try {
             exit;
         }
 
-        // Action 5: Permanent Delete Tenant (Super Admin Approval with Financial Preservation)
+        // Action 5: Cascade Deactivate & Schedule Permanent Delete Tenant (48-72h Queue)
         if ($action === 'delete_tenant' || $action === 'delete') {
             AdminAuth::requireSuperAdmin();
-
-            $stmtOrg = $pdo->prepare('SELECT id, name, slug, status FROM organizations WHERE id = ? LIMIT 1');
-            $stmtOrg->execute([$orgId]);
-            $org = $stmtOrg->fetch();
-            if (!$org) {
-                http_response_code(404);
-                echo json_encode(['success' => false, 'error' => 'Tenant not found']);
-                exit;
-            }
-
-            // Protect root platform organization
-            if ($orgId === 1 || strtolower((string) $org['slug']) === 'monkitx') {
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'The system root organization is protected and cannot be deleted']);
-                exit;
-            }
 
             $confirm = (bool) ($input['confirm'] ?? false);
             if (!$confirm) {
@@ -455,72 +418,25 @@ try {
                 exit;
             }
 
-            $reason = trim((string) ($input['reason'] ?? 'Super Admin manual deletion'));
-
-            $pdo->beginTransaction();
-
-            // 1. Vector and file cleanup
-            $stmtBots = $pdo->prepare('SELECT id FROM bots WHERE organization_id = ?');
-            $stmtBots->execute([$orgId]);
-            $botIds = $stmtBots->fetchAll(PDO::FETCH_COLUMN);
-
+            $reason = trim((string) ($input['reason'] ?? 'Super Admin deletion'));
+            $retentionHours = (int) ($input['retention_hours'] ?? AdminLifecycleService::DEFAULT_RETENTION_HOURS);
             try {
-                if (class_exists('\QdrantService')) {
-                    $qdrantService = new \QdrantService();
-                    foreach ($botIds as $bId) {
-                        $qdrantService->deleteByBot((int) $bId);
-                    }
-                }
-            } catch (\Throwable $_) {}
-
-            // 2. Clean non-financial dependent workspace resources
-            $pdo->prepare('DELETE FROM usage_logs WHERE bot_id IN (SELECT id FROM bots WHERE organization_id = ?)')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM error_logs WHERE bot_id IN (SELECT id FROM bots WHERE organization_id = ?)')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM bots WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM channel_integrations WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM webhooks WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM automation_rules WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM contacts WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM tenant_api_tokens WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM organization_invitations WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM organization_members WHERE organization_id = ?')->execute([$orgId]);
-            $pdo->prepare('DELETE FROM organization_onboarding WHERE organization_id = ?')->execute([$orgId]);
-
-            // 3. Mark organization deleted (preserving billing_payments and billing_invoices for tax/audit compliance)
-            $stmtDel = $pdo->prepare('
-                UPDATE organizations 
-                SET status = "deleted", deleted_at = NOW(), deletion_approved_by = ?, updated_at = NOW() 
-                WHERE id = ?
-            ');
-            $stmtDel->execute([AdminAuth::adminId(), $orgId]);
-
-            $pdo->prepare('UPDATE organization_subscriptions SET status = "canceled", updated_at = NOW() WHERE organization_id = ?')->execute([$orgId]);
-
-            // 4. Audit log platform record
-            $stmtAudit = $pdo->prepare('
-                INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
-                VALUES (NULL, NULL, "admin_tenant_permanent_delete", "organization", ?, ?, ?, NOW())
-            ');
-            $stmtAudit->execute([
-                $orgId,
-                json_encode([
-                    'admin_id' => AdminAuth::adminId(),
-                    'deleted_tenant_id' => $orgId,
-                    'deleted_tenant_name' => $org['name'],
-                    'deleted_tenant_slug' => $org['slug'],
-                    'reason' => $reason,
-                    'financial_records_preserved' => true
-                ]),
-                $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
-            ]);
-
-            $pdo->commit();
-
-            echo json_encode([
-                'success' => true,
-                'message' => "Tenant '{$org['name']}' workspace resources purged. Financial and audit records preserved.",
-                'organization_id' => $orgId
-            ]);
+                $res = AdminLifecycleService::queueEntityDeletion(
+                    $pdo,
+                    'organization',
+                    $orgId,
+                    AdminAuth::adminId(),
+                    $reason,
+                    $retentionHours
+                );
+                echo json_encode($res);
+            } catch (\InvalidArgumentException $e) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } catch (\RuntimeException $e) {
+                http_response_code($e->getCode() === 403 ? 403 : 400);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            }
             exit;
         }
 
