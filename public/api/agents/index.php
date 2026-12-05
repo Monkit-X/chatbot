@@ -77,6 +77,7 @@ try {
                     system_prompt,
                     welcome_message,
                     COALESCE(model, "qwen3:1.7b") AS model,
+                    COALESCE(kb_only_mode, 1) AS kb_only_mode,
                     created_at,
                     updated_at
                  FROM bots
@@ -150,6 +151,7 @@ try {
                     system_prompt,
                     welcome_message,
                     COALESCE(model, "qwen3:1.7b") AS model,
+                    COALESCE(kb_only_mode, 1) AS kb_only_mode,
                     created_at,
                     updated_at
                 FROM bots
@@ -235,12 +237,12 @@ try {
                 organization_id, user_id, name, description, avatar_url, icon, icon_color,
                 type, source_count, slug, status, processing_progress, indexed_count, indexed_unit,
                 total_conversations, resolution_rate, avg_response_time, system_prompt,
-                welcome_message, model, widget_settings
+                welcome_message, model, kb_only_mode, widget_settings
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, ?, ?,
                 0, ?, ?, ?,
-                ?, ?, ?
+                ?, ?, ?, ?
             )');
 
             $dupStmt->execute([
@@ -263,6 +265,7 @@ try {
                 $source['system_prompt'],
                 $source['welcome_message'],
                 $source['model'] ?: 'qwen3:1.7b',
+                isset($source['kb_only_mode']) ? (int) $source['kb_only_mode'] : 1,
                 $source['widget_settings']
             ]);
 
@@ -294,6 +297,10 @@ try {
         $model = trim((string) ($input['model'] ?? 'qwen3:1.7b'));
         $systemPrompt = trim((string) ($input['system_prompt'] ?? ''));
         $welcomeMessage = trim((string) ($input['welcome_message'] ?? ''));
+        $kbOnlyMode = array_key_exists('kb_only_mode', $input)
+            ? (filter_var($input['kb_only_mode'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? (int) ((int) $input['kb_only_mode'] !== 0))
+            : (\App\Services\SystemSettingsService::getBoolean('kb_only_mode', true) ? 1 : 0);
+        $kbOnlyMode = $kbOnlyMode ? 1 : 0;
         $indexedCount = max(0, (int) ($input['indexed_count'] ?? 0));
         $indexedUnit = trim((string) ($input['indexed_unit'] ?? 'chunks'));
 
@@ -344,12 +351,12 @@ try {
             organization_id, user_id, name, description, avatar_url, icon, icon_color,
             type, source_count, slug, status, processing_progress, indexed_count, indexed_unit,
             total_conversations, resolution_rate, avg_response_time, system_prompt,
-            welcome_message, model
+            welcome_message, model, kb_only_mode
         ) VALUES (
             ?, ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?,
             0, 85, 12, ?,
-            ?, ?
+            ?, ?, ?
         )');
 
         $stmt->execute([
@@ -369,7 +376,8 @@ try {
             $indexedUnit,
             $systemPrompt !== '' ? $systemPrompt : null,
             $welcomeMessage !== '' ? $welcomeMessage : null,
-            $model
+            $model,
+            $kbOnlyMode
         ]);
 
         $agentId = (int) $pdo->lastInsertId();
@@ -522,6 +530,11 @@ try {
                 $fields[] = 'model = ?';
                 $values[] = $model;
             }
+        }
+        if (array_key_exists('kb_only_mode', $input)) {
+            $kbFlag = filter_var($input['kb_only_mode'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            $fields[] = 'kb_only_mode = ?';
+            $values[] = ($kbFlag === null ? ((int) $input['kb_only_mode'] !== 0) : $kbFlag) ? 1 : 0;
         }
 
         // Slug

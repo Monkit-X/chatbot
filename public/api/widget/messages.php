@@ -16,7 +16,9 @@ WidgetSecurity::emitPermittedOriginOnError('GET, OPTIONS', WidgetSecurity::DEFAU
 SystemSettingsService::enforceMaintenance(false);
 
 try {
-    RateLimiter::enforce('widget_messages:' . RateLimiter::getClientIp(), RateLimiter::limitFor('rate_limit_rpm', 60), 60, false);
+    $sessRate = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['session_id'] ?? ''));
+    $msgRateKey = 'widget_messages:' . RateLimiter::getClientIp() . ($sessRate !== '' ? (':' . substr($sessRate, 0, 32)) : '');
+    RateLimiter::enforce($msgRateKey, max(120, RateLimiter::limitFor('rate_limit_rpm', 120)), 60, false);
 
     $apiKey = trim((string) ($_GET['key'] ?? $_GET['api_key'] ?? ''));
     $sessionId = trim((string) ($_GET['session_id'] ?? ''));

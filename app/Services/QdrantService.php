@@ -47,10 +47,43 @@ class QdrantService
         );
     }
 
+    /**
+     * Batch upsert multiple points in a single Qdrant request.
+     *
+     * @param array<int, array{id:string, vector:array<int, float>, payload:array<string, mixed>}> $points
+     */
+    public function upsertBatch(array $points): void
+    {
+        if (empty($points)) {
+            return;
+        }
+
+        $normalized = [];
+        foreach ($points as $pt) {
+            if (!isset($pt['vector']) || count($pt['vector']) !== $this->dimension) {
+                throw new InvalidArgumentException("Invalid vector dimensions. Expected {$this->dimension}.");
+            }
+            $normalized[] = [
+                'id' => $this->normalizePointId((string) $pt['id']),
+                'vector' => $pt['vector'],
+                'payload' => $pt['payload'] ?? [],
+            ];
+        }
+
+        foreach (array_chunk($normalized, 64) as $batch) {
+            $this->request(
+                'PUT',
+                '/collections/' . $this->collection . '/points?wait=true',
+                ['points' => $batch]
+            );
+        }
+    }
+
     public function search(
         array $vector,
         int $botId,
-        int $limit = 5
+        int $limit = 5,
+        ?int $organizationId = null
     ): array {
         if (count($vector) !== $this->dimension) {
             throw new InvalidArgumentException(
@@ -58,19 +91,21 @@ class QdrantService
             );
         }
 
+        $must = [
+            [
+                'key' => 'bot_id',
+                'match' => [
+                    'value' => $botId
+                ]
+            ]
+        ];
+
         $body = [
             'query' => $vector,
             'limit' => $limit,
             'with_payload' => true,
             'filter' => [
-                'must' => [
-                    [
-                        'key' => 'bot_id',
-                        'match' => [
-                            'value' => $botId
-                        ]
-                    ]
-                ]
+                'must' => $must
             ]
         ];
 

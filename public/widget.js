@@ -55,6 +55,11 @@
         apiBase
     ).toString();
 
+    const FEEDBACK_API_URL = new URL(
+        "/api/widget/feedback.php",
+        apiBase
+    ).toString();
+
     const STORAGE_KEY = "ai_chatbot_session_" + botApiKey;
 
     /*
@@ -87,8 +92,19 @@
     style.textContent = `
         :root {
             --ai-chatbot-primary: #111827;
+            --ai-chatbot-user-bg: #111827;
+            --ai-chatbot-ai-bg: #f3f4f6;
+            --ai-chatbot-bg: #f9fafb;
+            --ai-chatbot-surface: #ffffff;
+            --ai-chatbot-text: #111827;
+            --ai-chatbot-muted: #6b7280;
+            --ai-chatbot-border: #e5e7eb;
+            --ai-chatbot-font: Arial, Helvetica, sans-serif;
+            --ai-chatbot-font-size: 14px;
+            --ai-chatbot-radius: 16px;
             --ai-chatbot-width: 360px;
             --ai-chatbot-height: 520px;
+            --ai-chatbot-z: 999999;
         }
 
         .ai-chatbot-button {
@@ -104,14 +120,63 @@
             color: #ffffff;
             font-size: 26px;
             cursor: pointer;
-            z-index: 999999;
+            z-index: var(--ai-chatbot-z, 999999);
             box-shadow: 0 8px 30px rgba(0,0,0,0.20);
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: var(--ai-chatbot-font, Arial, Helvetica, sans-serif);
             transition: transform 0.15s ease, background 0.2s ease;
+            touch-action: none;
+        }
+
+        .ai-chatbot-unread-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #ffffff;
+            box-sizing: border-box;
+        }
+
+        .ai-chatbot-proactive {
+            position: fixed;
+            z-index: var(--ai-chatbot-z, 999999);
+            max-width: 260px;
+            background: var(--ai-chatbot-surface, #ffffff);
+            color: var(--ai-chatbot-text, #111827);
+            border: 1px solid var(--ai-chatbot-border, #e5e7eb);
+            border-radius: 12px;
+            padding: 10px 30px 10px 14px;
+            font-family: var(--ai-chatbot-font, Arial, Helvetica, sans-serif);
+            font-size: 13px;
+            line-height: 1.4;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.14);
+            display: none;
+            cursor: pointer;
+        }
+
+        .ai-chatbot-proactive-close {
+            position: absolute;
+            top: 6px;
+            right: 8px;
+            background: none;
+            border: none;
+            color: var(--ai-chatbot-muted, #6b7280);
+            font-size: 15px;
+            cursor: pointer;
+            line-height: 1;
         }
 
         .ai-chatbot-button:hover {
@@ -136,14 +201,16 @@
             height: var(--ai-chatbot-height, 520px);
             max-width: calc(100vw - 48px);
             max-height: calc(100vh - 120px);
-            background: #ffffff;
-            border-radius: 18px;
+            background: var(--ai-chatbot-surface, #ffffff);
+            color: var(--ai-chatbot-text, #111827);
+            border: 1px solid var(--ai-chatbot-border, #e5e7eb);
+            border-radius: var(--ai-chatbot-radius, 18px);
             box-shadow: 0 15px 50px rgba(0,0,0,0.20);
             display: none;
             flex-direction: column;
             overflow: hidden;
-            z-index: 999999;
-            font-family: Arial, Helvetica, sans-serif;
+            z-index: var(--ai-chatbot-z, 999999);
+            font-family: var(--ai-chatbot-font, Arial, Helvetica, sans-serif);
         }
 
         .ai-chatbot-header {
@@ -195,15 +262,15 @@
             flex: 1;
             padding: 16px;
             overflow-y: auto;
-            background: #f9fafb;
+            background: var(--ai-chatbot-bg, #f9fafb);
         }
 
         .ai-chatbot-message {
             max-width: 80%;
             padding: 10px 13px;
             margin-bottom: 10px;
-            border-radius: 14px;
-            font-size: 14px;
+            border-radius: calc(var(--ai-chatbot-radius, 16px) * 0.85);
+            font-size: var(--ai-chatbot-font-size, 14px);
             line-height: 1.5;
             white-space: pre-wrap;
             word-break: break-word;
@@ -211,16 +278,16 @@
 
         .ai-chatbot-user {
             margin-left: auto;
-            background: var(--ai-chatbot-primary, #111827);
+            background: var(--ai-chatbot-user-bg, var(--ai-chatbot-primary, #111827));
             color: #ffffff;
             border-bottom-right-radius: 4px;
         }
 
         .ai-chatbot-bot {
             margin-right: auto;
-            background: #ffffff;
-            color: #111827;
-            border: 1px solid #e5e7eb;
+            background: var(--ai-chatbot-ai-bg, #ffffff);
+            color: var(--ai-chatbot-text, #111827);
+            border: 1px solid var(--ai-chatbot-border, #e5e7eb);
             border-bottom-left-radius: 4px;
         }
 
@@ -570,8 +637,101 @@
             border: 1px solid #fecaca;
         }
 
+        .ai-chatbot-quick-replies {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            padding: 8px 12px 4px;
+            background: var(--ai-chatbot-bg, #f9fafb);
+        }
+
+        .ai-chatbot-quick-reply-btn {
+            background: var(--ai-chatbot-surface, #ffffff);
+            color: var(--ai-chatbot-primary, #111827);
+            border: 1px solid var(--ai-chatbot-border, #e5e7eb);
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .ai-chatbot-quick-reply-btn:hover {
+            background: var(--ai-chatbot-primary, #111827);
+            color: #ffffff;
+        }
+
+        .ai-chatbot-handover-bar {
+            display: flex;
+            gap: 6px;
+            padding: 6px 12px;
+            background: var(--ai-chatbot-surface, #ffffff);
+            border-top: 1px solid var(--ai-chatbot-border, #e5e7eb);
+            flex-wrap: wrap;
+        }
+
+        .ai-chatbot-handover-btn {
+            flex: 1;
+            min-width: 90px;
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--ai-chatbot-border, #e5e7eb);
+            background: var(--ai-chatbot-bg, #f9fafb);
+            color: var(--ai-chatbot-text, #111827);
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            text-align: center;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-family: inherit;
+        }
+
+        .ai-chatbot-feedback-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 6px;
+            padding-top: 4px;
+            border-top: 1px solid rgba(128,128,128,0.14);
+        }
+
+        .ai-chatbot-fb-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            padding: 2px 6px;
+            font-size: 12px;
+            cursor: pointer;
+            opacity: 0.7;
+            color: inherit;
+        }
+
+        .ai-chatbot-fb-btn:hover,
+        .ai-chatbot-fb-btn.active {
+            opacity: 1;
+            border-color: currentColor;
+        }
+
+        .ai-chatbot-window.ai-chatbot-mobile-fullscreen {
+            width: 100vw !important;
+            max-width: 100vw !important;
+            height: 100dvh !important;
+            max-height: 100dvh !important;
+            top: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            border-radius: 0 !important;
+        }
+
         @media (max-width: 480px) {
-            .ai-chatbot-window {
+            .ai-chatbot-window:not(.ai-chatbot-mobile-fullscreen) {
                 right: 10px !important;
                 left: 10px !important;
                 bottom: 82px;
@@ -620,18 +780,41 @@
      * ==========================================
      */
 
+    const proactiveBubble = document.createElement("div");
+    proactiveBubble.className = "ai-chatbot-proactive";
+    proactiveBubble.innerHTML = `<span class="ai-chatbot-proactive-text"></span><button type="button" class="ai-chatbot-proactive-close" aria-label="Dismiss">&times;</button>`;
+    document.body.appendChild(proactiveBubble);
+
     const chatWindow = document.createElement("div");
     chatWindow.className = "ai-chatbot-window";
 
     chatWindow.innerHTML = `
         <div class="ai-chatbot-header">
-            <div class="ai-chatbot-title">AI Assistant</div>
-            <button class="ai-chatbot-close" type="button" aria-label="Close chatbot">${closeSvg}</button>
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <img class="ai-chatbot-avatar" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;display:none;background:#fff;flex-shrink:0;" />
+                <div style="min-width:0;">
+                    <div class="ai-chatbot-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">AI Assistant</div>
+                    <div class="ai-chatbot-online-status" style="font-size:11px;opacity:0.88;display:flex;align-items:center;gap:5px;">
+                        <span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span>
+                        <span class="ai-chatbot-online-text">Online</span>
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;">
+                <button class="ai-chatbot-restart" type="button" title="Restart Chat" aria-label="Restart chat" style="border:none;background:transparent;color:#fff;cursor:pointer;padding:4px 6px;border-radius:6px;font-size:14px;">&#8635;</button>
+                <button class="ai-chatbot-close" type="button" aria-label="Close chatbot">${closeSvg}</button>
+            </div>
         </div>
 
         <div class="ai-chatbot-messages" role="log" aria-live="polite"></div>
 
-        <button type="button" class="ai-chatbot-lead-trigger">Get in Touch</button>
+        <div class="ai-chatbot-quick-replies" style="display:none;"></div>
+
+        <div class="ai-chatbot-handover-bar" style="display:none;">
+            <a class="ai-chatbot-handover-btn ai-chatbot-wa-btn" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">WhatsApp</a>
+            <button type="button" class="ai-chatbot-handover-btn ai-chatbot-callback-btn" style="display:none;">Request Callback</button>
+            <button type="button" class="ai-chatbot-handover-btn ai-chatbot-lead-trigger">Get in Touch</button>
+        </div>
 
         <div class="ai-chatbot-input-area">
             <input
@@ -652,7 +835,7 @@
 
                 <form class="ai-chatbot-lead-form">
                     <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-name">Name *</label>
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-name">Name</label>
                         <input
                             id="ai-chatbot-lead-name"
                             class="ai-chatbot-lead-input"
@@ -661,12 +844,11 @@
                             maxlength="255"
                             autocomplete="name"
                             placeholder="Your name"
-                            required
                         />
                     </div>
 
                     <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-phone">Phone *</label>
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-phone">Phone / WhatsApp</label>
                         <input
                             id="ai-chatbot-lead-phone"
                             class="ai-chatbot-lead-input"
@@ -675,12 +857,11 @@
                             maxlength="50"
                             autocomplete="tel"
                             placeholder="Your phone number"
-                            required
                         />
                     </div>
 
                     <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-email">Email *</label>
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-email">Email</label>
                         <input
                             id="ai-chatbot-lead-email"
                             class="ai-chatbot-lead-input"
@@ -689,19 +870,17 @@
                             maxlength="255"
                             autocomplete="email"
                             placeholder="Your email"
-                            required
                         />
                     </div>
 
-                    <div class="ai-chatbot-lead-field">
-                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-message">Requirement *</label>
+                    <div class="ai-chatbot-lead-field ai-chatbot-lead-msg-wrap">
+                        <label class="ai-chatbot-lead-label" for="ai-chatbot-lead-message">Requirement</label>
                         <textarea
                             id="ai-chatbot-lead-message"
                             class="ai-chatbot-lead-textarea"
                             name="message"
                             maxlength="5000"
                             placeholder="How can we help?"
-                            required
                         ></textarea>
                     </div>
 
@@ -722,21 +901,229 @@
      */
 
     const closeButton = chatWindow.querySelector(".ai-chatbot-close");
+    const restartButton = chatWindow.querySelector(".ai-chatbot-restart");
+    const avatarImg = chatWindow.querySelector(".ai-chatbot-avatar");
+    const onlineStatusEl = chatWindow.querySelector(".ai-chatbot-online-status");
+    const onlineTextEl = chatWindow.querySelector(".ai-chatbot-online-text");
     const messagesContainer = chatWindow.querySelector(".ai-chatbot-messages");
+    const quickRepliesBox = chatWindow.querySelector(".ai-chatbot-quick-replies");
+    const handoverBar = chatWindow.querySelector(".ai-chatbot-handover-bar");
+    const waBtn = chatWindow.querySelector(".ai-chatbot-wa-btn");
+    const callbackBtn = chatWindow.querySelector(".ai-chatbot-callback-btn");
     const input = chatWindow.querySelector(".ai-chatbot-input");
     const sendButton = chatWindow.querySelector(".ai-chatbot-send");
     const leadTrigger = chatWindow.querySelector(".ai-chatbot-lead-trigger");
     const leadView = chatWindow.querySelector(".ai-chatbot-lead-view");
+    const leadHeading = chatWindow.querySelector(".ai-chatbot-lead-heading");
+    const leadDesc = chatWindow.querySelector(".ai-chatbot-lead-description");
     const leadForm = chatWindow.querySelector(".ai-chatbot-lead-form");
     const leadName = chatWindow.querySelector("#ai-chatbot-lead-name");
     const leadPhone = chatWindow.querySelector("#ai-chatbot-lead-phone");
     const leadEmail = chatWindow.querySelector("#ai-chatbot-lead-email");
     const leadMessage = chatWindow.querySelector("#ai-chatbot-lead-message");
+    const leadMsgWrap = chatWindow.querySelector(".ai-chatbot-lead-msg-wrap");
     const leadSubmit = chatWindow.querySelector(".ai-chatbot-lead-submit");
     const leadBack = chatWindow.querySelector(".ai-chatbot-lead-back");
     const leadStatus = chatWindow.querySelector(".ai-chatbot-lead-status");
 
+    let widgetConfig = {};
     let greetingMessageShown = false;
+    let unreadCount = 0;
+    let formMode = "lead"; // "lead" | "prechat" | "callback"
+    let proactiveTimer = null;
+    let visitorData = null;
+    const VISITOR_STORAGE_KEY = "ai_chatbot_visitor_" + botApiKey;
+    const DRAG_STORAGE_KEY = "ai_chatbot_drag_pos_" + botApiKey;
+    const PROACTIVE_STORAGE_KEY = "ai_chatbot_proactive_" + botApiKey;
+    const HISTORY_STORAGE_KEY = "ai_chatbot_history_" + botApiKey;
+
+    try {
+        const savedVisitor = sessionStorage.getItem(VISITOR_STORAGE_KEY);
+        if (savedVisitor) visitorData = JSON.parse(savedVisitor);
+    } catch (_) {}
+
+    function playChime() {
+        if (widgetConfig.sound_enabled === false) return;
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            const ctx = new Ctx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(660, ctx.currentTime);
+            gain.gain.setValueAtTime(0.05, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.19);
+        } catch (_) {}
+    }
+
+    function updateUnreadBadge(count) {
+        unreadCount = Math.max(0, count);
+        let badge = button.querySelector(".ai-chatbot-unread-badge");
+        if (!badge) {
+            badge = document.createElement("span");
+            badge.className = "ai-chatbot-unread-badge";
+            button.appendChild(badge);
+        }
+        if (widgetConfig.unread_badge_enabled !== false && unreadCount > 0 && chatWindow.style.display !== "flex") {
+            badge.textContent = unreadCount > 9 ? "9+" : String(unreadCount);
+            badge.style.display = "inline-flex";
+        } else {
+            badge.style.display = "none";
+        }
+    }
+
+    function resolveThemeVars(cfg) {
+        let mode = cfg.theme_mode || "light";
+        if (mode === "auto") {
+            mode = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+        }
+        const isDark = mode === "dark";
+        const root = document.documentElement.style;
+        const primary = cfg.primary_color || "#111827";
+        root.setProperty("--ai-chatbot-primary", primary);
+        root.setProperty("--ai-chatbot-user-bg", cfg.user_bubble_color || primary);
+        root.setProperty("--ai-chatbot-ai-bg", cfg.ai_bubble_color || (isDark ? "#1f2937" : "#f3f4f6"));
+        root.setProperty("--ai-chatbot-bg", isDark ? "#111827" : "#f9fafb");
+        root.setProperty("--ai-chatbot-surface", isDark ? "#1e293b" : "#ffffff");
+        root.setProperty("--ai-chatbot-text", isDark ? "#f9fafb" : "#111827");
+        root.setProperty("--ai-chatbot-muted", isDark ? "#9ca3af" : "#6b7280");
+        root.setProperty("--ai-chatbot-border", isDark ? "#334155" : "#e5e7eb");
+
+        const fontMap = {
+            inter: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+            poppins: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+            system: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+        };
+        root.setProperty("--ai-chatbot-font", fontMap[cfg.font_family] || fontMap.system);
+
+        const sizeMap = { sm: "13px", md: "14px", lg: "15.5px" };
+        root.setProperty("--ai-chatbot-font-size", sizeMap[cfg.text_size] || "14px");
+        root.setProperty("--ai-chatbot-radius", (Number(cfg.corner_radius ?? 16)) + "px");
+        root.setProperty("--ai-chatbot-z", String(Number(cfg.z_index) || 999999));
+    }
+
+    function positionLauncherAndWindow(cfg) {
+        const isMobile = window.innerWidth <= 640;
+        const visible = isMobile ? (cfg.show_on_mobile !== false) : (cfg.show_on_desktop !== false);
+        if (!visible || cfg.enabled === false) {
+            button.style.display = "none";
+            chatWindow.style.display = "none";
+            proactiveBubble.style.display = "none";
+            return;
+        }
+        if (button.style.display === "none") {
+            button.style.display = "inline-flex";
+        }
+
+        if (isMobile && cfg.mobile_fullscreen !== false) {
+            chatWindow.classList.add("ai-chatbot-mobile-fullscreen");
+        } else {
+            chatWindow.classList.remove("ai-chatbot-mobile-fullscreen");
+        }
+
+        // Reset positioning props before applying anchor/drag
+        ["top", "right", "bottom", "left"].forEach((p) => {
+            button.style[p] = "";
+            chatWindow.style[p] = "";
+            proactiveBubble.style[p] = "";
+        });
+
+        let dragPos = null;
+        if (cfg.draggable_launcher) {
+            try {
+                const raw = sessionStorage.getItem(DRAG_STORAGE_KEY);
+                if (raw) dragPos = JSON.parse(raw);
+            } catch (_) {}
+        }
+
+        if (dragPos && typeof dragPos.x === "number" && typeof dragPos.y === "number") {
+            const clampedX = Math.max(8, Math.min(window.innerWidth - 68, dragPos.x));
+            const clampedY = Math.max(8, Math.min(window.innerHeight - 68, dragPos.y));
+            button.style.left = clampedX + "px";
+            button.style.top = clampedY + "px";
+            button.style.right = "auto";
+            button.style.bottom = "auto";
+            alignWindowNearLauncher(clampedX, clampedY);
+            return;
+        }
+
+        const pos = cfg.position || "bottom-right";
+        const ox = (Number(cfg.offset_x ?? 24)) + (cfg.offset_x_unit === "%" ? "%" : "px");
+        const oy = (Number(cfg.offset_y ?? 24)) + (cfg.offset_y_unit === "%" ? "%" : "px");
+        const isTop = pos.startsWith("top");
+        const isLeft = pos.endsWith("left");
+
+        button.style[isTop ? "top" : "bottom"] = oy;
+        button.style[isLeft ? "left" : "right"] = ox;
+        proactiveBubble.style[isTop ? "top" : "bottom"] = "92px";
+        proactiveBubble.style[isLeft ? "left" : "right"] = ox;
+
+        if (!isMobile || cfg.mobile_fullscreen === false) {
+            chatWindow.style[isTop ? "top" : "bottom"] = "96px";
+            chatWindow.style[isLeft ? "left" : "right"] = ox;
+        }
+    }
+
+    function alignWindowNearLauncher(lx, ly) {
+        if (window.innerWidth <= 640 && widgetConfig.mobile_fullscreen !== false) return;
+        const winW = Math.min(Number(widgetConfig.widget_width) || 360, window.innerWidth - 24);
+        const winH = Math.min(Number(widgetConfig.widget_height) || 520, window.innerHeight - 100);
+        const openLeft = lx + winW > window.innerWidth - 12 ? Math.max(12, lx + 60 - winW) : lx;
+        const openTop = ly - winH - 12 >= 12 ? (ly - winH - 12) : Math.min(window.innerHeight - winH - 12, ly + 72);
+        chatWindow.style.left = openLeft + "px";
+        chatWindow.style.top = openTop + "px";
+        chatWindow.style.right = "auto";
+        chatWindow.style.bottom = "auto";
+    }
+
+    function renderQuickReplies(list) {
+        if (!quickRepliesBox) return;
+        if (!Array.isArray(list) || list.length === 0) {
+            quickRepliesBox.style.display = "none";
+            quickRepliesBox.innerHTML = "";
+            return;
+        }
+        quickRepliesBox.innerHTML = "";
+        list.slice(0, 4).forEach((text) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ai-chatbot-quick-reply-btn";
+            btn.textContent = text;
+            btn.addEventListener("click", () => {
+                quickRepliesBox.style.display = "none";
+                sendMessage(text);
+            });
+            quickRepliesBox.appendChild(btn);
+        });
+        quickRepliesBox.style.display = "flex";
+    }
+
+    function saveHistory(role, text, messageId) {
+        if (widgetConfig.persist_history === false) return;
+        try {
+            const store = widgetConfig.persist_history ? localStorage : sessionStorage;
+            const existing = JSON.parse(store.getItem(HISTORY_STORAGE_KEY) || "[]");
+            existing.push({ role, text, messageId: messageId || null, ts: Date.now() });
+            store.setItem(HISTORY_STORAGE_KEY, JSON.stringify(existing.slice(-50)));
+        } catch (_) {}
+    }
+
+    function restoreHistory() {
+        if (widgetConfig.persist_history === false || messagesContainer.children.length > 0) return;
+        try {
+            const raw = localStorage.getItem(HISTORY_STORAGE_KEY) || sessionStorage.getItem(HISTORY_STORAGE_KEY);
+            const items = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(items) && items.length > 0) {
+                items.forEach((it) => addMessage(it.text, it.role === "user" ? "user" : "bot", null, it.messageId || 0, true));
+                greetingMessageShown = true;
+            }
+        } catch (_) {}
+    }
 
     /*
      * ==========================================
@@ -746,16 +1133,18 @@
 
     function applyWidgetConfig(config) {
         if (!config || !config.success) return;
+        widgetConfig = config;
 
         if (config.enabled === false) {
             button.style.display = "none";
             chatWindow.style.display = "none";
+            proactiveBubble.style.display = "none";
             return;
         }
 
-        // Primary color
+        resolveThemeVars(config);
+
         if (config.primary_color) {
-            document.documentElement.style.setProperty("--ai-chatbot-primary", config.primary_color);
             button.style.backgroundColor = config.primary_color;
             const header = chatWindow.querySelector(".ai-chatbot-header");
             if (header) header.style.backgroundColor = config.primary_color;
@@ -763,13 +1152,23 @@
             if (leadSubmit) leadSubmit.style.backgroundColor = config.primary_color;
         }
 
-        // Position
-        if (config.position === "left") {
-            button.classList.add("ai-chatbot-position-left");
-            chatWindow.classList.add("ai-chatbot-position-left");
-        } else {
-            button.classList.remove("ai-chatbot-position-left");
-            chatWindow.classList.remove("ai-chatbot-position-left");
+        // Avatar & Online Status
+        if (avatarImg) {
+            if (config.avatar_url) {
+                avatarImg.src = config.avatar_url;
+                avatarImg.style.display = "block";
+            } else {
+                avatarImg.style.display = "none";
+            }
+        }
+        if (onlineStatusEl) {
+            onlineStatusEl.style.display = config.show_online_status === false ? "none" : "flex";
+        }
+        if (onlineTextEl) {
+            onlineTextEl.textContent = config.online_status_text || "Online";
+        }
+        if (restartButton) {
+            restartButton.style.display = config.allow_restart_chat === false ? "none" : "inline-flex";
         }
 
         // Title / Agent Name
@@ -778,7 +1177,7 @@
             if (titleEl) titleEl.textContent = config.agent_name;
         }
 
-        // Launcher text
+        // Launcher text + preserve unread badge
         if (config.launcher_text) {
             button.innerHTML = `<span style="display:inline-flex;align-items:center;">${launcherSvg}</span><span style="font-size:14px; font-weight:600; margin-left:6px;">${escapeHtml(config.launcher_text)}</span>`;
             button.style.width = "auto";
@@ -790,33 +1189,71 @@
             button.style.borderRadius = "50%";
             button.style.padding = "0";
         }
+        updateUnreadBadge(unreadCount);
 
         // Dimensions (Width & Height)
-        if (config.widget_width || config.widget_height) {
-            let width = Number(config.widget_width) || 360;
-            let height = Number(config.widget_height) || 520;
-            if (width < 280) width = 280;
-            if (width > 600) width = 600;
-            if (height < 400) height = 400;
-            if (height > 800) height = 800;
-
-            document.documentElement.style.setProperty("--ai-chatbot-width", width + "px");
-            document.documentElement.style.setProperty("--ai-chatbot-height", height + "px");
-
-            if (chatWindow) {
-                chatWindow.style.setProperty("--ai-chatbot-width", width + "px");
-                chatWindow.style.setProperty("--ai-chatbot-height", height + "px");
-                if (window.innerWidth > 480) {
-                    chatWindow.style.width = width + "px";
-                    chatWindow.style.height = height + "px";
-                }
+        let width = Math.max(280, Math.min(600, Number(config.widget_width) || 360));
+        let height = Math.max(400, Math.min(800, Number(config.widget_height) || 520));
+        document.documentElement.style.setProperty("--ai-chatbot-width", width + "px");
+        document.documentElement.style.setProperty("--ai-chatbot-height", height + "px");
+        if (chatWindow) {
+            chatWindow.style.setProperty("--ai-chatbot-width", width + "px");
+            chatWindow.style.setProperty("--ai-chatbot-height", height + "px");
+            if (window.innerWidth > 640) {
+                chatWindow.style.width = width + "px";
+                chatWindow.style.height = height + "px";
             }
         }
 
-        // Greeting message
+        positionLauncherAndWindow(config);
+
+        // Handover bar (WhatsApp, Callback, Lead Form)
+        if (handoverBar) {
+            const hasWa = Boolean(config.whatsapp_enabled && config.whatsapp_number);
+            const hasCb = Boolean(config.callback_enabled);
+            if (waBtn) {
+                waBtn.style.display = hasWa ? "inline-flex" : "none";
+                if (hasWa) waBtn.href = "https://wa.me/" + encodeURIComponent(String(config.whatsapp_number).replace(/[^0-9]/g, ""));
+            }
+            if (callbackBtn) {
+                callbackBtn.style.display = hasCb ? "inline-flex" : "none";
+            }
+            handoverBar.style.display = "flex";
+        }
+
+        restoreHistory();
+
+        // Greeting & Quick Replies
         if (config.greeting_message && !greetingMessageShown && messagesContainer.children.length === 0) {
-            addMessage(sanitizeGreeting(config.greeting_message), "bot");
+            addMessage(sanitizeGreeting(config.greeting_message), "bot", null, 0, true);
             greetingMessageShown = true;
+        }
+        if (messagesContainer.children.length <= 1) {
+            renderQuickReplies(config.quick_replies || []);
+        }
+
+        // Default open state
+        if (config.default_state === "open" && chatWindow.style.display !== "flex") {
+            openChatWindow();
+        }
+
+        // Proactive greeting (once per session)
+        if (proactiveTimer) clearTimeout(proactiveTimer);
+        if (config.proactive_greeting_enabled && chatWindow.style.display !== "flex") {
+            let alreadyShown = false;
+            try { alreadyShown = sessionStorage.getItem(PROACTIVE_STORAGE_KEY) === "1"; } catch (_) {}
+            if (!alreadyShown) {
+                const delayMs = Math.max(0, Number(config.proactive_greeting_delay ?? 5)) * 1000;
+                proactiveTimer = setTimeout(() => {
+                    if (chatWindow.style.display === "flex") return;
+                    const txtEl = proactiveBubble.querySelector(".ai-chatbot-proactive-text");
+                    if (txtEl) txtEl.textContent = config.proactive_greeting_text || "Hi there! Need any help?";
+                    proactiveBubble.style.display = "block";
+                    updateUnreadBadge(unreadCount + 1);
+                    playChime();
+                    try { sessionStorage.setItem(PROACTIVE_STORAGE_KEY, "1"); } catch (_) {}
+                }, delayMs);
+            }
         }
     }
 
@@ -933,51 +1370,207 @@
 
     /*
      * ==========================================
-     * OPEN / CLOSE
+     * OPEN / CLOSE & DRAGGABLE LAUNCHER (5px THRESHOLD)
      * ==========================================
      */
 
-    button.addEventListener("click", function () {
+    function openChatWindow() {
+        proactiveBubble.style.display = "none";
         chatWindow.style.display = "flex";
-        input.focus();
+        updateUnreadBadge(0);
+        if (widgetConfig.prechat_enabled && !visitorData) {
+            showLeadView("prechat");
+        } else {
+            showChatView();
+        }
         pollLiveMessages();
         if (!livePollingInterval) {
-            livePollingInterval = setInterval(pollLiveMessages, 3000);
+            livePollingInterval = setInterval(pollLiveMessages, 8000);
         }
-    });
+    }
 
-    closeButton.addEventListener("click", function () {
+    function closeChatWindow() {
         chatWindow.style.display = "none";
         if (livePollingInterval) {
             clearInterval(livePollingInterval);
             livePollingInterval = null;
         }
+    }
+
+    let dragState = null;
+    let suppressNextClick = false;
+
+    button.addEventListener("pointerdown", function (e) {
+        if (!widgetConfig.draggable_launcher) return;
+        const rect = button.getBoundingClientRect();
+        dragState = {
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: rect.left,
+            origTop: rect.top,
+            dragging: false,
+            pointerId: e.pointerId
+        };
+        try { button.setPointerCapture(e.pointerId); } catch (_) {}
     });
+
+    button.addEventListener("pointermove", function (e) {
+        if (!dragState) return;
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+        if (!dragState.dragging && Math.hypot(dx, dy) > 5) {
+            dragState.dragging = true;
+            suppressNextClick = true;
+        }
+        if (dragState.dragging) {
+            const nx = Math.max(8, Math.min(window.innerWidth - 68, dragState.origLeft + dx));
+            const ny = Math.max(8, Math.min(window.innerHeight - 68, dragState.origTop + dy));
+            button.style.left = nx + "px";
+            button.style.top = ny + "px";
+            button.style.right = "auto";
+            button.style.bottom = "auto";
+            alignWindowNearLauncher(nx, ny);
+        }
+    });
+
+    button.addEventListener("pointerup", function () {
+        if (dragState && dragState.dragging) {
+            const rect = button.getBoundingClientRect();
+            try {
+                sessionStorage.setItem(DRAG_STORAGE_KEY, JSON.stringify({ x: Math.round(rect.left), y: Math.round(rect.top) }));
+            } catch (_) {}
+        }
+        dragState = null;
+    });
+
+    button.addEventListener("click", function () {
+        if (suppressNextClick) {
+            suppressNextClick = false;
+            return;
+        }
+        if (chatWindow.style.display === "flex") {
+            closeChatWindow();
+        } else {
+            openChatWindow();
+        }
+    });
+
+    proactiveBubble.addEventListener("click", function (e) {
+        if (e.target && e.target.classList.contains("ai-chatbot-proactive-close")) {
+            proactiveBubble.style.display = "none";
+            return;
+        }
+        openChatWindow();
+    });
+
+    closeButton.addEventListener("click", closeChatWindow);
+
+    if (restartButton) {
+        restartButton.addEventListener("click", function () {
+            if (isStreaming && activeAbortController) {
+                activeAbortController.abort("user_stop");
+            }
+            try {
+                localStorage.removeItem(HISTORY_STORAGE_KEY);
+                sessionStorage.removeItem(HISTORY_STORAGE_KEY);
+                const newSess = crypto.randomUUID();
+                localStorage.setItem(STORAGE_KEY, newSess);
+            } catch (_) {}
+            messagesContainer.innerHTML = "";
+            greetingMessageShown = false;
+            lastPolledMessageId = 0;
+            if (widgetConfig.greeting_message) {
+                addMessage(sanitizeGreeting(widgetConfig.greeting_message), "bot", null, 0, true);
+                greetingMessageShown = true;
+            }
+            renderQuickReplies(widgetConfig.quick_replies || []);
+        });
+    }
 
     /*
      * ==========================================
-     * CHAT / LEAD VIEW
+     * CHAT / LEAD / PRE-CHAT / CALLBACK VIEW
      * ==========================================
      */
 
-    function showLeadView() {
+    function showLeadView(mode) {
+        formMode = mode || "lead";
         messagesContainer.style.display = "none";
-        leadTrigger.style.display = "none";
+        if (quickRepliesBox) quickRepliesBox.style.display = "none";
+        if (handoverBar) handoverBar.style.display = "none";
 
         const inputArea = chatWindow.querySelector(".ai-chatbot-input-area");
         if (inputArea) inputArea.style.display = "none";
+
+        const fields = Array.isArray(widgetConfig.prechat_fields) ? widgetConfig.prechat_fields : ["name", "email"];
+        const nameWrap = leadName ? leadName.closest(".ai-chatbot-lead-field") : null;
+        const phoneWrap = leadPhone ? leadPhone.closest(".ai-chatbot-lead-field") : null;
+        const emailWrap = leadEmail ? leadEmail.closest(".ai-chatbot-lead-field") : null;
+
+        if (formMode === "prechat") {
+            if (leadHeading) leadHeading.textContent = "Welcome! Introduce yourself";
+            if (leadDesc) leadDesc.textContent = "Share your contact info so our AI & team can assist you better.";
+            if (nameWrap) nameWrap.style.display = fields.includes("name") ? "flex" : "none";
+            if (phoneWrap) phoneWrap.style.display = fields.includes("phone") ? "flex" : "none";
+            if (emailWrap) emailWrap.style.display = fields.includes("email") ? "flex" : "none";
+            if (leadMsgWrap) leadMsgWrap.style.display = "none";
+            if (leadName) leadName.required = fields.includes("name") && widgetConfig.prechat_mode === "required";
+            if (leadPhone) leadPhone.required = fields.includes("phone") && widgetConfig.prechat_mode === "required";
+            if (leadEmail) leadEmail.required = fields.includes("email") && widgetConfig.prechat_mode === "required";
+            if (leadMessage) leadMessage.required = false;
+            if (leadSubmit) leadSubmit.textContent = "Start Chat";
+            if (leadBack) {
+                leadBack.style.display = widgetConfig.prechat_mode === "required" ? "none" : "block";
+                leadBack.textContent = "Skip for now →";
+            }
+        } else if (formMode === "callback") {
+            if (leadHeading) leadHeading.textContent = "Request a Callback";
+            if (leadDesc) leadDesc.textContent = "Leave your phone number and our team will call you back shortly.";
+            if (nameWrap) nameWrap.style.display = "flex";
+            if (phoneWrap) phoneWrap.style.display = "flex";
+            if (emailWrap) emailWrap.style.display = "none";
+            if (leadMsgWrap) leadMsgWrap.style.display = "flex";
+            if (leadName) leadName.required = true;
+            if (leadPhone) leadPhone.required = true;
+            if (leadEmail) leadEmail.required = false;
+            if (leadMessage) leadMessage.required = false;
+            if (leadSubmit) leadSubmit.textContent = "Request Callback";
+            if (leadBack) {
+                leadBack.style.display = "block";
+                leadBack.textContent = "← Back to Chat";
+            }
+        } else {
+            if (leadHeading) leadHeading.textContent = "Get in Touch";
+            if (leadDesc) leadDesc.textContent = "Share your details and requirement. Our team will get back to you.";
+            if (nameWrap) nameWrap.style.display = "flex";
+            if (phoneWrap) phoneWrap.style.display = "flex";
+            if (emailWrap) emailWrap.style.display = "flex";
+            if (leadMsgWrap) leadMsgWrap.style.display = "flex";
+            if (leadName) leadName.required = true;
+            if (leadPhone) leadPhone.required = true;
+            if (leadEmail) leadEmail.required = true;
+            if (leadMessage) leadMessage.required = true;
+            if (leadSubmit) leadSubmit.textContent = "Submit Request";
+            if (leadBack) {
+                leadBack.style.display = "block";
+                leadBack.textContent = "← Back to Chat";
+            }
+        }
 
         leadView.style.display = "flex";
         leadStatus.className = "ai-chatbot-lead-status";
         leadStatus.textContent = "";
 
-        leadName.focus();
+        if (leadName && (!nameWrap || nameWrap.style.display !== "none")) leadName.focus();
     }
 
     function showChatView() {
         leadView.style.display = "none";
         messagesContainer.style.display = "block";
-        leadTrigger.style.display = "block";
+        if (handoverBar) handoverBar.style.display = "flex";
+        if (quickRepliesBox && messagesContainer.children.length <= 1 && Array.isArray(widgetConfig.quick_replies) && widgetConfig.quick_replies.length > 0) {
+            quickRepliesBox.style.display = "flex";
+        }
 
         const inputArea = chatWindow.querySelector(".ai-chatbot-input-area");
         if (inputArea) inputArea.style.display = "flex";
@@ -985,7 +1578,8 @@
         input.focus();
     }
 
-    leadTrigger.addEventListener("click", showLeadView);
+    leadTrigger.addEventListener("click", () => showLeadView("lead"));
+    if (callbackBtn) callbackBtn.addEventListener("click", () => showLeadView("callback"));
     leadBack.addEventListener("click", showChatView);
 
     /*
@@ -1007,6 +1601,8 @@
 
     let lastPolledMessageId = 0;
     let livePollingInterval = null;
+    let pollBackoffUntil = 0;
+    let pollDelayMs = 8000;
 
     function pingPresence() {
         try {
@@ -1024,11 +1620,18 @@
     }
 
     async function pollLiveMessages() {
-        if (!chatWindow || chatWindow.style.display !== "flex") return;
+        if (!chatWindow || chatWindow.style.display !== "flex" || isStreaming) return;
+        if (Date.now() < pollBackoffUntil) return;
         try {
             const url = `${MESSAGES_API_URL}?key=${encodeURIComponent(botApiKey)}&session_id=${encodeURIComponent(sessionId)}&after_id=${lastPolledMessageId}`;
             const res = await fetch(url);
+            if (res.status === 429) {
+                pollDelayMs = Math.min(60000, pollDelayMs * 2);
+                pollBackoffUntil = Date.now() + pollDelayMs;
+                return;
+            }
             if (!res.ok) return;
+            pollDelayMs = 8000;
             const data = await res.json();
             if (data && data.success && Array.isArray(data.messages)) {
                 for (const msg of data.messages) {
@@ -1053,18 +1656,69 @@
      * ==========================================
      */
 
-    function addMessage(text, type, authorName) {
+    function attachFeedbackControls(bubbleEl, messageId) {
+        if (!widgetConfig.feedback_enabled || !messageId || messageId <= 0) return;
+        if (bubbleEl.querySelector(".ai-chatbot-feedback-row")) return;
+        const row = document.createElement("div");
+        row.className = "ai-chatbot-feedback-row";
+
+        const upBtn = document.createElement("button");
+        upBtn.type = "button";
+        upBtn.className = "ai-chatbot-fb-btn";
+        upBtn.textContent = "👍";
+        upBtn.title = "Helpful";
+
+        const downBtn = document.createElement("button");
+        downBtn.type = "button";
+        downBtn.className = "ai-chatbot-fb-btn";
+        downBtn.textContent = "👎";
+        downBtn.title = "Not helpful";
+
+        async function sendFeedback(rating) {
+            upBtn.disabled = true;
+            downBtn.disabled = true;
+            upBtn.classList.toggle("active", rating === "up");
+            downBtn.classList.toggle("active", rating === "down");
+            try {
+                await fetch(FEEDBACK_API_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        api_key: botApiKey,
+                        session_id: sessionId,
+                        message_id: messageId,
+                        rating: rating
+                    })
+                });
+            } catch (_) {}
+        }
+
+        upBtn.addEventListener("click", () => sendFeedback("up"));
+        downBtn.addEventListener("click", () => sendFeedback("down"));
+        row.appendChild(upBtn);
+        row.appendChild(downBtn);
+        bubbleEl.appendChild(row);
+    }
+
+    function addMessage(text, type, authorName, messageId, skipHistory) {
         const message = document.createElement("div");
         if (type === "user") {
             message.className = "ai-chatbot-message ai-chatbot-user";
             message.textContent = text;
+            if (!skipHistory) saveHistory("user", text, null);
         } else if (type === "agent") {
             message.className = "ai-chatbot-message ai-chatbot-bot ai-chatbot-agent";
             const badge = `<div style="font-size:10px;font-weight:700;color:#4f46e5;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#10b981;"></span> ${escapeHtml(authorName || "Live Agent")}</div>`;
             message.innerHTML = badge + renderMarkdown(text);
+            if (chatWindow.style.display !== "flex") {
+                updateUnreadBadge(unreadCount + 1);
+                playChime();
+            }
         } else {
             message.className = "ai-chatbot-message ai-chatbot-bot";
             message.innerHTML = renderMarkdown(text);
+            if (!skipHistory && text) saveHistory("bot", text, messageId);
+            if (messageId) attachFeedbackControls(message, messageId);
         }
 
         messagesContainer.appendChild(message);
@@ -1176,13 +1830,14 @@
         const abortSignal = activeAbortController.signal;
 
         // Dynamic activity-based timeout:
-        // Initial connection / TTFT timeout: 45s (handles cold-start / heavy prompt evaluation)
-        // Inactivity timeout: 20s between subsequent chunks once streaming begins
+        // Initial connection / TTFT timeout: 90s (handles cold-start / prompt evaluation on CPU)
+        // Inactivity timeout: 45s between subsequent tokens once streaming begins
+        let hasReceivedToken = false;
         let timeoutId = setTimeout(function () {
             if (isStreaming && activeAbortController) {
                 activeAbortController.abort("timeout");
             }
-        }, 45000);
+        }, 90000);
 
         function resetActivityTimeout(ms) {
             clearTimeout(timeoutId);
@@ -1190,7 +1845,7 @@
                 if (isStreaming && activeAbortController) {
                     activeAbortController.abort("timeout");
                 }
-            }, ms || 20000);
+            }, ms || 45000);
         }
 
         let botMessage = null;
@@ -1221,7 +1876,8 @@
                 body: JSON.stringify({
                     api_key: botApiKey,
                     session_id: sessionId,
-                    message: message
+                    message: message,
+                    visitor: visitorData
                 }),
                 signal: abortSignal
             });
@@ -1254,7 +1910,7 @@
                     break;
                 }
 
-                resetActivityTimeout(20000);
+                resetActivityTimeout(hasReceivedToken ? 45000 : 90000);
 
                 buffer += decoder.decode(value, { stream: true });
                 const events = buffer.split("\n\n");
@@ -1298,6 +1954,8 @@
 
                         // Token event: on FIRST token, swap typing indicator for the real bubble
                         if (data.type === "token") {
+                            hasReceivedToken = true;
+                            resetActivityTimeout(45000);
                             clearTimeout(timer1);
                             clearTimeout(timer2);
 
@@ -1311,6 +1969,20 @@
 
                             accumulatedText += data.content;
                             scheduleRender();
+                        }
+
+                        if (data.type === "done") {
+                            if (botMessage && accumulatedText) {
+                                botMessage.innerHTML = renderMarkdown(accumulatedText);
+                                saveHistory("bot", accumulatedText, data.message_id || 0);
+                                if (data.message_id) {
+                                    attachFeedbackControls(botMessage, Number(data.message_id));
+                                }
+                                playChime();
+                                if (chatWindow.style.display !== "flex") {
+                                    updateUnreadBadge(unreadCount + 1);
+                                }
+                            }
                         }
 
                         if (data.type === "error") {
@@ -1419,8 +2091,8 @@
                     name: name,
                     phone: phone,
                     email: email,
-                    message: message,
-                    source: "widget",
+                    message: message || (formMode === "prechat" ? "Pre-chat visitor details" : "Callback request"),
+                    source: formMode === "callback" ? "widget_callback" : (formMode === "prechat" ? "widget_prechat" : "widget"),
                     page_url: window.location.href
                 })
             });
@@ -1434,6 +2106,15 @@
 
             if (!response.ok || !data || !data.success) {
                 throw new Error((data && data.error) || "Unable to submit your request.");
+            }
+
+            visitorData = { name, phone, email };
+            try { sessionStorage.setItem(VISITOR_STORAGE_KEY, JSON.stringify(visitorData)); } catch (_) {}
+
+            if (formMode === "prechat") {
+                leadForm.reset();
+                showChatView();
+                return;
             }
 
             showLeadStatus("Thank you! Your request has been submitted successfully.", "success");

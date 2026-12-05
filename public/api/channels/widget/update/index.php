@@ -54,68 +54,17 @@ try {
     $organizationId = SaaSAuth::organizationId();
     SubscriptionEntitlementService::enforceFeatureAccess($db, $organizationId, 'widget_customization');
 
-    // Input sanitization & validation
-    $enabled = isset($input['enabled']) ? (bool)$input['enabled'] : true;
-    $primaryColor = trim((string)($input['primary_color'] ?? '#111827'));
-    $position = strtolower(trim((string)($input['position'] ?? 'right')));
-    $launcherText = trim((string)($input['launcher_text'] ?? ''));
-    $greetingMessage = trim((string)($input['greeting_message'] ?? ''));
-    $agentName = trim((string)($input['agent_name'] ?? ''));
-    $avatarUrl = trim((string)($input['avatar_url'] ?? ''));
+    // Input sanitization & validation via WidgetSettingsService
+    $stmtBotName = $db->prepare('SELECT name, welcome_message FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');
+    $stmtBotName->execute([$botId, $organizationId]);
+    $botMeta = $stmtBotName->fetch(PDO::FETCH_ASSOC) ?: [];
 
-    // Validate color hex
-    if (!preg_match('/^#(?:[0-9a-fA-F]{3}){1,2}$/', $primaryColor)) {
-        $primaryColor = '#111827';
-    }
-
-    // Validate position
-    if (!in_array($position, ['right', 'left'], true)) {
-        $position = 'right';
-    }
-
-    // Truncate lengths
-    if (mb_strlen($launcherText) > 50) {
-        $launcherText = mb_substr($launcherText, 0, 50);
-    }
-
-    if (mb_strlen($greetingMessage) > 1000) {
-        $greetingMessage = mb_substr($greetingMessage, 0, 1000);
-    }
-
-    if (mb_strlen($agentName) > 100) {
-        $agentName = mb_substr($agentName, 0, 100);
-    }
-
-    if (mb_strlen($avatarUrl) > 500) {
-        $avatarUrl = mb_substr($avatarUrl, 0, 500);
-    }
-
-    // Validate widget dimensions (Width: 280-600, Height: 400-800)
-    $widgetWidth = isset($input['widget_width']) ? (int)$input['widget_width'] : 360;
-    if ($widgetWidth < 280) {
-        $widgetWidth = 280;
-    } elseif ($widgetWidth > 600) {
-        $widgetWidth = 600;
-    }
-
-    $widgetHeight = isset($input['widget_height']) ? (int)$input['widget_height'] : 520;
-    if ($widgetHeight < 400) {
-        $widgetHeight = 400;
-    } elseif ($widgetHeight > 800) {
-        $widgetHeight = 800;
-    }
-
-    $widgetSettings = [
-        'enabled' => $enabled,
-        'primary_color' => $primaryColor,
-        'position' => $position,
-        'launcher_text' => $launcherText,
-        'greeting_message' => $greetingMessage,
-        'agent_name' => $agentName,
-        'avatar_url' => $avatarUrl,
-        'widget_width' => $widgetWidth,
-        'widget_height' => $widgetHeight
-    ];
+    $widgetSettings = \App\Services\WidgetSettingsService::normalize(
+        $input,
+        (string) ($botMeta['name'] ?? 'AI Assistant'),
+        (string) ($botMeta['welcome_message'] ?? '')
+    );
+    $greetingMessage = $widgetSettings['greeting_message'];
 
     $encodedSettings = json_encode($widgetSettings);
 

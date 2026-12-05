@@ -126,6 +126,8 @@ try {
             c.contact_id,
             c.title,
             c.status,
+            c.has_negative_feedback,
+            c.negative_feedback_count,
             c.assigned_user_id,
             u.name AS assigned_user_name,
             CASE 
@@ -215,6 +217,8 @@ try {
             ct.phone,
             c.title,
             c.status,
+            c.has_negative_feedback,
+            c.negative_feedback_count,
             c.assigned_user_id,
             u.name,
             lead_sub.id,

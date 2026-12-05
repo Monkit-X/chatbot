@@ -144,7 +144,7 @@ try {
     WidgetSecurity::enforceCorsAndOrigin($pdo, $botId, 'POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 
     $stmt = $pdo->prepare(
-        'SELECT id, organization_id, system_prompt
+        'SELECT id, organization_id, system_prompt, model, language, COALESCE(kb_only_mode, 1) AS kb_only_mode
          FROM bots
          WHERE id = ?
          AND status = "active"
@@ -265,37 +265,81 @@ try {
 
     /*
     |--------------------------------------------------------------------------
-    | Build Ollama messages
+    | Retrieve Knowledge Base Context (Hybrid RAG) & Enforce KB-Only Mode
     |--------------------------------------------------------------------------
     */
 
-    $messages = [];
+    require_once __DIR__ . '/../../app/Services/RAGService.php';
+    require_once __DIR__ . '/../../app/Services/OllamaService.php';
 
-    if (!empty($bot['system_prompt'])) {
+    $ragContext = '';
+    $sources = [];
+    $kbOnlyMode = isset($bot['kb_only_mode'])
+        ? ((int) $bot['kb_only_mode'] === 1)
+        : \App\Services\SystemSettingsService::getBoolean('kb_only_mode', true);
+
+    try {
+        $docCheck = $pdo->prepare('SELECT 1 FROM documents WHERE bot_id = ? AND status IN ("INDEXED", "ready") LIMIT 1');
+        $docCheck->execute([$botId]);
+        if ($docCheck->fetchColumn()) {
+            $rag = new RAGService();
+            $retrievedDocs = $rag->retrieve($message, $botId, null, $botOrgId, $history);
+            $ragContext = $rag->buildContext($retrievedDocs);
+            $sources = $rag->getSources($retrievedDocs);
+        }
+    } catch (Throwable $ragError) {
+        $ragContext = '';
+        $sources = [];
+    }
+
+    if ($kbOnlyMode && $ragContext === '') {
+        $reply = "I couldn't find this information in the provided Knowledge Base.";
+    } else {
+        $messages = [];
+        $systemPrompt = trim((string) ($bot['system_prompt'] ?? ''));
+        if ($systemPrompt === '') {
+            $systemPrompt = 'You are a professional, helpful customer support AI assistant.';
+        }
+
+        $botLanguage = trim((string) ($bot['language'] ?? 'English'));
+        if ($botLanguage !== '' && strtolower($botLanguage) !== 'english') {
+            $systemPrompt .= "\n\nLanguage Instruction: Respond primarily in {$botLanguage} unless the user explicitly writes and requests another language.";
+        }
+
+        if ($ragContext !== '') {
+            if ($kbOnlyMode) {
+                $systemPrompt .= "\n\nSTRICT KNOWLEDGE BASE RULES:\n" .
+                    "1. Treat the KNOWLEDGE BASE CONTEXT below as your ONLY authoritative source of truth.\n" .
+                    "2. Answer ONLY using facts, numbers, dates, prices, and policies explicitly stated in the context.\n" .
+                    "3. Do NOT use outside or general training knowledge, and do NOT guess, assume, or invent missing details.\n" .
+                    "4. When helpful, mention the source document title shown in [Source: ...].\n" .
+                    "5. If the context does not contain enough information to answer, reply exactly: \"I couldn't find this information in the provided Knowledge Base.\"\n\n" .
+                    "KNOWLEDGE BASE CONTEXT:\n" . $ragContext;
+            } else {
+                $systemPrompt .= "\n\nKNOWLEDGE BASE CONTEXT (PRIMARY SOURCE):\n" .
+                    $ragContext . "\n\n" .
+                    "Prioritize the Knowledge Base context above when answering. Preserve exact facts, numbers, and policies from the sources.";
+            }
+        } else {
+            $systemPrompt .= "\n\nNote: No matching documents were found in the knowledge base. Do NOT guess or invent company-specific policies, prices, or facts.";
+        }
 
         $messages[] = [
             'role' => 'system',
-            'content' => $bot['system_prompt']
+            'content' => $systemPrompt
         ];
+
+        foreach ($history as $item) {
+            $messages[] = [
+                'role' => $item['role'],
+                'content' => $item['content']
+            ];
+        }
+
+        $botModel = !empty($bot['model']) ? (string) $bot['model'] : null;
+        $ollama = new OllamaService($botModel);
+        $reply = $ollama->chat($messages, null, $kbOnlyMode ? ['temperature' => 0.1] : []);
     }
-
-    foreach ($history as $item) {
-
-        $messages[] = [
-            'role' => $item['role'],
-            'content' => $item['content']
-        ];
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Ask Ollama
-    |--------------------------------------------------------------------------
-    */
-
-    $ollama = new OllamaService();
-
-    $reply = $ollama->chat($messages);
 
     /*
     |--------------------------------------------------------------------------
@@ -340,7 +384,8 @@ try {
         'success' => true,
         'session_id' => $sessionId,
         'conversation_id' => $conversationId,
-        'message' => $reply
+        'message' => $reply,
+        'sources' => $sources
     ]);
 
 } catch (Throwable $e) {

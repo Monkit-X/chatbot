@@ -334,6 +334,9 @@
         }
 
         // Form Fields
+        if (window.WidgetCustomizer && typeof window.WidgetCustomizer.populate === 'function') {
+            window.WidgetCustomizer.populate(settings);
+        }
         const enabledToggle = document.getElementById('widgetEnabledToggle');
         const agentNameInput = document.getElementById('widgetAgentName');
         const colorPicker = document.getElementById('widgetPrimaryColorPicker');
@@ -763,12 +766,17 @@
         const safeWidth = Math.max(280, Math.min(600, widgetWidth));
         const safeHeight = Math.max(400, Math.min(800, widgetHeight));
 
+        const extraPayload = (window.WidgetCustomizer && typeof window.WidgetCustomizer.getPayload === 'function')
+            ? window.WidgetCustomizer.getPayload()
+            : {};
+
         const payload = {
+            ...extraPayload,
             bot_id: botId,
             enabled,
             agent_name: agentName,
             primary_color: primaryColor,
-            position,
+            position: extraPayload.position || position,
             launcher_text: launcherText,
             greeting_message: greetingMessage,
             widget_width: safeWidth,

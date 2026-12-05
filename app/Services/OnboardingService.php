@@ -823,6 +823,7 @@ class OnboardingService
         }
 
         // Delete from database
+        $pdo->prepare('DELETE FROM document_chunks WHERE document_id = :id')->execute([':id' => $documentId]);
         $delStmt = $pdo->prepare('DELETE FROM documents WHERE id = :id');
         $delStmt->execute([':id' => $documentId]);
 

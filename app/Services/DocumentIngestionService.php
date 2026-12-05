@@ -46,6 +46,33 @@ class DocumentIngestionService
         }
 
         /*
+         * Extract document text.
+         */
+        $text = $this->extractText(
+            $filePath,
+            $fileType
+        );
+
+        $contentHash = hash('sha256', trim($text));
+        $pdo = \App\Database\Database::getConnection();
+
+        // Check if extracted content is unchanged and already indexed — skip redundant re-embedding
+        $docMetaStmt = $pdo->prepare('SELECT name, content_hash, chunk_count FROM documents WHERE id = ? AND bot_id = ? LIMIT 1');
+        $docMetaStmt->execute([$documentId, $botId]);
+        $docMeta = $docMetaStmt->fetch(\PDO::FETCH_ASSOC);
+
+        if (
+            $docMeta &&
+            !empty($docMeta['content_hash']) &&
+            $docMeta['content_hash'] === $contentHash &&
+            (int) ($docMeta['chunk_count'] ?? 0) > 0
+        ) {
+            return (int) $docMeta['chunk_count'];
+        }
+
+        $docTitle = trim((string) ($docMeta['name'] ?? '')) ?: basename($filePath);
+
+        /*
          * Remove previously indexed chunks for this
          * document before re-indexing.
          */
@@ -53,14 +80,8 @@ class DocumentIngestionService
             $botId,
             $documentId
         );
-
-        /*
-         * Extract document text.
-         */
-        $text = $this->extractText(
-            $filePath,
-            $fileType
-        );
+        $delChunks = $pdo->prepare('DELETE FROM document_chunks WHERE document_id = ?');
+        $delChunks->execute([$documentId]);
 
         /*
          * Split document into chunks.
@@ -73,49 +94,53 @@ class DocumentIngestionService
             );
         }
 
-        $indexedCount = 0;
+        /*
+         * Batch-generate embeddings for all chunks.
+         */
+        $vectors = $this->embeddingService->embedBatch($chunks);
+
+        $points = [];
+        $insertStmt = $pdo->prepare(
+            'INSERT INTO document_chunks (organization_id, bot_id, document_id, chunk_index, document_title, chunk_text)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        $orgIdVal = ($organizationId !== null && $organizationId > 0) ? $organizationId : 1;
 
         foreach ($chunks as $index => $chunk) {
-
-            /*
-             * Generate embedding.
-             */
-            $vector =
-                $this->embeddingService->embed($chunk);
-
-            /*
-             * Deterministic point ID.
-             *
-             * Same bot + document + chunk always
-             * generates the same UUID.
-             */
-            $pointId = $this->generatePointId(
-                $botId,
-                $documentId,
-                $index
-            );
+            $pointId = $this->generatePointId($botId, $documentId, $index);
 
             $payload = [
                 'bot_id' => $botId,
                 'document_id' => $documentId,
                 'chunk_id' => $index,
+                'document_title' => $docTitle,
                 'text' => $chunk
             ];
             if ($organizationId !== null && $organizationId > 0) {
                 $payload['organization_id'] = $organizationId;
             }
 
-            /*
-             * Store vector + metadata in Qdrant.
-             */
-            $this->qdrantService->upsert(
-                $pointId,
-                $vector,
-                $payload
-            );
+            $points[] = [
+                'id' => $pointId,
+                'vector' => $vectors[$index],
+                'payload' => $payload,
+            ];
 
-            $indexedCount++;
+            $insertStmt->execute([
+                $orgIdVal,
+                $botId,
+                $documentId,
+                $index,
+                mb_substr($docTitle, 0, 255),
+                $chunk,
+            ]);
         }
+
+        $this->qdrantService->upsertBatch($points);
+        $indexedCount = count($points);
+
+        $updMeta = $pdo->prepare('UPDATE documents SET content_hash = ?, chunk_count = ? WHERE id = ?');
+        $updMeta->execute([$contentHash, $indexedCount, $documentId]);
 
         return $indexedCount;
     }

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: public, max-age=60');
+header('Cache-Control: no-cache, must-revalidate');
 
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
@@ -11,13 +11,14 @@ use App\Database\Database;
 use App\Security\RateLimiter;
 use App\Security\WidgetSecurity;
 use App\Services\SystemSettingsService;
+use App\Services\WidgetSettingsService;
 
 WidgetSecurity::handlePreflight('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 WidgetSecurity::emitPermittedOriginOnError('GET, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
 SystemSettingsService::enforceMaintenance(false);
 
 try {
-    RateLimiter::enforce('widget_config:' . RateLimiter::getClientIp(), RateLimiter::limitFor('rate_limit_rpm', 60), 60, false);
+    RateLimiter::enforce('widget_config:' . RateLimiter::getClientIp(), max(120, RateLimiter::limitFor('rate_limit_rpm', 120)), 60, false);
 
     $apiKey = trim((string)($_GET['key'] ?? ''));
 
@@ -79,45 +80,23 @@ try {
     }
 
     $isBotActive = ($row['bot_status'] ?? 'active') === 'active';
-    $isEnabled = (isset($settings['enabled']) ? (bool)$settings['enabled'] && $isBotActive : $isBotActive) && $isSubOperational;
+    $normalized = WidgetSettingsService::normalize(
+        $settings,
+        (string) ($row['name'] ?: 'AI Assistant'),
+        (string) ($row['welcome_message'] ?: 'Hello! How can I assist you today?')
+    );
+    $normalized['enabled'] = (isset($settings['enabled']) ? (bool)$settings['enabled'] && $isBotActive : $isBotActive) && $isSubOperational;
 
-    // Sanitize greeting message to avoid stray punctuation such as "Hello!,."
-    $rawGreeting = $settings['greeting_message'] ?? ($row['welcome_message'] ?: 'Hello! How can I assist you today?');
-    $greeting = trim((string)$rawGreeting);
-    $greeting = preg_replace('/Hello!\s*[,.]+\s*How can I assist you today\?/i', 'Hello! How can I assist you today?', $greeting);
-    $greeting = preg_replace('/([!?.])\s*[,.]+\s*([A-Za-z])/u', '$1 $2', $greeting);
-    if ($greeting === '') {
-        $greeting = 'Hello! How can I assist you today?';
+    $config = array_merge(['success' => true], $normalized);
+    $jsonOut = json_encode($config);
+    $etag = '"' . sha1((string) $jsonOut) . '"';
+    header('ETag: ' . $etag);
+    if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+        http_response_code(304);
+        exit;
     }
 
-    $rawWidth = isset($settings['widget_width']) ? (int)$settings['widget_width'] : 360;
-    if ($rawWidth < 280) {
-        $rawWidth = 280;
-    } elseif ($rawWidth > 600) {
-        $rawWidth = 600;
-    }
-
-    $rawHeight = isset($settings['widget_height']) ? (int)$settings['widget_height'] : 520;
-    if ($rawHeight < 400) {
-        $rawHeight = 400;
-    } elseif ($rawHeight > 800) {
-        $rawHeight = 800;
-    }
-
-    $config = [
-        'success' => true,
-        'enabled' => $isEnabled,
-        'primary_color' => $settings['primary_color'] ?? '#111827',
-        'position' => $settings['position'] ?? 'right',
-        'launcher_text' => $settings['launcher_text'] ?? '',
-        'greeting_message' => $greeting,
-        'agent_name' => $settings['agent_name'] ?? ($row['name'] ?: 'AI Assistant'),
-        'avatar_url' => $settings['avatar_url'] ?? '',
-        'widget_width' => $rawWidth,
-        'widget_height' => $rawHeight
-    ];
-
-    echo json_encode($config);
+    echo $jsonOut;
 
 } catch (Throwable $e) {
     error_log('Widget config error: ' . $e->getMessage());

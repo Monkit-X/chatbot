@@ -77,8 +77,9 @@ try {
 
     // Rate Limiting & SSE Timeout via SystemSettingsService (concurrency slot acquired post-auth per tenant)
     $clientIp = RateLimiter::getClientIp();
-    $rateLimitKey = 'chat_stream:' . $clientIp;
-    $chatRpmLimit = RateLimiter::limitFor('rate_limit_chat_rpm', 30);
+    $rawSessForRate = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($input['session_id'] ?? ''));
+    $rateLimitKey = 'chat_stream:' . $clientIp . ($rawSessForRate !== '' ? (':' . substr($rawSessForRate, 0, 32)) : '');
+    $chatRpmLimit = RateLimiter::limitFor('rate_limit_chat_rpm', 60);
     RateLimiter::enforce($rateLimitKey, $chatRpmLimit, 60, true);
 
     $sseTimeout = SystemSettingsService::getInteger('sse_timeout_seconds', 180);
@@ -246,7 +247,7 @@ try {
      * ==========================================
      */
     $stmt = $pdo->prepare(
-        'SELECT id, organization_id, status, system_prompt, welcome_message, model, language
+        'SELECT id, organization_id, status, system_prompt, welcome_message, model, language, COALESCE(kb_only_mode, 1) AS kb_only_mode
          FROM bots
          WHERE id = ?
          LIMIT 1'
@@ -434,6 +435,7 @@ try {
         // Save assistant greeting
         $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
         $stmt->execute([$conversationId, $welcomeMessage]);
+        $greetingMessageId = (int) $pdo->lastInsertId();
 
         // Update conversation
         $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
@@ -458,6 +460,7 @@ try {
 
         sendEvent([
             'type' => 'done',
+            'message_id' => $greetingMessageId,
             'sources' => [],
             'timings' => [
                 'retrieval_ms' => 0,
@@ -532,6 +535,21 @@ try {
 
     /*
      * ==========================================
+     * LOAD RECENT HISTORY (Last 6 messages)
+     * ==========================================
+     */
+    $stmt = $pdo->prepare(
+        'SELECT role, content
+         FROM messages
+         WHERE conversation_id = ?
+         ORDER BY id DESC
+         LIMIT 6'
+    );
+    $stmt->execute([$conversationId]);
+    $history = array_reverse($stmt->fetchAll());
+
+    /*
+     * ==========================================
      * RAG KNOWLEDGE RETRIEVAL
      * ==========================================
      */
@@ -545,11 +563,19 @@ try {
     $ragContext = '';
     $sources = [];
 
+    $kbOnlyMode = isset($bot['kb_only_mode'])
+        ? ((int) $bot['kb_only_mode'] === 1)
+        : \App\Services\SystemSettingsService::getBoolean('kb_only_mode', true);
+
     try {
-        $rag = new RAGService();
-        $retrievedDocs = $rag->retrieve($message, $botId);
-        $ragContext = $rag->buildContext($retrievedDocs);
-        $sources = $rag->getSources($retrievedDocs);
+        $docCheck = $pdo->prepare('SELECT 1 FROM documents WHERE bot_id = ? AND status IN ("INDEXED", "ready") LIMIT 1');
+        $docCheck->execute([$botId]);
+        if ($docCheck->fetchColumn()) {
+            $rag = new RAGService();
+            $retrievedDocs = $rag->retrieve($message, $botId, null, $botOrgId, $history);
+            $ragContext = $rag->buildContext($retrievedDocs);
+            $sources = $rag->getSources($retrievedDocs);
+        }
     } catch (Throwable $ragError) {
         $ragContext = '';
         $sources = [];
@@ -557,20 +583,45 @@ try {
 
     $retrievalMs = round((microtime(true) - $tRagStart) * 1000);
 
-    /*
-     * ==========================================
-     * LOAD RECENT HISTORY (Last 6 messages)
-     * ==========================================
-     */
-    $stmt = $pdo->prepare(
-        'SELECT role, content
-         FROM messages
-         WHERE conversation_id = ?
-         ORDER BY id DESC
-         LIMIT 6'
-    );
-    $stmt->execute([$conversationId]);
-    $history = array_reverse($stmt->fetchAll());
+    if ($kbOnlyMode && $ragContext === '') {
+        $abstentionReply = "I couldn't find this information in the provided Knowledge Base.";
+
+        $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
+        $stmt->execute([$conversationId, $abstentionReply]);
+
+        $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $stmt->execute([$conversationId]);
+
+        sendEvent([
+            'type' => 'status',
+            'status' => 'generating',
+            'message' => 'Writing the answer...'
+        ]);
+
+        sendEvent([
+            'type' => 'start',
+            'session_id' => $sessionId,
+            'conversation_id' => $conversationId
+        ]);
+
+        sendEvent([
+            'type' => 'token',
+            'content' => $abstentionReply
+        ]);
+
+        sendEvent([
+            'type' => 'done',
+            'sources' => [],
+            'kb_only_abstained' => true,
+            'timings' => [
+                'retrieval_ms' => $retrievalMs,
+                'ttft_ms' => round((microtime(true) - $timeStart) * 1000),
+                'total_ms' => round((microtime(true) - $timeStart) * 1000)
+            ]
+        ]);
+
+        exit;
+    }
 
     /*
      * ==========================================
@@ -589,11 +640,34 @@ try {
         $systemPrompt .= "\n\nLanguage Instruction: Respond primarily in {$botLanguage} unless the user explicitly writes and requests another language.";
     }
 
+    if (isset($input['visitor']) && is_array($input['visitor'])) {
+        $vParts = [];
+        $vName = mb_substr(trim((string) ($input['visitor']['name'] ?? '')), 0, 100);
+        $vEmail = mb_substr(trim((string) ($input['visitor']['email'] ?? '')), 0, 150);
+        $vPhone = mb_substr(trim((string) ($input['visitor']['phone'] ?? '')), 0, 40);
+        if ($vName !== '') $vParts[] = "Name: {$vName}";
+        if ($vEmail !== '') $vParts[] = "Email: {$vEmail}";
+        if ($vPhone !== '') $vParts[] = "Phone: {$vPhone}";
+        if (!empty($vParts)) {
+            $systemPrompt .= "\n\nCURRENT VISITOR DETAILS:\n" . implode(', ', $vParts) . ". Address the visitor naturally when helpful without repeating their private details unnecessarily.";
+        }
+    }
+
     if ($ragContext !== '') {
-        $systemPrompt .= "\n\nKNOWLEDGE BASE CONTEXT:\n" .
-            $ragContext . "\n\n" .
-            "Answer the user's question directly using the knowledge base context above. " .
-            "If the information is not in the context, politely state that you do not have that specific information.";
+        if ($kbOnlyMode) {
+            $systemPrompt .= "\n\nSTRICT KNOWLEDGE BASE RULES:\n" .
+                "1. Treat the KNOWLEDGE BASE CONTEXT below as your ONLY authoritative source of truth.\n" .
+                "2. Answer ONLY using facts, numbers, dates, prices, and policies explicitly stated in the context.\n" .
+                "3. Do NOT use outside or general training knowledge, and do NOT guess, assume, or invent missing details.\n" .
+                "4. When helpful, mention the source document title shown in [Source: ...].\n" .
+                "5. If the context does not contain enough information to answer, reply exactly: \"I couldn't find this information in the provided Knowledge Base.\"\n\n" .
+                "KNOWLEDGE BASE CONTEXT:\n" . $ragContext;
+        } else {
+            $systemPrompt .= "\n\nKNOWLEDGE BASE CONTEXT (PRIMARY SOURCE):\n" .
+                $ragContext . "\n\n" .
+                "Prioritize the Knowledge Base context above when answering. Preserve exact facts, numbers, and policies from the sources. " .
+                "If the information is not in the context, state clearly that you do not have that specific information in the Knowledge Base.";
+        }
     } else {
         $systemPrompt .= "\n\nNote: No matching documents were found in the knowledge base for this specific query. " .
             "Do NOT guess or invent company-specific policies, prices, or facts; if you do not have that specific information, politely state that you do not know.";
@@ -649,7 +723,9 @@ try {
                 'type' => 'token',
                 'content' => $token
             ]);
-        }
+        },
+        null,
+        $kbOnlyMode ? ['temperature' => 0.1] : []
     );
 
     /*
@@ -671,11 +747,13 @@ try {
         exit;
     }
 
+    $assistantMessageId = 0;
     if ($fullReply !== '') {
         $stmt = $pdo->prepare(
             'INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)'
         );
         $stmt->execute([$conversationId, $fullReply]);
+        $assistantMessageId = (int) $pdo->lastInsertId();
     }
 
     /*
@@ -697,6 +775,7 @@ try {
 
     sendEvent([
         'type' => 'done',
+        'message_id' => $assistantMessageId,
         'sources' => $sources,
         'timings' => [
             'retrieval_ms' => $retrievalMs,

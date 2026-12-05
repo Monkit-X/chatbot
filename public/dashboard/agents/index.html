@@ -319,6 +319,15 @@
                                 <textarea id="agentSystemPrompt" name="system_prompt" rows="3" placeholder="You are an intelligent AI agent..."></textarea>
                             </div>
 
+                            <!-- Knowledge-Base-Only Mode -->
+                            <div class="form-group">
+                                <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;">
+                                    <input type="checkbox" id="agentKbOnlyMode" name="kb_only_mode" checked style="width:16px;height:16px;accent-color:#4f46e5;">
+                                    <span>Strict Knowledge-Base-Only Mode</span>
+                                </label>
+                                <small style="display:block;color:#64748b;margin-top:4px;">When enabled, answers are strictly grounded in uploaded Knowledge Base documents. If no relevant answer exists, the agent responds clearly that it couldn't find the information in the Knowledge Base.</small>
+                            </div>
+
                             <div id="agentFormError" class="agent-form-error" hidden></div>
                         </div>
 

@@ -57,7 +57,6 @@ class OllamaService
             : $this->contextWindow;
 
         return [
-            'num_thread' => 2,
             'num_predict' => $numPredict,
             'num_ctx' => $numCtx,
             'temperature' => $temp,

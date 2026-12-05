@@ -104,8 +104,10 @@ try {
     }
 
     /*
-     * Delete database record.
+     * Delete database record & indexed chunks.
      */
+    $pdo->prepare('DELETE FROM document_chunks WHERE document_id = ?')->execute([$documentId]);
+
     $stmt = $pdo->prepare(
         'DELETE FROM documents
          WHERE id = ?'

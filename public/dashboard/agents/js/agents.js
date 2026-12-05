@@ -86,6 +86,7 @@
         agentSlug: document.getElementById('agentSlug'),
         agentWelcome: document.getElementById('agentWelcomeMessage'),
         agentPrompt: document.getElementById('agentSystemPrompt'),
+        agentKbOnlyMode: document.getElementById('agentKbOnlyMode'),
 
         // Upgrade Plan Modal
         upgradeModal: document.getElementById('upgradePlanModal'),
@@ -923,6 +924,13 @@
             elements.agentSlug.value = agent.slug || '';
             elements.agentWelcome.value = agent.welcome_message || '';
             elements.agentPrompt.value = agent.system_prompt || '';
+            if (elements.agentKbOnlyMode) {
+                elements.agentKbOnlyMode.checked = agent.kb_only_mode === undefined || agent.kb_only_mode === null
+                    ? true
+                    : Boolean(Number(agent.kb_only_mode));
+            }
+        } else if (elements.agentKbOnlyMode) {
+            elements.agentKbOnlyMode.checked = true;
         }
 
         updateAvatarPreview();
@@ -973,7 +981,8 @@
             model: elements.agentModel.value,
             slug: elements.agentSlug.value.trim(),
             welcome_message: elements.agentWelcome.value.trim(),
-            system_prompt: elements.agentPrompt.value.trim()
+            system_prompt: elements.agentPrompt.value.trim(),
+            kb_only_mode: elements.agentKbOnlyMode ? (elements.agentKbOnlyMode.checked ? 1 : 0) : 1
         };
 
         const isEdit = Boolean(state.editingAgentId);

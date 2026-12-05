@@ -212,6 +212,9 @@ function renderConversationItem(c) {
     const relativeTime = formatRelativeTime(c.updated_at || c.created_at);
     const snippet = escapeHtml(c.latest_message || 'No messages yet');
     const channelBadgeHtml = getChannelBadgeHtml(c.channel);
+    const negFlagHtml = Number(c.has_negative_feedback) === 1
+        ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:600;padding:2px 6px;border-radius:999px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;margin-left:6px;" title="${Number(c.negative_feedback_count || 1)} negative rating(s)">👎 Flagged</span>`
+        : '';
 
     return `
         <button
@@ -226,7 +229,7 @@ function renderConversationItem(c) {
 
             <div class="convo-item-body">
                 <div class="convo-item-top">
-                    <span class="convo-item-name">${name}</span>
+                    <span class="convo-item-name">${name}${negFlagHtml}</span>
                     <span class="convo-item-time">${relativeTime}</span>
                 </div>
 

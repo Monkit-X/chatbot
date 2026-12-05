@@ -126,39 +126,12 @@ try {
     }
 
     $isBotActive = ($selectedBot['status'] ?? 'active') === 'active';
-    $rawGreeting = $rawSettings['greeting_message'] ?? ($selectedBot['welcome_message'] ?: 'Hello! How can I assist you today?');
-    $greeting = trim((string)$rawGreeting);
-    $greeting = preg_replace('/Hello!\s*[,.]+\s*How can I assist you today\?/i', 'Hello! How can I assist you today?', $greeting);
-    $greeting = preg_replace('/([!?.])\s*[,.]+\s*([A-Za-z])/u', '$1 $2', $greeting);
-    if ($greeting === '') {
-        $greeting = 'Hello! How can I assist you today?';
-    }
-
-    $rawWidth = isset($rawSettings['widget_width']) ? (int)$rawSettings['widget_width'] : 360;
-    if ($rawWidth < 280) {
-        $rawWidth = 280;
-    } elseif ($rawWidth > 600) {
-        $rawWidth = 600;
-    }
-
-    $rawHeight = isset($rawSettings['widget_height']) ? (int)$rawSettings['widget_height'] : 520;
-    if ($rawHeight < 400) {
-        $rawHeight = 400;
-    } elseif ($rawHeight > 800) {
-        $rawHeight = 800;
-    }
-
-    $widgetSettings = [
-        'enabled' => isset($rawSettings['enabled']) ? (bool)$rawSettings['enabled'] && $isBotActive : $isBotActive,
-        'primary_color' => $rawSettings['primary_color'] ?? '#111827',
-        'position' => $rawSettings['position'] ?? 'right',
-        'launcher_text' => $rawSettings['launcher_text'] ?? '',
-        'greeting_message' => $greeting,
-        'agent_name' => $rawSettings['agent_name'] ?? ($selectedBot['name'] ?: 'AI Assistant'),
-        'avatar_url' => $rawSettings['avatar_url'] ?? '',
-        'widget_width' => $rawWidth,
-        'widget_height' => $rawHeight
-    ];
+    $widgetSettings = \App\Services\WidgetSettingsService::normalize(
+        $rawSettings,
+        (string) ($selectedBot['name'] ?: 'AI Assistant'),
+        (string) ($selectedBot['welcome_message'] ?: 'Hello! How can I assist you today?')
+    );
+    $widgetSettings['enabled'] = isset($rawSettings['enabled']) ? ((bool)$rawSettings['enabled'] && $isBotActive) : $isBotActive;
 
     // 5. Bot stats (conversations, leads, last activity)
     $stmtStats = $db->prepare('
