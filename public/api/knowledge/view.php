@@ -35,6 +35,13 @@ try {
             d.file_path,
             d.file_type,
             d.status,
+            d.progress_percent,
+            d.chunk_count,
+            d.expected_chunks,
+            d.indexed_chunks,
+            d.total_chars,
+            d.page_count,
+            d.extraction_method,
             d.created_at,
             d.updated_at,
             b.name AS bot_name
@@ -110,9 +117,11 @@ try {
     $content = '';
     $isTruncated = false;
     $ext = strtolower(pathinfo($doc['name'], PATHINFO_EXTENSION));
+    $textEditableExts = ['txt', 'md', 'markdown', 'csv', 'html', 'htm', 'json', 'log'];
+    $isEditable = in_array($ext, $textEditableExts, true) || str_contains(strtolower((string) ($doc['file_type'] ?? '')), 'text');
 
     if ($fullPath && is_file($fullPath)) {
-        if (in_array($ext, ['txt', 'md'], true) || str_contains(strtolower($doc['file_type'] ?? ''), 'text')) {
+        if (in_array($ext, ['txt', 'md', 'markdown', 'csv', 'html', 'htm', 'json', 'log'], true) || str_contains(strtolower($doc['file_type'] ?? ''), 'text')) {
             $rawContent = file_get_contents($fullPath);
             if ($rawContent !== false) {
                 if (strlen($rawContent) > 60000) {
@@ -122,32 +131,20 @@ try {
                     $content = $rawContent;
                 }
             }
-        } elseif ($ext === 'pdf' || str_contains(strtolower($doc['file_type'] ?? ''), 'pdf')) {
+        } else {
             try {
-                if (class_exists('\\Smalot\\PdfParser\\Parser')) {
-                    $parser = new \Smalot\PdfParser\Parser();
-                    $pdf = $parser->parseFile($fullPath);
-                    $extracted = $pdf->getText();
-                    if (is_string($extracted) && trim($extracted) !== '') {
-                        if (strlen($extracted) > 60000) {
-                            $content = mb_substr($extracted, 0, 60000, 'UTF-8');
-                            $isTruncated = true;
-                        } else {
-                            $content = $extracted;
-                        }
-                    } else {
-                        $content = "[PDF document: Binary format. Vector embeddings have been indexed for RAG. Use download button to view original file.]";
-                    }
+                require_once __DIR__ . '/../../../app/Services/DocumentExtractor.php';
+                $extractor = new \App\Services\DocumentExtractor();
+                $extractedRes = $extractor->extract($fullPath, (string) ($doc['file_type'] ?? ''), $ext);
+                $extracted = $extractedRes['text'];
+                if (strlen($extracted) > 60000) {
+                    $content = mb_substr($extracted, 0, 60000, 'UTF-8');
+                    $isTruncated = true;
                 } else {
-                    $content = "[PDF document indexed. Use download button to view original file.]";
+                    $content = $extracted;
                 }
             } catch (Throwable $pe) {
-                $content = "[PDF document indexed for RAG questions. Preview extraction note: " . $pe->getMessage() . "]";
-            }
-        } else {
-            $rawContent = file_get_contents($fullPath);
-            if ($rawContent !== false) {
-                $content = mb_substr($rawContent, 0, 60000, 'UTF-8');
+                $content = "[Document indexed for RAG questions. Preview extraction note: " . $pe->getMessage() . "]";
             }
         }
     } else {
@@ -165,6 +162,14 @@ try {
             'file_type' => $doc['file_type'] ?: 'Unknown',
             'extension' => $ext,
             'status' => $doc['status'],
+            'progress_percent' => (int) ($doc['progress_percent'] ?? 0),
+            'chunk_count' => (int) ($doc['chunk_count'] ?? 0),
+            'expected_chunks' => (int) ($doc['expected_chunks'] ?? 0),
+            'indexed_chunks' => (int) ($doc['indexed_chunks'] ?? 0),
+            'total_chars' => (int) ($doc['total_chars'] ?? 0),
+            'page_count' => (int) ($doc['page_count'] ?? 0),
+            'extraction_method' => $doc['extraction_method'] ?? null,
+            'is_editable' => $isEditable,
             'file_size_bytes' => $fileSizeBytes,
             'file_size_formatted' => $fileSizeFormatted,
             'created_at' => $doc['created_at'],

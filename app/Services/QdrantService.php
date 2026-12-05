@@ -146,6 +146,36 @@ class QdrantService
         );
     }
 
+    /**
+     * Count exact number of points stored in Qdrant for a specific document.
+     */
+    public function countByDocument(int $botId, int $documentId): int
+    {
+        $body = [
+            'exact' => true,
+            'filter' => [
+                'must' => [
+                    [
+                        'key' => 'bot_id',
+                        'match' => ['value' => $botId]
+                    ],
+                    [
+                        'key' => 'document_id',
+                        'match' => ['value' => $documentId]
+                    ]
+                ]
+            ]
+        ];
+
+        $res = $this->request(
+            'POST',
+            '/collections/' . $this->collection . '/points/count',
+            $body
+        );
+
+        return (int) ($res['result']['count'] ?? 0);
+    }
+
     public function deleteByBot(
         int $botId
     ): void {

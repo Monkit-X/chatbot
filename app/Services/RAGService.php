@@ -18,19 +18,86 @@ class RAGService
     {
         $this->embeddingService = new EmbeddingService();
         $this->qdrantService = new QdrantService();
-        $this->defaultLimit = \App\Services\SystemSettingsService::getInteger('rag_top_k', 4);
-        $this->defaultMinScore = \App\Services\SystemSettingsService::getFloat('vector_similarity_threshold', 0.45);
-        $this->defaultMaxChars = \App\Services\SystemSettingsService::getInteger('rag_max_context_chars', 1400);
+        $this->defaultLimit = \App\Services\SystemSettingsService::getInteger('rag_top_k', 6);
+        $this->defaultMinScore = \App\Services\SystemSettingsService::getFloat('vector_similarity_threshold', 0.35);
+        $this->defaultMaxChars = \App\Services\SystemSettingsService::getInteger('rag_max_context_chars', 3200);
         $this->hybridEnabled = \App\Services\SystemSettingsService::getBoolean('rag_hybrid_enabled', true);
         $this->cacheTtlSeconds = \App\Services\SystemSettingsService::getInteger('rag_cache_ttl_seconds', 60);
     }
 
     /**
-     * Retrieve relevant KB chunks using hybrid semantic + lexical search,
-     * conversation-aware follow-up expansion, and strict tenant isolation.
+     * Retrieve with full diagnostics so callers can distinguish genuine KB gaps
+     * from retrieval/indexing errors or in-progress documents.
      *
      * @param array<int, array{role:string, content:string}> $conversationHistory
-     * @return array<int, array{document_id:int, chunk_id:int, score:float, text:string, title:string}>
+     * @return array{
+     *   documents: array<int, array<string, mixed>>,
+     *   had_error: bool,
+     *   error_message: ?string,
+     *   has_indexed_docs: bool,
+     *   has_pending_docs: bool
+     * }
+     */
+    public function retrieveWithDiagnostics(
+        string $question,
+        int $botId,
+        ?int $limit = null,
+        ?int $organizationId = null,
+        array $conversationHistory = []
+    ): array {
+        $question = trim($question);
+        if ($question === '' || $botId <= 0) {
+            return [
+                'documents' => [],
+                'had_error' => false,
+                'error_message' => null,
+                'has_indexed_docs' => false,
+                'has_pending_docs' => false,
+            ];
+        }
+
+        try {
+            $pdo = \App\Database\Database::getConnection();
+            $statusRows = $this->fetchBotDocumentStatusSummary($pdo, $botId, $organizationId);
+            $hasIndexed = !empty($statusRows['indexed']);
+            $hasPending = $statusRows['pending_count'] > 0;
+
+            if (!$hasIndexed) {
+                return [
+                    'documents' => [],
+                    'had_error' => false,
+                    'error_message' => null,
+                    'has_indexed_docs' => false,
+                    'has_pending_docs' => $hasPending,
+                ];
+            }
+
+            $docs = $this->executeRetrieval($pdo, $question, $botId, $limit, $organizationId, $conversationHistory, $statusRows['indexed']);
+
+            return [
+                'documents' => $docs,
+                'had_error' => false,
+                'error_message' => null,
+                'has_indexed_docs' => true,
+                'has_pending_docs' => $hasPending,
+            ];
+        } catch (\Throwable $e) {
+            error_log("RAG retrieve error (bot {$botId}): " . $e->getMessage());
+            return [
+                'documents' => [],
+                'had_error' => true,
+                'error_message' => $e->getMessage(),
+                'has_indexed_docs' => true,
+                'has_pending_docs' => false,
+            ];
+        }
+    }
+
+    /**
+     * Backwards-compatible retrieve() returning ranked document chunks.
+     *
+     * @param array<int, array{role:string, content:string}> $conversationHistory
+     * @return array<int, array<string, mixed>>
      */
     public function retrieve(
         string $question,
@@ -39,50 +106,74 @@ class RAGService
         ?int $organizationId = null,
         array $conversationHistory = []
     ): array {
-        $question = trim($question);
+        $diag = $this->retrieveWithDiagnostics($question, $botId, $limit, $organizationId, $conversationHistory);
+        return $diag['documents'];
+    }
 
-        if ($question === '' || $botId <= 0) {
-            return [];
-        }
-
-        $effectiveLimit = $limit !== null && $limit > 0 ? $limit : $this->defaultLimit;
-        $retrievalQuery = $this->contextualizeFollowUpQuery($question, $conversationHistory);
-
-        $pdo = \App\Database\Database::getConnection();
-
-        // Fetch active/indexed documents for this bot (and org when supplied) to enforce strict isolation
+    /**
+     * @return array{indexed: array<int, array{id:int, name:string, updated_at:string}>, pending_count: int}
+     */
+    private function fetchBotDocumentStatusSummary(\PDO $pdo, int $botId, ?int $organizationId): array
+    {
         if ($organizationId !== null && $organizationId > 0) {
-            $docStmt = $pdo->prepare(
-                'SELECT d.id, d.name, d.updated_at
+            $stmt = $pdo->prepare(
+                'SELECT d.id, d.name, d.status, d.updated_at
                  FROM documents d
                  INNER JOIN bots b ON b.id = d.bot_id
-                 WHERE d.bot_id = ? AND b.organization_id = ? AND d.status IN ("INDEXED", "ready")'
+                 WHERE d.bot_id = ? AND b.organization_id = ?'
             );
-            $docStmt->execute([$botId, $organizationId]);
+            $stmt->execute([$botId, $organizationId]);
         } else {
-            $docStmt = $pdo->prepare(
-                'SELECT id, name, updated_at
-                 FROM documents
-                 WHERE bot_id = ? AND status IN ("INDEXED", "ready")'
-            );
-            $docStmt->execute([$botId]);
+            $stmt = $pdo->prepare('SELECT id, name, status, updated_at FROM documents WHERE bot_id = ?');
+            $stmt->execute([$botId]);
         }
 
-        $docRows = $docStmt->fetchAll(\PDO::FETCH_ASSOC);
-        if (empty($docRows)) {
-            return [];
+        $indexed = [];
+        $pendingCount = 0;
+
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $st = strtoupper((string) ($row['status'] ?? ''));
+            if (in_array($st, ['INDEXED', 'READY', 'PARTIALLY_FAILED'], true)) {
+                $indexed[] = [
+                    'id' => (int) $row['id'],
+                    'name' => (string) ($row['name'] ?: 'Knowledge Document'),
+                    'updated_at' => (string) ($row['updated_at'] ?? ''),
+                ];
+            } elseif (in_array($st, ['UPLOADED', 'PROCESSING', 'EXTRACTING', 'EXTRACTED', 'CHUNKING', 'EMBEDDING', 'INDEXING'], true)) {
+                $pendingCount++;
+            }
         }
+
+        return ['indexed' => $indexed, 'pending_count' => $pendingCount];
+    }
+
+    /**
+     * @param array<int, array{id:int, name:string, updated_at:string}> $docRows
+     * @param array<int, array{role:string, content:string}> $conversationHistory
+     * @return array<int, array<string, mixed>>
+     */
+    private function executeRetrieval(
+        \PDO $pdo,
+        string $question,
+        int $botId,
+        ?int $limit,
+        ?int $organizationId,
+        array $conversationHistory,
+        array $docRows
+    ): array {
+        $effectiveLimit = $limit !== null && $limit > 0 ? $limit : $this->defaultLimit;
+        $retrievalQuery = $this->contextualizeFollowUpQuery($question, $conversationHistory);
 
         $docTitles = [];
         $kbVersionParts = [];
         foreach ($docRows as $row) {
-            $docId = (int) $row['id'];
-            $docTitles[$docId] = (string) ($row['name'] ?: 'Knowledge Document');
-            $kbVersionParts[] = $docId . ':' . ($row['updated_at'] ?? '');
+            $docId = $row['id'];
+            $docTitles[$docId] = $row['name'];
+            $kbVersionParts[] = $docId . ':' . $row['updated_at'];
         }
         $kbSignature = md5(implode('|', $kbVersionParts));
 
-        // Short-TTL retrieval cache (invalidated automatically when any doc updates/uploads/deletes)
+        // Short-TTL retrieval cache
         $cacheFile = null;
         if ($this->cacheTtlSeconds > 0) {
             $cacheDir = __DIR__ . '/../../storage/cache/rag';
@@ -90,6 +181,7 @@ class RAGService
                 @mkdir($cacheDir, 0775, true);
             }
             $cacheKey = hash('sha256', implode(':', [
+                'v2',
                 $botId,
                 (int) ($organizationId ?? 0),
                 $effectiveLimit,
@@ -108,17 +200,84 @@ class RAGService
             }
         }
 
-        $candidateLimit = max($effectiveLimit * 2, 6);
+        $candidateLimit = max($effectiveLimit * 3, 12);
         $merged = [];
 
-        // 1. Semantic vector search via Qdrant
-        $queryVector = $this->embeddingService->embed($retrievalQuery);
-        $rawResults = $this->qdrantService->search(
-            $queryVector,
-            $botId,
-            $candidateLimit,
-            $organizationId
-        );
+        // Pass 1: Primary semantic + lexical retrieval
+        $this->collectCandidates($pdo, $retrievalQuery, $botId, $organizationId, $candidateLimit, $docTitles, $merged);
+
+        // Pass 2: Multi-query expansion if primary pass found < 2 strong candidates
+        $strongCount = 0;
+        foreach ($merged as $item) {
+            if (($item['vector_score'] ?? 0.0) >= $this->defaultMinScore || ($item['lexical_score'] ?? 0.0) >= 0.45) {
+                $strongCount++;
+            }
+        }
+
+        if ($strongCount < 2) {
+            $subQueries = $this->buildExpandedQueries($question);
+            foreach ($subQueries as $sq) {
+                $this->collectCandidates($pdo, $sq, $botId, $organizationId, max(6, $effectiveLimit), $docTitles, $merged);
+            }
+
+            // Pass 3: Exact LIKE keyword fallback on document_chunks for rare terms/numbers/SKUs
+            if ($this->hybridEnabled) {
+                $this->collectLikeFallbackCandidates($pdo, $question, $botId, $organizationId, $docTitles, $merged);
+            }
+        }
+
+        // Score fusion & exact keyword reranking
+        $queryTokens = $this->extractKeywords($retrievalQuery . ' ' . $question);
+        $documents = [];
+        foreach ($merged as $item) {
+            $haystack = ($item['title'] ?? '') . ' ' . ($item['section'] ?? '') . ' ' . ($item['text'] ?? '');
+            $tokenScore = $this->computeKeywordOverlap($queryTokens, $haystack);
+            $lex = max((float) ($item['lexical_score'] ?? 0.0), $tokenScore);
+            $vec = (float) ($item['vector_score'] ?? 0.0);
+
+            if ($vec > 0.0 && $lex > 0.0) {
+                $finalScore = min(1.0, max($vec, (0.68 * $vec) + (0.32 * $lex) + (0.08 * $tokenScore)));
+            } elseif ($vec > 0.0) {
+                $finalScore = $vec;
+            } else {
+                $finalScore = $lex > 0.15 ? min(0.90, 0.38 + (0.50 * $lex)) : ($lex * 0.6);
+            }
+
+            $documents[] = [
+                'document_id' => $item['document_id'],
+                'chunk_id' => $item['chunk_id'],
+                'score' => round($finalScore, 6),
+                'text' => $item['text'],
+                'title' => $item['title'],
+                'page_number' => $item['page_number'] ?? null,
+                'section' => $item['section'] ?? null,
+            ];
+        }
+
+        usort($documents, static fn($a, $b) => $b['score'] <=> $a['score']);
+
+        // Expand top hits with neighboring chunks (i-1, i+1) to preserve multi-paragraph/table context
+        $documents = $this->expandWithNeighbors($pdo, $documents, $botId, $organizationId, $effectiveLimit);
+        $documents = array_slice($documents, 0, $effectiveLimit);
+
+        if ($cacheFile !== null) {
+            @file_put_contents($cacheFile, json_encode($documents));
+        }
+
+        return $documents;
+    }
+
+    private function collectCandidates(
+        \PDO $pdo,
+        string $queryText,
+        int $botId,
+        ?int $organizationId,
+        int $limit,
+        array $docTitles,
+        array &$merged
+    ): void {
+        $queryVector = $this->embeddingService->embed($queryText);
+        $rawResults = $this->qdrantService->search($queryVector, $botId, $limit, $organizationId);
 
         $points = $rawResults['result']['points'] ?? ($rawResults['result'] ?? []);
         if (is_array($points)) {
@@ -136,118 +295,245 @@ class RAGService
                 }
 
                 $key = $docId . ':' . $chunkId;
-                $merged[$key] = [
-                    'document_id' => $docId,
-                    'chunk_id' => $chunkId,
-                    'vector_score' => (float) ($point['score'] ?? 0.0),
-                    'lexical_score' => 0.0,
-                    'text' => $text,
-                    'title' => (string) ($payload['document_title'] ?? $docTitles[$docId]),
-                ];
+                $vScore = (float) ($point['score'] ?? 0.0);
+                if (!isset($merged[$key])) {
+                    $merged[$key] = [
+                        'document_id' => $docId,
+                        'chunk_id' => $chunkId,
+                        'vector_score' => $vScore,
+                        'lexical_score' => 0.0,
+                        'text' => $text,
+                        'title' => (string) ($payload['document_title'] ?? $docTitles[$docId]),
+                        'page_number' => isset($payload['page_number']) ? (int) $payload['page_number'] : null,
+                        'section' => isset($payload['section']) ? (string) $payload['section'] : null,
+                    ];
+                } else {
+                    $merged[$key]['vector_score'] = max($merged[$key]['vector_score'], $vScore);
+                }
             }
         }
 
-        // 2. Hybrid lexical FULLTEXT search on document_chunks (when enabled)
-        if ($this->hybridEnabled) {
-            try {
-                if ($organizationId !== null && $organizationId > 0) {
-                    $ftStmt = $pdo->prepare(
-                        'SELECT document_id, chunk_index, document_title, chunk_text,
-                                MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE) AS ft_score
-                         FROM document_chunks
-                         WHERE bot_id = ? AND organization_id = ?
-                           AND MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE)
-                         ORDER BY ft_score DESC
-                         LIMIT ' . (int) $candidateLimit
-                    );
-                    $ftStmt->execute([$retrievalQuery, $botId, $organizationId, $retrievalQuery]);
+        if (!$this->hybridEnabled) {
+            return;
+        }
+
+        try {
+            if ($organizationId !== null && $organizationId > 0) {
+                $ftStmt = $pdo->prepare(
+                    'SELECT document_id, chunk_index, document_title, page_number, section_title, chunk_text,
+                            MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE) AS ft_score
+                     FROM document_chunks
+                     WHERE bot_id = ? AND organization_id = ?
+                       AND MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE)
+                     ORDER BY ft_score DESC
+                     LIMIT ' . (int) $limit
+                );
+                $ftStmt->execute([$queryText, $botId, $organizationId, $queryText]);
+            } else {
+                $ftStmt = $pdo->prepare(
+                    'SELECT document_id, chunk_index, document_title, page_number, section_title, chunk_text,
+                            MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE) AS ft_score
+                     FROM document_chunks
+                     WHERE bot_id = ?
+                       AND MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE)
+                     ORDER BY ft_score DESC
+                     LIMIT ' . (int) $limit
+                );
+                $ftStmt->execute([$queryText, $botId, $queryText]);
+            }
+
+            $ftRows = $ftStmt->fetchAll(\PDO::FETCH_ASSOC);
+            $maxFt = 0.0;
+            foreach ($ftRows as $r) {
+                $maxFt = max($maxFt, (float) ($r['ft_score'] ?? 0.0));
+            }
+
+            foreach ($ftRows as $r) {
+                $docId = (int) $r['document_id'];
+                if (!isset($docTitles[$docId])) {
+                    continue;
+                }
+                $chunkId = (int) $r['chunk_index'];
+                $key = $docId . ':' . $chunkId;
+                $normFt = $maxFt > 0.0 ? min(1.0, (float) $r['ft_score'] / $maxFt) : 0.0;
+
+                if (isset($merged[$key])) {
+                    $merged[$key]['lexical_score'] = max($merged[$key]['lexical_score'], $normFt);
                 } else {
-                    $ftStmt = $pdo->prepare(
-                        'SELECT document_id, chunk_index, document_title, chunk_text,
-                                MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE) AS ft_score
-                         FROM document_chunks
-                         WHERE bot_id = ?
-                           AND MATCH(chunk_text, document_title) AGAINST (? IN NATURAL LANGUAGE MODE)
-                         ORDER BY ft_score DESC
-                         LIMIT ' . (int) $candidateLimit
-                    );
-                    $ftStmt->execute([$retrievalQuery, $botId, $retrievalQuery]);
+                    $merged[$key] = [
+                        'document_id' => $docId,
+                        'chunk_id' => $chunkId,
+                        'vector_score' => 0.0,
+                        'lexical_score' => $normFt,
+                        'text' => trim((string) $r['chunk_text']),
+                        'title' => (string) ($r['document_title'] ?: $docTitles[$docId]),
+                        'page_number' => isset($r['page_number']) ? (int) $r['page_number'] : null,
+                        'section' => isset($r['section_title']) ? (string) $r['section_title'] : null,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            // Gracefully continue with vector results
+        }
+    }
+
+    private function collectLikeFallbackCandidates(
+        \PDO $pdo,
+        string $question,
+        int $botId,
+        ?int $organizationId,
+        array $docTitles,
+        array &$merged
+    ): void {
+        $keywords = $this->extractKeywords($question);
+        if (empty($keywords)) {
+            return;
+        }
+        usort($keywords, static fn($a, $b) => strlen($b) <=> strlen($a));
+        $topKw = array_slice($keywords, 0, 3);
+
+        $likeClauses = [];
+        $params = [$botId];
+        if ($organizationId !== null && $organizationId > 0) {
+            $orgSql = ' AND organization_id = ?';
+            $params[] = $organizationId;
+        } else {
+            $orgSql = '';
+        }
+
+        foreach ($topKw as $kw) {
+            $likeClauses[] = 'chunk_text LIKE ?';
+            $params[] = '%' . $kw . '%';
+        }
+
+        $sql = 'SELECT document_id, chunk_index, document_title, page_number, section_title, chunk_text
+                FROM document_chunks
+                WHERE bot_id = ?' . $orgSql . ' AND (' . implode(' OR ', $likeClauses) . ')
+                LIMIT 8';
+
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                $docId = (int) $r['document_id'];
+                if (!isset($docTitles[$docId])) {
+                    continue;
+                }
+                $chunkId = (int) $r['chunk_index'];
+                $key = $docId . ':' . $chunkId;
+                if (!isset($merged[$key])) {
+                    $merged[$key] = [
+                        'document_id' => $docId,
+                        'chunk_id' => $chunkId,
+                        'vector_score' => 0.0,
+                        'lexical_score' => 0.55,
+                        'text' => trim((string) $r['chunk_text']),
+                        'title' => (string) ($r['document_title'] ?: $docTitles[$docId]),
+                        'page_number' => isset($r['page_number']) ? (int) $r['page_number'] : null,
+                        'section' => isset($r['section_title']) ? (string) $r['section_title'] : null,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            // Ignore
+        }
+    }
+
+    /**
+     * Fetch adjacent chunks (i-1, i+1) for top hits so split tables/sections remain intact.
+     */
+    private function expandWithNeighbors(
+        \PDO $pdo,
+        array $documents,
+        int $botId,
+        ?int $organizationId,
+        int $limit
+    ): array {
+        if (empty($documents) || count($documents) >= $limit) {
+            return $documents;
+        }
+
+        $existingKeys = [];
+        foreach ($documents as $d) {
+            $existingKeys[$d['document_id'] . ':' . $d['chunk_id']] = true;
+        }
+
+        $topSeeds = array_slice($documents, 0, 2);
+        foreach ($topSeeds as $seed) {
+            if (($seed['score'] ?? 0.0) < $this->defaultMinScore) {
+                continue;
+            }
+            $neighbors = [max(0, (int) $seed['chunk_id'] - 1), (int) $seed['chunk_id'] + 1];
+            foreach ($neighbors as $nIdx) {
+                if (count($documents) >= $limit) {
+                    break 2;
+                }
+                $key = $seed['document_id'] . ':' . $nIdx;
+                if (isset($existingKeys[$key])) {
+                    continue;
                 }
 
-                $ftRows = $ftStmt->fetchAll(\PDO::FETCH_ASSOC);
-                $maxFt = 0.0;
-                foreach ($ftRows as $r) {
-                    $maxFt = max($maxFt, (float) ($r['ft_score'] ?? 0.0));
+                $sql = 'SELECT document_id, chunk_index, document_title, page_number, section_title, chunk_text
+                        FROM document_chunks
+                        WHERE bot_id = ? AND document_id = ? AND chunk_index = ?';
+                $params = [$botId, $seed['document_id'], $nIdx];
+                if ($organizationId !== null && $organizationId > 0) {
+                    $sql .= ' AND organization_id = ?';
+                    $params[] = $organizationId;
                 }
+                $sql .= ' LIMIT 1';
 
-                foreach ($ftRows as $r) {
-                    $docId = (int) $r['document_id'];
-                    if (!isset($docTitles[$docId])) {
-                        continue;
-                    }
-                    $chunkId = (int) $r['chunk_index'];
-                    $key = $docId . ':' . $chunkId;
-                    $normFt = $maxFt > 0.0 ? min(1.0, (float) $r['ft_score'] / $maxFt) : 0.0;
-
-                    if (isset($merged[$key])) {
-                        $merged[$key]['lexical_score'] = max($merged[$key]['lexical_score'], $normFt);
-                    } else {
-                        $merged[$key] = [
-                            'document_id' => $docId,
-                            'chunk_id' => $chunkId,
-                            'vector_score' => 0.0,
-                            'lexical_score' => $normFt,
-                            'text' => trim((string) $r['chunk_text']),
-                            'title' => (string) ($r['document_title'] ?: $docTitles[$docId]),
+                try {
+                    $st = $pdo->prepare($sql);
+                    $st->execute($params);
+                    $row = $st->fetch(\PDO::FETCH_ASSOC);
+                    if ($row && trim((string) $row['chunk_text']) !== '') {
+                        $existingKeys[$key] = true;
+                        $documents[] = [
+                            'document_id' => (int) $row['document_id'],
+                            'chunk_id' => (int) $row['chunk_index'],
+                            'score' => round(max($this->defaultMinScore, (float) $seed['score'] - 0.04), 6),
+                            'text' => trim((string) $row['chunk_text']),
+                            'title' => (string) ($row['document_title'] ?: $seed['title']),
+                            'page_number' => isset($row['page_number']) ? (int) $row['page_number'] : null,
+                            'section' => isset($row['section_title']) ? (string) $row['section_title'] : null,
                         ];
                     }
+                } catch (\Throwable $e) {
+                    // Ignore
                 }
-            } catch (\Throwable $e) {
-                // Gracefully degrade to vector + in-memory keyword scoring if FULLTEXT fails
             }
-        }
-
-        // 3. Exact keyword & numeric coverage reranking across all candidates
-        $queryTokens = $this->extractKeywords($retrievalQuery);
-        $documents = [];
-        foreach ($merged as $item) {
-            $tokenScore = $this->computeKeywordOverlap($queryTokens, $item['title'] . ' ' . $item['text']);
-            $lex = max($item['lexical_score'], $tokenScore);
-            $vec = $item['vector_score'];
-
-            if ($vec > 0.0 && $lex > 0.0) {
-                $finalScore = min(1.0, max($vec, (0.72 * $vec) + (0.28 * $lex) + (0.06 * $tokenScore)));
-            } elseif ($vec > 0.0) {
-                $finalScore = $vec;
-            } else {
-                // Lexical-only match: promote above threshold only when keyword overlap is strong
-                $finalScore = $lex > 0.25 ? min(0.88, 0.42 + (0.45 * $lex)) : ($lex * 0.6);
-            }
-
-            $documents[] = [
-                'document_id' => $item['document_id'],
-                'chunk_id' => $item['chunk_id'],
-                'score' => round($finalScore, 6),
-                'text' => $item['text'],
-                'title' => $item['title'],
-            ];
-        }
-
-        usort($documents, static function ($a, $b) {
-            return $b['score'] <=> $a['score'];
-        });
-
-        $documents = array_slice($documents, 0, $effectiveLimit);
-
-        if ($cacheFile !== null) {
-            @file_put_contents($cacheFile, json_encode($documents));
         }
 
         return $documents;
     }
 
     /**
-     * Build formatted context string with source titles for the LLM prompt.
+     * Build focused sub-queries for multi-part or keyword-heavy questions.
+     *
+     * @return array<int, string>
+     */
+    private function buildExpandedQueries(string $question): array
+    {
+        $queries = [];
+        $keywords = $this->extractKeywords($question);
+        if (count($keywords) >= 2) {
+            $queries[] = implode(' ', $keywords);
+        }
+        if (preg_match('/\b(and|also|as well as)\b/i', $question)) {
+            $parts = preg_split('/\b(?:and|also|as well as)\b/i', $question) ?: [];
+            foreach ($parts as $p) {
+                $p = trim($p, " \t\n\r\0\x0B?.!");
+                if (mb_strlen($p, 'UTF-8') >= 6) {
+                    $queries[] = $p;
+                }
+            }
+        }
+        return array_slice(array_values(array_unique($queries)), 0, 2);
+    }
+
+    /**
+     * Build formatted context string with source titles, pages, and sections.
      */
     public function buildContext(array $documents, ?float $minScore = null, ?int $maxChars = null): string
     {
@@ -268,12 +554,19 @@ class RAGService
             }
 
             $title = trim((string) ($document['title'] ?? 'Knowledge Document'));
-            $entry = "[Source: {$title}]\n{$text}";
+            $metaParts = ["Source: {$title}"];
+            if (!empty($document['page_number'])) {
+                $metaParts[] = 'Page ' . (int) $document['page_number'];
+            }
+            if (!empty($document['section'])) {
+                $metaParts[] = 'Section: ' . trim((string) $document['section']);
+            }
+            $entry = '[' . implode(' | ', $metaParts) . "]\n{$text}";
             $entryLen = strlen($entry);
 
             if ($currentChars + $entryLen > $effectiveMaxChars) {
                 $remaining = $effectiveMaxChars - $currentChars;
-                if ($remaining > 140) {
+                if ($remaining > 180) {
                     $contextParts[] = substr($entry, 0, $remaining) . '...';
                 }
                 break;
@@ -299,22 +592,24 @@ class RAGService
                 continue;
             }
 
-            $sources[] = [
+            $src = [
                 'document_id' => $document['document_id'],
                 'chunk_id' => $document['chunk_id'],
                 'score' => round((float) $document['score'], 4),
                 'title' => $document['title'] ?? 'Knowledge Document',
             ];
+            if (!empty($document['page_number'])) {
+                $src['page_number'] = (int) $document['page_number'];
+            }
+            if (!empty($document['section'])) {
+                $src['section'] = $document['section'];
+            }
+            $sources[] = $src;
         }
 
         return $sources;
     }
 
-    /**
-     * Expand short or pronoun-based follow-up questions with the previous user turn.
-     *
-     * @param array<int, array{role:string, content:string}> $history
-     */
     private function contextualizeFollowUpQuery(string $question, array $history): string
     {
         if (empty($history)) {
@@ -322,13 +617,15 @@ class RAGService
         }
 
         $wordCount = count(preg_split('/\s+/', trim($question)) ?: []);
-        $hasReference = (bool) preg_match('/\b(it|its|they|their|them|that|this|those|these|same|above|more|details?|explain|pricing|cost|sla)\b/i', $question);
+        $hasPronounRef = (bool) preg_match('/\b(it|its|they|their|them|that|this|those|these|same|above|more details?|explain it|pricing for it|cost of it)\b/i', $question);
 
-        if ($wordCount > 8 && !$hasReference) {
+        if ($wordCount > 6 && !$hasPronounRef) {
+            return $question;
+        }
+        if ($wordCount >= 4 && !$hasPronounRef) {
             return $question;
         }
 
-        // Find the most recent prior user message (skipping the current question if already saved)
         $prevUser = '';
         for ($i = count($history) - 1; $i >= 0; $i--) {
             if (($history[$i]['role'] ?? '') !== 'user') {
@@ -349,8 +646,6 @@ class RAGService
     }
 
     /**
-     * Extract meaningful lowercase keywords & numbers from a query.
-     *
      * @return array<int, string>
      */
     private function extractKeywords(string $text): array
@@ -380,11 +675,6 @@ class RAGService
         return array_keys($tokens);
     }
 
-    /**
-     * Compute fraction of query keywords present in candidate text.
-     *
-     * @param array<int, string> $keywords
-     */
     private function computeKeywordOverlap(array $keywords, string $candidateText): float
     {
         if (empty($keywords)) {

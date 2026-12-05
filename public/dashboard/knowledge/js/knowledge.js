@@ -34,7 +34,7 @@
         const fileInput = document.getElementById('documentFile');
         if (fileHint && (!fileInput || !fileInput.files || fileInput.files.length === 0)) {
             const maxSingleFormatted = quota.max_file_size_formatted || (quota.limit_mb ? (quota.limit_mb + ' MB') : '1 MB');
-            fileHint.textContent = `PDF, TXT or MD • Maximum ${maxSingleFormatted}`;
+            fileHint.textContent = `PDF, DOCX, DOC, TXT, MD, CSV, XLSX, XLS, HTML, JSON • Maximum ${maxSingleFormatted}`;
         }
 
         box.innerHTML = `
@@ -175,7 +175,7 @@
                             </label>
 
                             <small id="selectedFileName">
-                                PDF, TXT or MD • Maximum 1 MB
+                                PDF, DOCX, DOC, TXT, MD, CSV, XLSX, XLS, HTML, JSON • Maximum 1 MB
                             </small>
 
                         </div>
@@ -184,7 +184,7 @@
                             type="file"
                             id="documentFile"
                             name="document"
-                            accept=".pdf,.txt,.md"
+                            accept=".pdf,.docx,.doc,.txt,.md,.csv,.xlsx,.xls,.html,.htm,.json"
                             required
                         >
 
@@ -643,6 +643,8 @@
 
                     if (action === 'view') {
                         openViewDocumentModal(docId);
+                    } else if (action === 'edit') {
+                        openEditDocumentModal(docId);
                     } else if (action === 'retry') {
                         retryDocument(docId, button);
                     } else if (action === 'delete') {
@@ -790,18 +792,17 @@
                     doc.status || ''
                 ).toLowerCase();
 
-
+            const activeStatuses = ['uploaded', 'extracting', 'extracted', 'chunking', 'embedding', 'indexing', 'processing', 'pending'];
             const statusClass =
-                status === 'indexed'
+                status === 'indexed' || status === 'ready'
                     ? 'indexed'
-                    : status === 'processing'
+                    : activeStatuses.includes(status)
                         ? 'processing'
-                        : status === 'failed'
+                        : (status === 'failed' || status === 'partially_failed')
                             ? 'failed'
                             : '';
 
-
-            const retryButtonHtml = status === 'failed'
+            const retryButtonHtml = (status === 'failed' || status === 'partially_failed')
                 ? `<button
                         type="button"
                         class="document-btn document-view-btn"
@@ -813,7 +814,17 @@
                     </button>`
                 : '';
 
-            const errorMessageHtml = (status === 'failed' && doc.error_message)
+            const progressPct = Number(doc.progress_percent || (status === 'indexed' ? 100 : 0));
+            const chunkCount = Number(doc.indexed_chunks || doc.chunk_count || 0);
+            const expectedChunks = Number(doc.expected_chunks || chunkCount);
+            const totalChars = Number(doc.total_chars || 0);
+            const statsSubline = (status === 'indexed' && chunkCount > 0)
+                ? `<div style="font-size:11px;color:#475569;margin-top:3px;">${chunkCount}${expectedChunks > 0 ? '/' + expectedChunks : ''} chunks${totalChars > 0 ? ' • ' + totalChars.toLocaleString() + ' chars' : ''}</div>`
+                : (activeStatuses.includes(status)
+                    ? `<div style="font-size:11px;color:#4f46e5;margin-top:3px;">${progressPct}% complete...</div>`
+                    : '');
+
+            const errorMessageHtml = ((status === 'failed' || status === 'partially_failed') && doc.error_message)
                 ? `<div style="font-size:11px;color:#b91c1c;margin-top:4px;max-width:260px;line-height:1.35;">${escapeHtml(doc.error_message)}</div>`
                 : '';
 
@@ -840,6 +851,7 @@
                     <span class="document-status ${statusClass}">
                         ${escapeHtml(doc.status)}
                     </span>
+                    ${statsSubline}
                     ${errorMessageHtml}
                 </td>
 
@@ -862,6 +874,15 @@
                                 <circle cx="12" cy="12" r="3"></circle>
                             </svg>
                             <span>View</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="document-btn document-view-btn"
+                            data-action="edit"
+                            data-document-id="${Number(doc.id)}"
+                            title="Edit Document"
+                        >
+                            <span>Edit</span>
                         </button>
                         <button
                             type="button"
@@ -965,7 +986,7 @@
             documentsPollTimer = null;
         }
         const hasPending = loadedDocuments.some(doc =>
-            ['processing', 'pending', 'indexing'].includes(String(doc.status || '').toLowerCase())
+            ['uploaded', 'extracting', 'extracted', 'chunking', 'embedding', 'indexing', 'processing', 'pending'].includes(String(doc.status || '').toLowerCase())
         );
         if (hasPending) {
             documentsPollTimer = setTimeout(() => {
@@ -1798,6 +1819,121 @@
 
         }
 
+    }
+
+    async function openEditDocumentModal(documentId) {
+        if (!documentId) return;
+        const modal = document.getElementById('editDocumentModal');
+        const idInput = document.getElementById('editDocumentId');
+        const nameInput = document.getElementById('editDocumentName');
+        const contentGroup = document.getElementById('editDocumentContentGroup');
+        const contentInput = document.getElementById('editDocumentContent');
+        const binaryNote = document.getElementById('editDocumentBinaryNote');
+        const errorBox = document.getElementById('editDocumentError');
+        const saveBtn = document.getElementById('saveEditDocumentBtn');
+        if (!modal) return;
+
+        if (errorBox) { errorBox.hidden = true; errorBox.textContent = ''; }
+        if (idInput) idInput.value = String(documentId);
+        if (nameInput) nameInput.value = '';
+        if (contentInput) contentInput.value = 'Loading...';
+        if (saveBtn) saveBtn.disabled = true;
+
+        modal.hidden = false;
+        modal.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+
+        try {
+            const res = await fetch(`/api/knowledge/view.php?document_id=${documentId}`, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.document) {
+                throw new Error(data.error || 'Failed to load document.');
+            }
+            const doc = data.document;
+            if (nameInput) nameInput.value = doc.name || '';
+            const editable = Boolean(doc.is_editable);
+            if (contentGroup) contentGroup.hidden = !editable;
+            if (binaryNote) binaryNote.hidden = editable;
+            if (contentInput) {
+                contentInput.value = editable ? (doc.content || '') : '';
+                contentInput.disabled = !editable;
+            }
+            if (saveBtn) saveBtn.disabled = false;
+        } catch (err) {
+            if (errorBox) {
+                errorBox.hidden = false;
+                errorBox.textContent = err.message || 'Unable to load document for editing.';
+            }
+        }
+    }
+
+    function closeEditDocumentModal() {
+        const modal = document.getElementById('editDocumentModal');
+        if (modal) {
+            modal.hidden = true;
+            modal.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+    }
+
+    document.addEventListener('click', (e) => {
+        if (e.target && e.target.closest && e.target.closest('[data-edit-document-modal-close]')) {
+            closeEditDocumentModal();
+        }
+    });
+
+    const editForm = document.getElementById('editDocumentForm');
+    if (editForm) {
+        editForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const docId = Number(document.getElementById('editDocumentId')?.value || 0);
+            const name = String(document.getElementById('editDocumentName')?.value || '').trim();
+            const contentInput = document.getElementById('editDocumentContent');
+            const contentGroup = document.getElementById('editDocumentContentGroup');
+            const errorBox = document.getElementById('editDocumentError');
+            const saveBtn = document.getElementById('saveEditDocumentBtn');
+
+            if (!docId || !name) return;
+            if (errorBox) { errorBox.hidden = true; errorBox.textContent = ''; }
+            if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving & Re-Indexing...'; }
+
+            try {
+                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                const csrfToken = window.CSRF_TOKEN || (csrfMeta ? csrfMeta.getAttribute('content') : '') || '';
+                const payload = { document_id: docId, name, csrf_token: csrfToken };
+                if (contentGroup && !contentGroup.hidden && contentInput && !contentInput.disabled) {
+                    payload.content = contentInput.value;
+                }
+
+                const res = await fetch('/api/knowledge/edit.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': csrfToken
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to update document.');
+                }
+                closeEditDocumentModal();
+                await loadDocuments();
+            } catch (err) {
+                if (errorBox) {
+                    errorBox.hidden = false;
+                    errorBox.textContent = err.message || 'Failed to update document.';
+                }
+            } finally {
+                if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save & Re-Index'; }
+            }
+        });
     }
 
     if (document.readyState === 'loading') {

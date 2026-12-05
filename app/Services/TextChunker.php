@@ -20,6 +20,43 @@ class TextChunker
     }
 
     /**
+     * Split text into overlapping chunks with page and section metadata.
+     *
+     * @return array<int, array{text:string, page_number:?int, section:?string, chunk_index:int}>
+     */
+    public function chunkWithMetadata(string $text): array
+    {
+        $rawChunks = $this->chunk($text);
+        $currentPage = null;
+        $currentSection = null;
+        $result = [];
+
+        foreach ($rawChunks as $idx => $chunkText) {
+            if (preg_match_all('/\[Page\s+(\d+)\]/i', $chunkText, $pm)) {
+                $lastPage = end($pm[1]);
+                if ($lastPage !== false) {
+                    $currentPage = (int) $lastPage;
+                }
+            }
+            if (preg_match_all('/^(?:#{1,6}\s+|##\s*Sheet:\s*)(.+)$/m', $chunkText, $sm)) {
+                $lastSec = end($sm[1]);
+                if ($lastSec !== false && trim($lastSec) !== '') {
+                    $currentSection = mb_substr(trim($lastSec), 0, 255);
+                }
+            }
+
+            $result[] = [
+                'text' => $chunkText,
+                'page_number' => $currentPage,
+                'section' => $currentSection,
+                'chunk_index' => $idx,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Split text into overlapping chunks.
      */
     public function chunk(string $text): array

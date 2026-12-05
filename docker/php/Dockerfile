@@ -7,6 +7,9 @@ RUN apt-get update && apt-get install -y \
     libzip-dev \
     libonig-dev \
     libxml2-dev \
+    poppler-utils \
+    tesseract-ocr \
+    antiword \
     && docker-php-ext-install \
     pdo \
     pdo_mysql \

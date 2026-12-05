@@ -1,112 +1,161 @@
 <?php
 
 require_once __DIR__ . '/../../vendor/autoload.php';
+require_once __DIR__ . '/DocumentExtractor.php';
 require_once __DIR__ . '/TextChunker.php';
 require_once __DIR__ . '/EmbeddingService.php';
 require_once __DIR__ . '/QdrantService.php';
 
+use App\Database\Database;
+use App\Services\DocumentExtractor;
+use App\Services\SystemSettingsService;
+
 class DocumentIngestionService
 {
+    private DocumentExtractor $extractor;
     private TextChunker $chunker;
     private EmbeddingService $embeddingService;
     private QdrantService $qdrantService;
 
     public function __construct()
     {
-        $chunkSize = \App\Services\SystemSettingsService::getInteger('rag_chunk_size', 1000);
-        $overlap = \App\Services\SystemSettingsService::getInteger('rag_chunk_overlap', 150);
+        $chunkSize = SystemSettingsService::getInteger('rag_chunk_size', 1000);
+        $overlap = SystemSettingsService::getInteger('rag_chunk_overlap', 150);
         if ($overlap >= $chunkSize) {
             $overlap = max(0, intdiv($chunkSize, 4));
         }
+        $this->extractor = new DocumentExtractor();
         $this->chunker = new TextChunker($chunkSize, $overlap);
         $this->embeddingService = new EmbeddingService();
         $this->qdrantService = new QdrantService();
     }
 
     /**
-     * Index a document into Qdrant.
+     * Dispatch background CLI worker to process large/complex documents asynchronously.
+     */
+    public static function dispatchAsync(int $documentId, ?string $originalExtension = null): bool
+    {
+        $workerScript = '/var/www/html/scripts/process_document.php';
+        if (!is_file($workerScript)) {
+            $localWorker = dirname(__DIR__, 2) . '/scripts/process_document.php';
+            if (is_file($localWorker)) {
+                $workerScript = $localWorker;
+            } else {
+                return false;
+            }
+        }
+
+        $cmd = 'php ' . escapeshellarg($workerScript) . ' ' . (int) $documentId;
+        if ($originalExtension !== null && $originalExtension !== '') {
+            $cmd .= ' ' . escapeshellarg($originalExtension);
+        }
+
+        if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
+            @pclose(@popen('start /B ' . $cmd, 'r'));
+            return true;
+        }
+
+        @exec($cmd . ' > /dev/null 2>&1 &');
+        return true;
+    }
+
+    /**
+     * Extract, chunk, embed, index into Qdrant + document_chunks, and verify exact Qdrant counts.
      */
     public function ingest(
         int $botId,
         int $documentId,
         string $filePath,
         string $fileType = '',
-        ?int $organizationId = null
+        ?int $organizationId = null,
+        ?string $originalExtension = null,
+        bool $forceReindex = false
     ): int {
         if ($botId <= 0) {
-            throw new InvalidArgumentException(
-                'Invalid bot ID.'
-            );
+            throw new InvalidArgumentException('Invalid bot ID.');
         }
-
         if ($documentId <= 0) {
-            throw new InvalidArgumentException(
-                'Invalid document ID.'
-            );
+            throw new InvalidArgumentException('Invalid document ID.');
         }
 
-        /*
-         * Extract document text.
-         */
-        $text = $this->extractText(
-            $filePath,
-            $fileType
-        );
-
-        $contentHash = hash('sha256', trim($text));
-        $pdo = \App\Database\Database::getConnection();
-
-        // Check if extracted content is unchanged and already indexed — skip redundant re-embedding
-        $docMetaStmt = $pdo->prepare('SELECT name, content_hash, chunk_count FROM documents WHERE id = ? AND bot_id = ? LIMIT 1');
+        $pdo = Database::getConnection();
+        $docMetaStmt = $pdo->prepare('SELECT name, content_hash, chunk_count, status FROM documents WHERE id = ? AND bot_id = ? LIMIT 1');
         $docMetaStmt->execute([$documentId, $botId]);
-        $docMeta = $docMetaStmt->fetch(\PDO::FETCH_ASSOC);
+        $docMeta = $docMetaStmt->fetch(PDO::FETCH_ASSOC);
+        $docTitle = trim((string) ($docMeta['name'] ?? '')) ?: basename($filePath);
 
+        // Stage 1: EXTRACTING
+        $this->updateDocumentStage($pdo, $documentId, 'EXTRACTING', 15);
+
+        $extracted = $this->extractor->extract($filePath, $fileType, $originalExtension);
+        $text = $extracted['text'];
+        $totalChars = (int) $extracted['total_chars'];
+        $pageCount = (int) $extracted['page_count'];
+        $extractionMethod = (string) $extracted['extraction_method'];
+        $metaJson = json_encode($extracted['metadata'] ?? []);
+        $contentHash = hash('sha256', trim($text));
+
+        // Stage 2: EXTRACTED
+        $updExtracted = $pdo->prepare(
+            'UPDATE documents
+             SET status = "EXTRACTED", progress_percent = 30, total_chars = ?, page_count = ?, extraction_method = ?, metadata_json = ?, updated_at = NOW()
+             WHERE id = ?'
+        );
+        $updExtracted->execute([$totalChars, $pageCount, $extractionMethod, $metaJson ?: null, $documentId]);
+
+        // Skip redundant re-embedding only when content is identical AND Qdrant count is already verified
         if (
+            !$forceReindex &&
             $docMeta &&
             !empty($docMeta['content_hash']) &&
             $docMeta['content_hash'] === $contentHash &&
-            (int) ($docMeta['chunk_count'] ?? 0) > 0
+            (int) ($docMeta['chunk_count'] ?? 0) > 0 &&
+            strtoupper((string) ($docMeta['status'] ?? '')) === 'INDEXED'
         ) {
-            return (int) $docMeta['chunk_count'];
+            $existingQdrantCount = $this->qdrantService->countByDocument($botId, $documentId);
+            if ($existingQdrantCount === (int) $docMeta['chunk_count']) {
+                $this->updateDocumentStage($pdo, $documentId, 'INDEXED', 100);
+                return $existingQdrantCount;
+            }
         }
 
-        $docTitle = trim((string) ($docMeta['name'] ?? '')) ?: basename($filePath);
+        // Stage 3: CHUNKING
+        $this->updateDocumentStage($pdo, $documentId, 'CHUNKING', 45);
+        $chunkItems = $this->chunker->chunkWithMetadata($text);
+        $expectedChunks = count($chunkItems);
 
-        /*
-         * Remove previously indexed chunks for this
-         * document before re-indexing.
-         */
-        $this->qdrantService->deleteByDocument(
-            $botId,
-            $documentId
-        );
-        $delChunks = $pdo->prepare('DELETE FROM document_chunks WHERE document_id = ?');
-        $delChunks->execute([$documentId]);
-
-        /*
-         * Split document into chunks.
-         */
-        $chunks = $this->chunker->chunk($text);
-
-        if (count($chunks) === 0) {
-            throw new Exception(
-                'No usable text chunks found.'
-            );
+        if ($expectedChunks === 0) {
+            throw new Exception('No usable text chunks found after extraction.');
         }
 
-        /*
-         * Batch-generate embeddings for all chunks.
-         */
-        $vectors = $this->embeddingService->embedBatch($chunks);
+        $pdo->prepare('UPDATE documents SET expected_chunks = ? WHERE id = ?')->execute([$expectedChunks, $documentId]);
+
+        // Clean obsolete vectors & MySQL chunks before re-indexing
+        $this->qdrantService->deleteByDocument($botId, $documentId);
+        $pdo->prepare('DELETE FROM document_chunks WHERE document_id = ?')->execute([$documentId]);
+
+        // Stage 4: EMBEDDING (batched)
+        $this->updateDocumentStage($pdo, $documentId, 'EMBEDDING', 65);
+        $chunkTexts = array_map(static fn(array $c): string => $c['text'], $chunkItems);
+        $vectors = $this->embeddingService->embedBatch($chunkTexts);
+
+        if (count($vectors) !== $expectedChunks) {
+            throw new Exception('Embedding count mismatch: expected ' . $expectedChunks . ', got ' . count($vectors));
+        }
+
+        $pdo->prepare('UPDATE documents SET embedded_chunks = ? WHERE id = ?')->execute([count($vectors), $documentId]);
+
+        // Stage 5: INDEXING (Qdrant batch upsert + MySQL document_chunks)
+        $this->updateDocumentStage($pdo, $documentId, 'INDEXING', 85);
 
         $points = [];
         $insertStmt = $pdo->prepare(
-            'INSERT INTO document_chunks (organization_id, bot_id, document_id, chunk_index, document_title, chunk_text)
-             VALUES (?, ?, ?, ?, ?, ?)'
+            'INSERT INTO document_chunks (organization_id, bot_id, document_id, chunk_index, document_title, page_number, section_title, chunk_text)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $orgIdVal = ($organizationId !== null && $organizationId > 0) ? $organizationId : 1;
 
-        foreach ($chunks as $index => $chunk) {
+        foreach ($chunkItems as $index => $item) {
             $pointId = $this->generatePointId($botId, $documentId, $index);
 
             $payload = [
@@ -114,7 +163,9 @@ class DocumentIngestionService
                 'document_id' => $documentId,
                 'chunk_id' => $index,
                 'document_title' => $docTitle,
-                'text' => $chunk
+                'page_number' => $item['page_number'],
+                'section' => $item['section'],
+                'text' => $item['text'],
             ];
             if ($organizationId !== null && $organizationId > 0) {
                 $payload['organization_id'] = $organizationId;
@@ -132,186 +183,52 @@ class DocumentIngestionService
                 $documentId,
                 $index,
                 mb_substr($docTitle, 0, 255),
-                $chunk,
+                $item['page_number'],
+                $item['section'] !== null ? mb_substr($item['section'], 0, 255) : null,
+                $item['text'],
             ]);
         }
 
         $this->qdrantService->upsertBatch($points);
-        $indexedCount = count($points);
 
-        $updMeta = $pdo->prepare('UPDATE documents SET content_hash = ?, chunk_count = ? WHERE id = ?');
-        $updMeta->execute([$contentHash, $indexedCount, $documentId]);
+        // Stage 6: QDRANT VERIFICATION — do not mark INDEXED unless Qdrant count matches expected
+        $verifiedCount = $this->qdrantService->countByDocument($botId, $documentId);
 
-        return $indexedCount;
+        if ($verifiedCount === $expectedChunks) {
+            $upd = $pdo->prepare(
+                'UPDATE documents
+                 SET status = "INDEXED", progress_percent = 100, content_hash = ?, chunk_count = ?, indexed_chunks = ?, error_message = NULL, updated_at = NOW()
+                 WHERE id = ?'
+            );
+            $upd->execute([$contentHash, $verifiedCount, $verifiedCount, $documentId]);
+            return $verifiedCount;
+        }
+
+        if ($verifiedCount > 0) {
+            $msg = "Partial indexing detected: {$verifiedCount} of {$expectedChunks} chunks verified in Qdrant.";
+            $upd = $pdo->prepare(
+                'UPDATE documents
+                 SET status = "PARTIALLY_FAILED", progress_percent = ?, content_hash = ?, chunk_count = ?, indexed_chunks = ?, error_message = ?, updated_at = NOW()
+                 WHERE id = ?'
+            );
+            $pct = (int) min(95, round(($verifiedCount / $expectedChunks) * 100));
+            $upd->execute([$pct, $contentHash, $verifiedCount, $verifiedCount, $msg, $documentId]);
+            throw new Exception($msg);
+        }
+
+        throw new Exception('Qdrant verification failed: 0 chunks found after indexing.');
     }
 
-    /**
-     * Extract text based on document type.
-     */
-    private function extractText(
-        string $filePath,
-        string $fileType
-    ): string {
-        if (!file_exists($filePath)) {
-            throw new Exception(
-                'Document file not found: ' .
-                $filePath
-            );
-        }
-
-        $extension = strtolower(
-            pathinfo(
-                $filePath,
-                PATHINFO_EXTENSION
-            )
+    private function updateDocumentStage(PDO $pdo, int $documentId, string $status, int $progress): void
+    {
+        $stmt = $pdo->prepare(
+            'UPDATE documents SET status = ?, progress_percent = ?, updated_at = NOW() WHERE id = ?'
         );
-
-        if (
-            $extension === 'pdf' ||
-            strtolower($fileType) === 'application/pdf'
-        ) {
-            return $this->extractPdfText(
-                $filePath
-            );
-        }
-
-        if (
-            $extension === 'txt' ||
-            $extension === 'md'
-        ) {
-            return $this->extractTextFile(
-                $filePath
-            );
-        }
-
-        throw new Exception(
-            'Unsupported document type: ' .
-            ($fileType ?: $extension)
-        );
+        $stmt->execute([$status, $progress, $documentId]);
     }
 
-    /**
-     * Extract text from PDF.
-     */
-    private function extractPdfText(
-        string $filePath
-    ): string {
-        $parser =
-            new \Smalot\PdfParser\Parser();
-
-        $pdf =
-            $parser->parseFile($filePath);
-
-        $text =
-            $pdf->getText();
-
-        if (!is_string($text)) {
-            throw new Exception(
-                'Unable to extract text from PDF.'
-            );
-        }
-
-        $text =
-            $this->cleanText($text);
-
-        if ($text === '') {
-            throw new Exception(
-                'PDF contains no extractable text.'
-            );
-        }
-
-        return $text;
-    }
-
-    /**
-     * Extract text from TXT/MD.
-     */
-    private function extractTextFile(
-        string $filePath
-    ): string {
-        $text =
-            file_get_contents($filePath);
-
-        if ($text === false) {
-            throw new Exception(
-                'Unable to read document.'
-            );
-        }
-
-        $text =
-            $this->cleanText($text);
-
-        if ($text === '') {
-            throw new Exception(
-                'Document contains no usable text.'
-            );
-        }
-
-        return $text;
-    }
-
-    /**
-     * Clean extracted text.
-     */
-    private function cleanText(
-        string $text
-    ): string {
-        $text = str_replace(
-            ["\r\n", "\r"],
-            "\n",
-            $text
-        );
-
-        $text = str_replace(
-            "\0",
-            '',
-            $text
-        );
-
-        $text = str_replace(
-            "\t",
-            ' ',
-            $text
-        );
-
-        $text = preg_replace(
-            '/[ ]{2,}/',
-            ' ',
-            $text
-        );
-
-        $text = preg_replace(
-            "/\n{3,}/",
-            "\n\n",
-            $text
-        );
-
-        return trim($text);
-    }
-
-    /**
-     * Generate deterministic UUID for Qdrant.
-     */
-    private function generatePointId(
-        int $botId,
-        int $documentId,
-        int $chunkId
-    ): string {
-        $hash = md5(
-            $botId .
-            ':' .
-            $documentId .
-            ':' .
-            $chunkId
-        );
-
-        return sprintf(
-            '%s-%s-%s-%s-%s',
-            substr($hash, 0, 8),
-            substr($hash, 8, 4),
-            substr($hash, 12, 4),
-            substr($hash, 16, 4),
-            substr($hash, 20, 12)
-        );
+    private function generatePointId(int $botId, int $documentId, int $chunkIndex): string
+    {
+        return "bot_{$botId}_doc_{$documentId}_chunk_{$chunkIndex}";
     }
 }

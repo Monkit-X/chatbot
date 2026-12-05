@@ -206,6 +206,48 @@
         </div>
     </div>
 
+    <!-- Edit Document Modal -->
+    <div
+        id="editDocumentModal"
+        class="knowledge-modal"
+        hidden
+        style="display: none;"
+    >
+        <div class="knowledge-modal-backdrop" data-edit-document-modal-close></div>
+        <div class="knowledge-modal-dialog knowledge-modal-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="editDocumentModalTitle">
+            <div class="knowledge-modal-header">
+                <div>
+                    <h2 id="editDocumentModalTitle">Edit Document</h2>
+                    <p>Update the document title or text content. Changes will automatically re-index into Qdrant.</p>
+                </div>
+                <button type="button" class="knowledge-modal-close" data-edit-document-modal-close aria-label="Close dialog">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <form id="editDocumentForm">
+                <div class="knowledge-modal-body" style="display:flex;flex-direction:column;gap:14px;">
+                    <input type="hidden" id="editDocumentId" value="">
+                    <div>
+                        <label for="editDocumentName" style="display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:6px;">Document Title</label>
+                        <input type="text" id="editDocumentName" required style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;">
+                    </div>
+                    <div id="editDocumentContentGroup">
+                        <label for="editDocumentContent" style="display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:6px;">Document Content</label>
+                        <textarea id="editDocumentContent" rows="12" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:13px;line-height:1.5;resize:vertical;"></textarea>
+                    </div>
+                    <div id="editDocumentBinaryNote" hidden style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;padding:10px 12px;border-radius:8px;">
+                        This is a binary file (PDF/DOCX/XLSX). You can edit its title here, or delete and upload a new version to replace its file content.
+                    </div>
+                    <div id="editDocumentError" class="knowledge-form-error" hidden></div>
+                </div>
+                <div class="knowledge-modal-footer">
+                    <button type="button" class="secondary-btn" data-edit-document-modal-close>Cancel</button>
+                    <button type="submit" class="primary-btn" id="saveEditDocumentBtn">Save & Re-Index</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Scripts -->
     <script src="/dashboard/components/sidebar.js"></script>
     <script src="/dashboard/knowledge/js/knowledge.js?v=2.3"></script>

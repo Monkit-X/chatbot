@@ -274,25 +274,35 @@ try {
 
     $ragContext = '';
     $sources = [];
+    $ragDiag = [
+        'documents' => [],
+        'had_error' => false,
+        'error_message' => null,
+        'has_indexed_docs' => false,
+        'has_pending_docs' => false,
+    ];
     $kbOnlyMode = isset($bot['kb_only_mode'])
         ? ((int) $bot['kb_only_mode'] === 1)
         : \App\Services\SystemSettingsService::getBoolean('kb_only_mode', true);
 
     try {
-        $docCheck = $pdo->prepare('SELECT 1 FROM documents WHERE bot_id = ? AND status IN ("INDEXED", "ready") LIMIT 1');
-        $docCheck->execute([$botId]);
-        if ($docCheck->fetchColumn()) {
-            $rag = new RAGService();
-            $retrievedDocs = $rag->retrieve($message, $botId, null, $botOrgId, $history);
-            $ragContext = $rag->buildContext($retrievedDocs);
-            $sources = $rag->getSources($retrievedDocs);
-        }
+        $rag = new RAGService();
+        $ragDiag = $rag->retrieveWithDiagnostics($message, $botId, null, $botOrgId, $history);
+        $retrievedDocs = $ragDiag['documents'] ?? [];
+        $ragContext = $rag->buildContext($retrievedDocs);
+        $sources = $rag->getSources($retrievedDocs);
     } catch (Throwable $ragError) {
+        error_log('chat.php RAG failure: ' . $ragError->getMessage());
+        $ragDiag['had_error'] = true;
         $ragContext = '';
         $sources = [];
     }
 
-    if ($kbOnlyMode && $ragContext === '') {
+    if ($ragDiag['had_error'] && $kbOnlyMode && $ragContext === '') {
+        $reply = 'I encountered a temporary Knowledge Base search error. Please try again in a moment.';
+    } elseif ($kbOnlyMode && !$ragDiag['has_indexed_docs'] && $ragDiag['has_pending_docs']) {
+        $reply = 'Your Knowledge Base documents are still being processed and indexed. Please try again in a few moments.';
+    } elseif ($kbOnlyMode && $ragContext === '') {
         $reply = "I couldn't find this information in the provided Knowledge Base.";
     } else {
         $messages = [];

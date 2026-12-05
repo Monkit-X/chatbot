@@ -120,8 +120,16 @@ $originalName = basename(
 
     $allowedExtensions = [
         'pdf',
+        'docx',
+        'doc',
         'txt',
-        'md'
+        'md',
+        'csv',
+        'xlsx',
+        'xls',
+        'html',
+        'htm',
+        'json'
     ];
 
     if (
@@ -136,7 +144,7 @@ $originalName = basename(
         echo json_encode([
             'success' => false,
             'error' =>
-                'Only PDF, TXT and MD files are supported'
+                'Supported formats: PDF, DOCX, DOC, TXT, MD, CSV, XLSX, XLS, HTML, JSON'
         ]);
 
         exit;
@@ -150,9 +158,17 @@ $originalName = basename(
     }
 
     $allowedMimes = [
-        'pdf' => ['application/pdf', 'application/x-pdf'],
-        'txt' => ['text/plain', 'text/x-c', 'text/x-asm', 'application/octet-stream'],
-        'md'  => ['text/plain', 'text/markdown', 'text/x-markdown', 'application/octet-stream']
+        'pdf'  => ['application/pdf', 'application/x-pdf'],
+        'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip', 'application/octet-stream'],
+        'doc'  => ['application/msword', 'application/x-ole-storage', 'application/CDFV2', 'application/octet-stream'],
+        'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip', 'application/octet-stream'],
+        'xls'  => ['application/vnd.ms-excel', 'application/x-ole-storage', 'application/CDFV2', 'application/octet-stream'],
+        'csv'  => ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel', 'application/octet-stream'],
+        'html' => ['text/html', 'text/plain', 'application/xhtml+xml'],
+        'htm'  => ['text/html', 'text/plain', 'application/xhtml+xml'],
+        'json' => ['application/json', 'text/plain', 'application/octet-stream'],
+        'txt'  => ['text/plain', 'text/x-c', 'text/x-asm', 'application/octet-stream'],
+        'md'   => ['text/plain', 'text/markdown', 'text/x-markdown', 'application/octet-stream']
     ];
 
     if ($mimeType && (!isset($allowedMimes[$extension]) || !in_array($mimeType, $allowedMimes[$extension], true))) {
@@ -282,7 +298,7 @@ $originalName = basename(
         '/' .
         $safeName;
 
-    if ($existingDocument && strtoupper((string) ($existingDocument['status'] ?? '')) === 'FAILED') {
+    if ($existingDocument && in_array(strtoupper((string) ($existingDocument['status'] ?? '')), ['FAILED', 'PARTIALLY_FAILED'], true)) {
         $oldPath = '/var/www/html/' . ltrim((string) ($existingDocument['file_path'] ?? ''), '/');
         if (!empty($existingDocument['file_path']) && is_file($oldPath) && $oldPath !== $destination) {
             @unlink($oldPath);
@@ -290,7 +306,7 @@ $originalName = basename(
         $documentId = (int) $existingDocument['id'];
         $updStmt = $pdo->prepare(
             'UPDATE documents
-             SET name = ?, file_path = ?, file_type = ?, status = "PROCESSING", error_message = NULL, updated_at = NOW()
+             SET name = ?, file_path = ?, file_type = ?, status = "UPLOADED", progress_percent = 5, error_message = NULL, updated_at = NOW()
              WHERE id = ?'
         );
         $updStmt->execute([
@@ -308,9 +324,10 @@ $originalName = basename(
                 file_path,
                 file_type,
                 status,
+                progress_percent,
                 file_hash
             )
-            VALUES (?, ?, ?, ?, "PROCESSING", ?)'
+            VALUES (?, ?, ?, ?, "UPLOADED", 5, ?)'
         );
 
         $stmt->execute([
@@ -325,6 +342,24 @@ $originalName = basename(
             (int) $pdo->lastInsertId();
     }
 
+    $forceAsync = (isset($_POST['async']) && $_POST['async'] === '1') || (isset($_GET['async']) && $_GET['async'] === '1');
+    $shouldAsync = $forceAsync || ((int) $file['size'] > 150 * 1024);
+
+    if ($shouldAsync && DocumentIngestionService::dispatchAsync($documentId, $extension)) {
+        http_response_code(202);
+        echo json_encode([
+            'success' => true,
+            'async' => true,
+            'message' => 'Document uploaded. Processing in background...',
+            'document_id' => $documentId,
+            'bot_id' => $botId,
+            'name' => $originalName,
+            'status' => 'UPLOADED',
+            'progress_percent' => 5
+        ]);
+        exit;
+    }
+
     $ingestion =
         new DocumentIngestionService();
 
@@ -336,39 +371,30 @@ $originalName = basename(
                 $documentId,
                 $destination,
                 $file['type'] ?: $mimeType ?: '',
-                $orgId
+                $orgId,
+                $extension
             );
-
-        $stmt = $pdo->prepare(
-            'UPDATE documents
-             SET status = "INDEXED", error_message = NULL, updated_at = NOW()
-             WHERE id = ?'
-        );
-
-        $stmt->execute([
-            $documentId
-        ]);
 
     } catch (Throwable $ingestionError) {
 
         $errMsg = mb_substr($ingestionError->getMessage(), 0, 1000);
-        $stmt = $pdo->prepare(
-            'UPDATE documents
-             SET status = "FAILED", error_message = ?, updated_at = NOW()
-             WHERE id = ?'
-        );
-
-        $stmt->execute([
-            $errMsg,
-            $documentId
-        ]);
+        $curStatus = strtoupper((string) $pdo->query("SELECT status FROM documents WHERE id = " . (int) $documentId)->fetchColumn());
+        $finalFailStatus = ($curStatus === 'PARTIALLY_FAILED') ? 'PARTIALLY_FAILED' : 'FAILED';
+        if ($finalFailStatus !== 'PARTIALLY_FAILED') {
+            $stmt = $pdo->prepare(
+                'UPDATE documents
+                 SET status = "FAILED", error_message = ?, updated_at = NOW()
+                 WHERE id = ?'
+            );
+            $stmt->execute([$errMsg, $documentId]);
+        }
 
         http_response_code(422);
         echo json_encode([
             'success' => false,
             'error' => $ingestionError->getMessage(),
             'document_id' => $documentId,
-            'status' => 'FAILED'
+            'status' => $finalFailStatus
         ]);
         exit;
     }
@@ -381,6 +407,7 @@ $originalName = basename(
         'bot_id' => $botId,
         'name' => $originalName,
         'status' => 'INDEXED',
+        'progress_percent' => 100,
         'chunks' => $chunkCount
     ]);
 

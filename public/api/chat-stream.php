@@ -562,26 +562,83 @@ try {
     $tRagStart = microtime(true);
     $ragContext = '';
     $sources = [];
+    $ragDiag = [
+        'documents' => [],
+        'had_error' => false,
+        'error_message' => null,
+        'has_indexed_docs' => false,
+        'has_pending_docs' => false,
+    ];
 
     $kbOnlyMode = isset($bot['kb_only_mode'])
         ? ((int) $bot['kb_only_mode'] === 1)
         : \App\Services\SystemSettingsService::getBoolean('kb_only_mode', true);
 
     try {
-        $docCheck = $pdo->prepare('SELECT 1 FROM documents WHERE bot_id = ? AND status IN ("INDEXED", "ready") LIMIT 1');
-        $docCheck->execute([$botId]);
-        if ($docCheck->fetchColumn()) {
-            $rag = new RAGService();
-            $retrievedDocs = $rag->retrieve($message, $botId, null, $botOrgId, $history);
-            $ragContext = $rag->buildContext($retrievedDocs);
-            $sources = $rag->getSources($retrievedDocs);
-        }
+        $rag = new RAGService();
+        $ragDiag = $rag->retrieveWithDiagnostics($message, $botId, null, $botOrgId, $history);
+        $retrievedDocs = $ragDiag['documents'] ?? [];
+        $ragContext = $rag->buildContext($retrievedDocs);
+        $sources = $rag->getSources($retrievedDocs);
     } catch (Throwable $ragError) {
+        error_log('chat-stream RAG failure: ' . $ragError->getMessage());
+        $ragDiag['had_error'] = true;
+        $ragDiag['error_message'] = $ragError->getMessage();
         $ragContext = '';
         $sources = [];
     }
 
     $retrievalMs = round((microtime(true) - $tRagStart) * 1000);
+
+    if ($ragDiag['had_error'] && $kbOnlyMode && $ragContext === '') {
+        $errReply = 'I encountered a temporary Knowledge Base search error. Please try again in a moment.';
+
+        $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
+        $stmt->execute([$conversationId, $errReply]);
+
+        $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $stmt->execute([$conversationId]);
+
+        sendEvent(['type' => 'status', 'status' => 'generating', 'message' => 'Writing the answer...']);
+        sendEvent(['type' => 'start', 'session_id' => $sessionId, 'conversation_id' => $conversationId]);
+        sendEvent(['type' => 'token', 'content' => $errReply]);
+        sendEvent([
+            'type' => 'done',
+            'sources' => [],
+            'retrieval_error' => true,
+            'timings' => [
+                'retrieval_ms' => $retrievalMs,
+                'ttft_ms' => round((microtime(true) - $timeStart) * 1000),
+                'total_ms' => round((microtime(true) - $timeStart) * 1000)
+            ]
+        ]);
+        exit;
+    }
+
+    if ($kbOnlyMode && !$ragDiag['has_indexed_docs'] && $ragDiag['has_pending_docs']) {
+        $pendingReply = 'Your Knowledge Base documents are still being processed and indexed. Please try again in a few moments.';
+
+        $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
+        $stmt->execute([$conversationId, $pendingReply]);
+
+        $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $stmt->execute([$conversationId]);
+
+        sendEvent(['type' => 'status', 'status' => 'generating', 'message' => 'Writing the answer...']);
+        sendEvent(['type' => 'start', 'session_id' => $sessionId, 'conversation_id' => $conversationId]);
+        sendEvent(['type' => 'token', 'content' => $pendingReply]);
+        sendEvent([
+            'type' => 'done',
+            'sources' => [],
+            'kb_indexing_pending' => true,
+            'timings' => [
+                'retrieval_ms' => $retrievalMs,
+                'ttft_ms' => round((microtime(true) - $timeStart) * 1000),
+                'total_ms' => round((microtime(true) - $timeStart) * 1000)
+            ]
+        ]);
+        exit;
+    }
 
     if ($kbOnlyMode && $ragContext === '') {
         $abstentionReply = "I couldn't find this information in the provided Knowledge Base.";
