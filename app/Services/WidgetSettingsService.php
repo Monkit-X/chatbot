@@ -162,6 +162,7 @@ class WidgetSettingsService
             'online_status_text' => $onlineStatusText,
             'show_online_status' => array_key_exists('show_online_status', $raw) ? (bool) $raw['show_online_status'] : true,
             'avatar_url' => self::sanitizeUrl((string) ($raw['avatar_url'] ?? '')),
+            'launcher_icon_url' => self::sanitizeUrl((string) ($raw['launcher_icon_url'] ?? '')),
             'theme_mode' => $themeMode,
             'primary_color' => $primaryColor,
             'user_bubble_color' => $userBubbleColor,

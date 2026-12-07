@@ -65,8 +65,12 @@ class OllamaService
         ];
     }
 
-    public function chat(array $messages, ?string $modelOverride = null, array $optionsOverride = []): string
-    {
+    public function chat(
+        array $messages,
+        ?string $modelOverride = null,
+        array $optionsOverride = [],
+        array $usageContext = []
+    ): string {
         $targetModel = $modelOverride !== null && trim($modelOverride) !== ''
             ? \App\Services\SystemSettingsService::resolveLlmModel($modelOverride)
             : $this->model;
@@ -79,6 +83,9 @@ class OllamaService
             'keep_alive' => -1,
             'options' => $this->getEffectiveOptions($optionsOverride),
         ];
+
+        $requestId = trim((string) ($usageContext['request_id'] ?? '')) ?: \App\Services\AIUsageTracker::generateRequestId();
+        $t0 = microtime(true);
 
         $ch = curl_init(
             $this->baseUrl . '/api/chat'
@@ -101,6 +108,18 @@ class OllamaService
         if ($response === false) {
             $error = curl_error($ch);
             curl_close($ch);
+            \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+                'request_id' => $requestId,
+                'provider' => 'ollama',
+                'model' => $targetModel,
+                'model_type' => 'chat',
+                'prompt_tokens' => $this->estimateMessagesTokens($messages),
+                'completion_tokens' => 0,
+                'tokens_estimated' => 1,
+                'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                'status' => 'failed',
+                'error_category' => \App\Services\AIUsageTracker::classifyError($error, 0),
+            ]));
 
             throw new Exception(
                 'Ollama request failed: ' . $error
@@ -115,6 +134,18 @@ class OllamaService
         curl_close($ch);
 
         if ($statusCode !== 200) {
+            \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+                'request_id' => $requestId,
+                'provider' => 'ollama',
+                'model' => $targetModel,
+                'model_type' => 'chat',
+                'prompt_tokens' => $this->estimateMessagesTokens($messages),
+                'completion_tokens' => 0,
+                'tokens_estimated' => 1,
+                'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                'status' => 'failed',
+                'error_category' => \App\Services\AIUsageTracker::classifyError('HTTP ' . $statusCode, (int) $statusCode),
+            ]));
             throw new Exception(
                 'Ollama returned HTTP ' . $statusCode
             );
@@ -126,19 +157,54 @@ class OllamaService
         );
 
         if (!isset($data['message']['content'])) {
+            \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+                'request_id' => $requestId,
+                'provider' => 'ollama',
+                'model' => $targetModel,
+                'model_type' => 'chat',
+                'prompt_tokens' => $this->estimateMessagesTokens($messages),
+                'completion_tokens' => 0,
+                'tokens_estimated' => 1,
+                'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                'status' => 'failed',
+                'error_category' => 'invalid_response',
+            ]));
             throw new Exception(
                 'Invalid Ollama response.'
             );
         }
 
-        return $data['message']['content'];
+        $reply = (string) $data['message']['content'];
+        $hasExactPrompt = isset($data['prompt_eval_count']) && is_numeric($data['prompt_eval_count']);
+        $hasExactComp = isset($data['eval_count']) && is_numeric($data['eval_count']);
+        $promptTokens = $hasExactPrompt ? (int) $data['prompt_eval_count'] : $this->estimateMessagesTokens($messages);
+        $completionTokens = $hasExactComp ? (int) $data['eval_count'] : \App\Services\AIUsageTracker::estimateTokens($reply);
+        $wallMs = (int) round((microtime(true) - $t0) * 1000);
+        $latencyMs = isset($data['total_duration']) && is_numeric($data['total_duration'])
+            ? max(1, (int) round(((float) $data['total_duration']) / 1000000))
+            : $wallMs;
+
+        \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+            'request_id' => $requestId,
+            'provider' => 'ollama',
+            'model' => (string) ($data['model'] ?? $targetModel),
+            'model_type' => 'chat',
+            'prompt_tokens' => $promptTokens,
+            'completion_tokens' => $completionTokens,
+            'tokens_estimated' => ($hasExactPrompt && $hasExactComp) ? 0 : 1,
+            'response_time_ms' => $latencyMs > 0 ? $latencyMs : $wallMs,
+            'status' => 'success',
+        ]));
+
+        return $reply;
     }
 
     public function streamChat(
         array $messages,
         callable $onToken,
         ?string $modelOverride = null,
-        array $optionsOverride = []
+        array $optionsOverride = [],
+        array $usageContext = []
     ): void {
         $targetModel = $modelOverride !== null && trim($modelOverride) !== ''
             ? \App\Services\SystemSettingsService::resolveLlmModel($modelOverride)
@@ -153,6 +219,14 @@ class OllamaService
             'options' => $this->getEffectiveOptions($optionsOverride),
         ];
 
+        $requestId = trim((string) ($usageContext['request_id'] ?? '')) ?: \App\Services\AIUsageTracker::generateRequestId();
+        $t0 = microtime(true);
+        $streamedText = '';
+        $exactPromptTokens = null;
+        $exactCompletionTokens = null;
+        $exactDurationMs = null;
+        $reportedModel = $targetModel;
+
         $ch = curl_init(
             $this->baseUrl . '/api/chat'
         );
@@ -165,6 +239,45 @@ class OllamaService
          * Therefore we keep a persistent buffer.
          */
         $buffer = '';
+
+        $processNdjsonLine = function (string $line) use (
+            $onToken,
+            &$streamedText,
+            &$exactPromptTokens,
+            &$exactCompletionTokens,
+            &$exactDurationMs,
+            &$reportedModel
+        ): void {
+            $line = trim($line);
+            if ($line === '') {
+                return;
+            }
+            $data = json_decode($line, true);
+            if (!is_array($data)) {
+                return;
+            }
+            if (!empty($data['model']) && is_string($data['model'])) {
+                $reportedModel = $data['model'];
+            }
+            if (isset($data['message']['content'])) {
+                $token = (string) $data['message']['content'];
+                if ($token !== '') {
+                    $streamedText .= $token;
+                    $onToken($token);
+                }
+            }
+            if (!empty($data['done'])) {
+                if (isset($data['prompt_eval_count']) && is_numeric($data['prompt_eval_count'])) {
+                    $exactPromptTokens = (int) $data['prompt_eval_count'];
+                }
+                if (isset($data['eval_count']) && is_numeric($data['eval_count'])) {
+                    $exactCompletionTokens = (int) $data['eval_count'];
+                }
+                if (isset($data['total_duration']) && is_numeric($data['total_duration'])) {
+                    $exactDurationMs = max(1, (int) round(((float) $data['total_duration']) / 1000000));
+                }
+            }
+        };
 
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
@@ -186,41 +299,16 @@ class OllamaService
                 $ch,
                 $chunk
             ) use (
-                $onToken,
-                &$buffer
+                &$buffer,
+                $processNdjsonLine
             ) {
 
                 $buffer .= $chunk;
 
                 while (($pos = strpos($buffer, "\n")) !== false) {
-
                     $line = substr($buffer, 0, $pos);
                     $buffer = substr($buffer, $pos + 1);
-
-                    $line = trim($line);
-
-                    if ($line === '') {
-                        continue;
-                    }
-
-                    $data = json_decode(
-                        $line,
-                        true
-                    );
-
-                    if (
-                        !is_array($data) ||
-                        !isset($data['message']['content'])
-                    ) {
-                        continue;
-                    }
-
-                    $token =
-                        $data['message']['content'];
-
-                    if ($token !== '') {
-                        $onToken($token);
-                    }
+                    $processNdjsonLine($line);
                 }
 
                 return strlen($chunk);
@@ -230,10 +318,22 @@ class OllamaService
         $result = curl_exec($ch);
 
         if ($result === false) {
-
             $error = curl_error($ch);
-
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
+
+            \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+                'request_id' => $requestId,
+                'provider' => 'ollama',
+                'model' => $reportedModel,
+                'model_type' => 'chat',
+                'prompt_tokens' => $exactPromptTokens ?? $this->estimateMessagesTokens($messages),
+                'completion_tokens' => $exactCompletionTokens ?? \App\Services\AIUsageTracker::estimateTokens($streamedText),
+                'tokens_estimated' => ($exactPromptTokens !== null && $exactCompletionTokens !== null) ? 0 : 1,
+                'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                'status' => 'failed',
+                'error_category' => \App\Services\AIUsageTracker::classifyError($error, $httpCode),
+            ]));
 
             throw new Exception(
                 'Ollama streaming failed: ' . $error
@@ -244,38 +344,61 @@ class OllamaService
          * Process any final buffered line.
          */
         $buffer = trim($buffer);
-
         if ($buffer !== '') {
-
-            $data = json_decode(
-                $buffer,
-                true
-            );
-
-            if (
-                is_array($data) &&
-                isset($data['message']['content'])
-            ) {
-                $content =
-                    $data['message']['content'];
-
-                if ($content !== '') {
-                    $onToken($content);
-                }
-            }
+            $processNdjsonLine($buffer);
         }
 
-        $statusCode = curl_getinfo(
+        $statusCode = (int) curl_getinfo(
             $ch,
             CURLINFO_HTTP_CODE
         );
 
         curl_close($ch);
 
+        $wallMs = (int) round((microtime(true) - $t0) * 1000);
+        $hasExact = ($exactPromptTokens !== null && $exactCompletionTokens !== null);
+
         if ($statusCode !== 200) {
+            \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+                'request_id' => $requestId,
+                'provider' => 'ollama',
+                'model' => $reportedModel,
+                'model_type' => 'chat',
+                'prompt_tokens' => $exactPromptTokens ?? $this->estimateMessagesTokens($messages),
+                'completion_tokens' => $exactCompletionTokens ?? \App\Services\AIUsageTracker::estimateTokens($streamedText),
+                'tokens_estimated' => $hasExact ? 0 : 1,
+                'response_time_ms' => $exactDurationMs ?? $wallMs,
+                'status' => 'failed',
+                'error_category' => \App\Services\AIUsageTracker::classifyError('HTTP ' . $statusCode, $statusCode),
+            ]));
+
             throw new Exception(
                 'Ollama returned HTTP ' . $statusCode
             );
         }
+
+        \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+            'request_id' => $requestId,
+            'provider' => 'ollama',
+            'model' => $reportedModel,
+            'model_type' => 'chat',
+            'prompt_tokens' => $exactPromptTokens ?? $this->estimateMessagesTokens($messages),
+            'completion_tokens' => $exactCompletionTokens ?? \App\Services\AIUsageTracker::estimateTokens($streamedText),
+            'tokens_estimated' => $hasExact ? 0 : 1,
+            'response_time_ms' => $exactDurationMs ?? $wallMs,
+            'status' => 'success',
+        ]));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $messages
+     */
+    private function estimateMessagesTokens(array $messages): int
+    {
+        $totalChars = 0;
+        foreach ($messages as $m) {
+            $totalChars += mb_strlen((string) ($m['content'] ?? ''), 'UTF-8');
+        }
+        return $totalChars > 0 ? max(1, (int) ceil($totalChars / 4)) : 0;
     }
 }

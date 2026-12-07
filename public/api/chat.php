@@ -285,6 +285,14 @@ try {
         ? ((int) $bot['kb_only_mode'] === 1)
         : \App\Services\SystemSettingsService::getBoolean('kb_only_mode', true);
 
+    \App\Services\AIUsageTracker::setContext([
+        'organization_id' => $botOrgId,
+        'user_id' => \App\Auth\SaaSAuth::userId() ?: null,
+        'bot_id' => $botId,
+        'conversation_id' => (int) $conversationId,
+        'request_source' => 'widget_chat',
+    ]);
+
     try {
         $rag = new RAGService();
         $ragDiag = $rag->retrieveWithDiagnostics($message, $botId, null, $botOrgId, $history);
@@ -357,15 +365,19 @@ try {
     |--------------------------------------------------------------------------
     */
 
+    $lastUsage = \App\Services\AIUsageTracker::getLastUsage();
+    $assistantTokenCount = isset($lastUsage['completion_tokens']) ? (int) $lastUsage['completion_tokens'] : null;
+
     $stmt = $pdo->prepare(
         'INSERT INTO messages
-         (conversation_id, role, content)
-         VALUES (?, "assistant", ?)'
+         (conversation_id, role, content, token_count)
+         VALUES (?, "assistant", ?, ?)'
     );
 
     $stmt->execute([
         $conversationId,
-        $reply
+        $reply,
+        $assistantTokenCount
     ]);
 
     /*

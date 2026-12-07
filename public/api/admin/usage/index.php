@@ -5,7 +5,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\AdminAuth;
+use App\Config\Config;
 use App\Database\Database;
+use App\Services\AIUsageTracker;
 
 AdminAuth::requireLogin();
 
@@ -16,33 +18,151 @@ header('Pragma: no-cache');
 try {
     $pdo = Database::getConnection();
 
-    // 1. Platform-wide aggregated LLM statistics
-    $stmtStats = $pdo->query('
-        SELECT 
-            COUNT(*) as total_requests,
-            COALESCE(SUM(prompt_tokens), 0) as total_prompt_tokens,
-            COALESCE(SUM(completion_tokens), 0) as total_completion_tokens,
-            COALESCE(AVG(response_time_ms), 0) as avg_latency_ms
-        FROM usage_logs
-    ');
-    $globalStats = $stmtStats->fetch();
+    // Parse & sanitize query filters
+    $daysParam = strtolower(trim((string) ($_GET['days'] ?? '30')));
+    $startDate = trim((string) ($_GET['start_date'] ?? ''));
+    $endDate = trim((string) ($_GET['end_date'] ?? ''));
+    $tenantId = isset($_GET['organization_id']) && $_GET['organization_id'] !== '' ? (int) $_GET['organization_id'] : 0;
+    $modelFilter = trim((string) ($_GET['model'] ?? ''));
+    $modelTypeFilter = strtolower(trim((string) ($_GET['model_type'] ?? '')));
+    $statusFilter = strtolower(trim((string) ($_GET['status'] ?? '')));
+    $search = trim((string) ($_GET['search'] ?? ''));
+    $page = max(1, (int) ($_GET['page'] ?? 1));
+    $perPage = max(5, min(100, (int) ($_GET['per_page'] ?? 20)));
+    $offset = ($page - 1) * $perPage;
 
-    // 2. Model breakdown
-    $stmtModels = $pdo->query('
-        SELECT 
-            COALESCE(model, "default") as model_name,
-            COUNT(*) as request_count,
-            COALESCE(SUM(prompt_tokens), 0) as prompt_tokens,
-            COALESCE(SUM(completion_tokens), 0) as completion_tokens
-        FROM usage_logs
-        GROUP BY model_name
-        ORDER BY request_count DESC
-    ');
-    $modelBreakdown = $stmtModels->fetchAll();
+    $where = [];
+    $params = [];
 
-    // 3. Plan Distribution
-    $stmtPlanDist = $pdo->query('
-        SELECT 
+    if ($startDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+        $where[] = 'u.created_at >= ?';
+        $params[] = $startDate . ' 00:00:00';
+    } elseif ($daysParam !== 'all') {
+        $daysInt = in_array((int) $daysParam, [1, 7, 14, 30, 90, 365], true) ? (int) $daysParam : 30;
+        $where[] = 'u.created_at >= DATE_SUB(NOW(), INTERVAL ' . $daysInt . ' DAY)';
+    }
+
+    if ($endDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+        $where[] = 'u.created_at <= ?';
+        $params[] = $endDate . ' 23:59:59';
+    }
+
+    if ($tenantId > 0) {
+        $where[] = 'u.organization_id = ?';
+        $params[] = $tenantId;
+    }
+
+    if ($modelFilter !== '') {
+        $where[] = 'u.model = ?';
+        $params[] = $modelFilter;
+    }
+
+    if (in_array($modelTypeFilter, ['chat', 'embedding'], true)) {
+        $where[] = 'u.model_type = ?';
+        $params[] = $modelTypeFilter;
+    }
+
+    if (in_array($statusFilter, ['success', 'failed'], true)) {
+        $where[] = 'u.status = ?';
+        $params[] = $statusFilter;
+    }
+
+    if ($search !== '') {
+        $where[] = '(u.request_id LIKE ? OR u.model LIKE ? OR u.request_source LIKE ? OR u.error_category LIKE ? OR o.name LIKE ?)';
+        $like = '%' . $search . '%';
+        array_push($params, $like, $like, $like, $like, $like);
+    }
+
+    $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+    $infraRateRaw = Config::get('OLLAMA_INFRA_COST_PER_1M_TOKENS', '');
+    $costConfigured = ($infraRateRaw !== '' && is_numeric($infraRateRaw) && (float) $infraRateRaw > 0);
+
+    // 1. Platform-wide aggregated AI usage statistics (filtered)
+    $stmtStats = $pdo->prepare(
+        "SELECT
+            COUNT(*) AS total_requests,
+            COALESCE(SUM(CASE WHEN u.model_type = 'chat' THEN 1 ELSE 0 END), 0) AS chat_requests,
+            COALESCE(SUM(CASE WHEN u.model_type = 'embedding' THEN 1 ELSE 0 END), 0) AS embedding_requests,
+            COALESCE(SUM(CASE WHEN u.status = 'success' THEN 1 ELSE 0 END), 0) AS successful_requests,
+            COALESCE(SUM(CASE WHEN u.status = 'failed' THEN 1 ELSE 0 END), 0) AS failed_requests,
+            COALESCE(SUM(u.prompt_tokens), 0) AS total_prompt_tokens,
+            COALESCE(SUM(u.completion_tokens), 0) AS total_completion_tokens,
+            COALESCE(SUM(u.total_tokens), 0) AS total_tokens,
+            COALESCE(AVG(u.response_time_ms), 0) AS avg_latency_ms,
+            COALESCE(SUM(CASE WHEN u.tokens_estimated = 1 THEN 1 ELSE 0 END), 0) AS estimated_rows,
+            COALESCE(SUM(u.cost_usd), 0) AS sum_cost_usd
+         FROM usage_logs u
+         LEFT JOIN organizations o ON o.id = u.organization_id
+         {$whereSql}"
+    );
+    $stmtStats->execute($params);
+    $globalStats = $stmtStats->fetch(PDO::FETCH_ASSOC) ?: [];
+    $totalReqs = (int) ($globalStats['total_requests'] ?? 0);
+    $succReqs = (int) ($globalStats['successful_requests'] ?? 0);
+    $globalStats['success_rate'] = $totalReqs > 0 ? round(($succReqs / $totalReqs) * 100, 1) : null;
+    $globalStats['cost_configured'] = $costConfigured;
+    $globalStats['total_cost_usd'] = $costConfigured ? round((float) ($globalStats['sum_cost_usd'] ?? 0), 6) : null;
+    $globalStats['cost_type'] = $costConfigured ? 'estimated_infra' : 'not_configured';
+    $globalStats['cost_display'] = $costConfigured
+        ? ('$' . number_format((float) $globalStats['total_cost_usd'], 4) . ' (Est. Infra)')
+        : 'Not Configured';
+
+    // 2. Model-wise breakdown (Chat & Embedding)
+    $stmtModels = $pdo->prepare(
+        "SELECT
+            COALESCE(NULLIF(u.model, ''), 'unknown') AS model_name,
+            u.model_type,
+            u.provider,
+            COUNT(*) AS request_count,
+            COALESCE(SUM(CASE WHEN u.status = 'success' THEN 1 ELSE 0 END), 0) AS success_count,
+            COALESCE(SUM(CASE WHEN u.status = 'failed' THEN 1 ELSE 0 END), 0) AS failed_count,
+            COALESCE(SUM(u.prompt_tokens), 0) AS prompt_tokens,
+            COALESCE(SUM(u.completion_tokens), 0) AS completion_tokens,
+            COALESCE(SUM(u.total_tokens), 0) AS total_tokens,
+            COALESCE(AVG(u.response_time_ms), 0) AS avg_latency_ms,
+            COALESCE(SUM(CASE WHEN u.tokens_estimated = 1 THEN 1 ELSE 0 END), 0) AS estimated_count,
+            COALESCE(SUM(u.cost_usd), 0) AS sum_cost_usd
+         FROM usage_logs u
+         LEFT JOIN organizations o ON o.id = u.organization_id
+         {$whereSql}
+         GROUP BY model_name, u.model_type, u.provider
+         ORDER BY request_count DESC, model_name ASC"
+    );
+    $stmtModels->execute($params);
+    $modelBreakdown = $stmtModels->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($modelBreakdown as &$mRow) {
+        $mRow['cost_display'] = $costConfigured
+            ? ('$' . number_format((float) ($mRow['sum_cost_usd'] ?? 0), 4) . ' (Est. Infra)')
+            : 'Not Configured';
+    }
+    unset($mRow);
+
+    // 3. Daily inference & token trends
+    $stmtTrends = $pdo->prepare(
+        "SELECT
+            DATE(u.created_at) AS day,
+            COUNT(*) AS total_requests,
+            COALESCE(SUM(CASE WHEN u.model_type = 'chat' THEN 1 ELSE 0 END), 0) AS chat_requests,
+            COALESCE(SUM(CASE WHEN u.model_type = 'embedding' THEN 1 ELSE 0 END), 0) AS embedding_requests,
+            COALESCE(SUM(CASE WHEN u.status = 'failed' THEN 1 ELSE 0 END), 0) AS failed_requests,
+            COALESCE(SUM(u.prompt_tokens), 0) AS prompt_tokens,
+            COALESCE(SUM(u.completion_tokens), 0) AS completion_tokens,
+            COALESCE(SUM(u.total_tokens), 0) AS total_tokens,
+            COALESCE(AVG(u.response_time_ms), 0) AS avg_latency_ms
+         FROM usage_logs u
+         LEFT JOIN organizations o ON o.id = u.organization_id
+         {$whereSql}
+         GROUP BY DATE(u.created_at)
+         ORDER BY day DESC
+         LIMIT 31"
+    );
+    $stmtTrends->execute($params);
+    $dailyTrends = array_reverse($stmtTrends->fetchAll(PDO::FETCH_ASSOC));
+
+    // 4. Plan Distribution
+    $planDistribution = $pdo->query('
+        SELECT
             COALESCE(p.name, "No Plan") as plan_name,
             p.slug as plan_slug,
             COUNT(o.id) as organization_count
@@ -52,97 +172,156 @@ try {
         WHERE o.status != "deleted"
         GROUP BY p.name, p.slug
         ORDER BY organization_count DESC
-    ');
-    $planDistribution = $stmtPlanDist->fetchAll();
+    ')->fetchAll(PDO::FETCH_ASSOC);
 
-    // 4. Customer Growth (Last 6 Months)
-    $stmtGrowth = $pdo->query('
-        SELECT 
-            DATE_FORMAT(created_at, "%Y-%m") as month_period,
-            COUNT(*) as new_organizations
-        FROM organizations
-        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH)
-        GROUP BY month_period
-        ORDER BY month_period ASC
-    ');
-    $customerGrowth = $stmtGrowth->fetchAll();
-
-    // 5. Payment & Revenue Trends (Monthly Captured Revenue)
-    $stmtRev = $pdo->query('
-        SELECT 
-            DATE_FORMAT(created_at, "%Y-%m") as month_period,
-            COUNT(*) as payments_count,
-            COALESCE(SUM(amount_paise), 0) / 100 as total_amount_inr
-        FROM billing_payments
-        WHERE status = "captured"
-          AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH)
-        GROUP BY month_period
-        ORDER BY month_period ASC
-    ');
-    $revenueTrends = $stmtRev->fetchAll();
-
-    // 6. Error Statistics
-    $totalErrors = (int) $pdo->query('SELECT COUNT(*) FROM error_logs')->fetchColumn();
-    $recentErrors = $pdo->query('
-        SELECT id, bot_id, error_message, created_at 
-        FROM error_logs 
-        ORDER BY id DESC 
-        LIMIT 10
-    ')->fetchAll();
-
-    // 7. Tenant-level quota consumption breakdown
+    // 5. Tenant-level quota consumption breakdown (real plans, remaining quota, and AI telemetry)
     $stmtTenantsUsage = $pdo->query('
-        SELECT 
-            o.id as organization_id,
-            o.name as organization_name,
-            o.slug as organization_slug,
-            o.status as organization_status,
-            p.name as plan_name,
+        SELECT
+            o.id AS organization_id,
+            o.name AS organization_name,
+            o.slug AS organization_slug,
+            o.status AS organization_status,
+            p.name AS plan_name,
+            sub.status AS subscription_status,
             p.monthly_messages_quota,
             p.kb_storage_limit_mb,
-            (SELECT COUNT(*) FROM messages m 
-             JOIN conversations c ON c.id = m.conversation_id 
-             JOIN bots b ON b.id = c.bot_id 
-             WHERE b.organization_id = o.id 
-               AND m.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) as messages_last_30d,
-            (SELECT COUNT(*) FROM documents d JOIN bots b ON b.id = d.bot_id WHERE b.organization_id = o.id) as documents_count,
-            (SELECT COUNT(*) FROM bots b WHERE b.organization_id = o.id) as total_bots
+            (SELECT COUNT(*) FROM messages m
+             JOIN conversations c ON c.id = m.conversation_id
+             JOIN bots b ON b.id = c.bot_id
+             WHERE b.organization_id = o.id
+               AND m.role = "user"
+               AND m.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS messages_last_30d,
+            (SELECT COUNT(*) FROM usage_logs ul
+             WHERE ul.organization_id = o.id
+               AND ul.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS ai_requests_last_30d,
+            (SELECT COALESCE(SUM(ul.total_tokens), 0) FROM usage_logs ul
+             WHERE ul.organization_id = o.id
+               AND ul.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS tokens_last_30d,
+            (SELECT COUNT(*) FROM documents d JOIN bots b ON b.id = d.bot_id WHERE b.organization_id = o.id) AS documents_count,
+            (SELECT COUNT(*) FROM bots b WHERE b.organization_id = o.id) AS total_bots
         FROM organizations o
         LEFT JOIN organization_subscriptions sub ON sub.organization_id = o.id
         LEFT JOIN plans p ON p.id = sub.plan_id
         WHERE o.status != "deleted"
-        ORDER BY messages_last_30d DESC
+        ORDER BY messages_last_30d DESC, ai_requests_last_30d DESC
     ');
-    $tenantsUsage = $stmtTenantsUsage->fetchAll();
+    $tenantsUsage = $stmtTenantsUsage->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($tenantsUsage as &$tu) {
-        $quota = (int) ($tu['monthly_messages_quota'] ?? 500);
+        $hasQuota = ($tu['monthly_messages_quota'] !== null);
+        $quota = $hasQuota ? (int) $tu['monthly_messages_quota'] : 0;
         $used = (int) ($tu['messages_last_30d'] ?? 0);
-        $tu['quota_pct'] = $quota > 0 ? round(($used / $quota) * 100, 1) : 0;
-        
-        if ($quota > 0 && $used >= $quota) {
-            $tu['quota_status'] = 'exceeded';
-        } elseif ($quota > 0 && $tu['quota_pct'] >= 80) {
-            $tu['quota_status'] = 'warning';
+
+        if (!$hasQuota) {
+            $tu['quota_limit'] = null;
+            $tu['remaining_quota'] = null;
+            $tu['quota_pct'] = 0;
+            $tu['quota_status'] = 'no_plan';
+        } elseif ($quota <= 0) {
+            // 0 or -1 indicates unlimited on configured enterprise tiers
+            $tu['quota_limit'] = -1;
+            $tu['remaining_quota'] = null;
+            $tu['quota_pct'] = 0;
+            $tu['quota_status'] = 'unlimited';
         } else {
-            $tu['quota_status'] = 'normal';
+            $tu['quota_limit'] = $quota;
+            $tu['remaining_quota'] = max(0, $quota - $used);
+            $tu['quota_pct'] = round(($used / $quota) * 100, 1);
+            if ($used >= $quota) {
+                $tu['quota_status'] = 'exceeded';
+            } elseif ($tu['quota_pct'] >= 80) {
+                $tu['quota_status'] = 'warning';
+            } else {
+                $tu['quota_status'] = 'normal';
+            }
         }
     }
+    unset($tu);
+
+    // 6. Searchable, paginated AI request history (sanitized metadata only — never prompts/secrets)
+    $stmtCount = $pdo->prepare(
+        "SELECT COUNT(*) FROM usage_logs u LEFT JOIN organizations o ON o.id = u.organization_id {$whereSql}"
+    );
+    $stmtCount->execute($params);
+    $historyTotal = (int) $stmtCount->fetchColumn();
+    $totalPages = max(1, (int) ceil($historyTotal / $perPage));
+    if ($page > $totalPages) {
+        $page = $totalPages;
+        $offset = ($page - 1) * $perPage;
+    }
+
+    $stmtHistory = $pdo->prepare(
+        "SELECT
+            u.id,
+            u.request_id,
+            u.organization_id,
+            COALESCE(o.name, 'Platform / System') AS organization_name,
+            u.bot_id,
+            COALESCE(b.name, CASE WHEN u.bot_id IS NULL THEN '-' ELSE CONCAT('Bot #', u.bot_id) END) AS bot_name,
+            u.conversation_id,
+            u.provider,
+            u.model,
+            u.model_type,
+            u.request_source,
+            u.prompt_tokens,
+            u.completion_tokens,
+            u.total_tokens,
+            u.tokens_estimated,
+            u.response_time_ms,
+            u.status,
+            u.error_category,
+            u.cost_usd,
+            u.cost_type,
+            u.created_at
+         FROM usage_logs u
+         LEFT JOIN organizations o ON o.id = u.organization_id
+         LEFT JOIN bots b ON b.id = u.bot_id
+         {$whereSql}
+         ORDER BY u.id DESC
+         LIMIT " . (int) $perPage . ' OFFSET ' . (int) $offset
+    );
+    $stmtHistory->execute($params);
+    $historyItems = $stmtHistory->fetchAll(PDO::FETCH_ASSOC);
+
+    // 7. Filter dropdown options (actual tenants & models)
+    $filterTenants = $pdo->query('SELECT id, name FROM organizations WHERE status != "deleted" ORDER BY name ASC')->fetchAll(PDO::FETCH_ASSOC);
+    $filterModels = $pdo->query('SELECT DISTINCT model FROM usage_logs WHERE model IS NOT NULL AND model != "" ORDER BY model ASC')->fetchAll(PDO::FETCH_COLUMN);
+
+    // 8. Live infrastructure health
+    $infrastructure = AIUsageTracker::getInfrastructureHealth($pdo);
+
+    // 9. Error Statistics (from error_logs for legacy section compatibility)
+    $totalErrors = (int) $pdo->query('SELECT COUNT(*) FROM error_logs')->fetchColumn();
+    $recentErrors = $pdo->query('SELECT id, bot_id, error_type, error_message, created_at FROM error_logs ORDER BY id DESC LIMIT 10')->fetchAll(PDO::FETCH_ASSOC);
 
     echo json_encode([
         'success' => true,
         'global_stats' => $globalStats,
         'models' => $modelBreakdown,
+        'daily_trends' => $dailyTrends,
         'plan_distribution' => $planDistribution,
-        'customer_growth' => $customerGrowth,
-        'revenue_trends' => $revenueTrends,
+        'tenants_usage' => $tenantsUsage,
+        'history' => [
+            'items' => $historyItems,
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $historyTotal,
+                'total_pages' => $totalPages,
+            ],
+        ],
+        'filter_options' => [
+            'tenants' => $filterTenants,
+            'models' => $filterModels,
+        ],
+        'infrastructure' => $infrastructure,
         'errors' => [
             'total_errors' => $totalErrors,
-            'recent' => $recentErrors
+            'recent' => $recentErrors,
         ],
-        'tenants_usage' => $tenantsUsage
     ]);
 } catch (\Throwable $e) {
+    error_log('Admin usage API error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to load usage telemetry: ' . $e->getMessage()]);
 }

@@ -335,7 +335,7 @@
 
         // Form Fields
         if (window.WidgetCustomizer && typeof window.WidgetCustomizer.populate === 'function') {
-            window.WidgetCustomizer.populate(settings);
+            window.WidgetCustomizer.populate(settings, data.selected_bot?.id);
         }
         const enabledToggle = document.getElementById('widgetEnabledToggle');
         const agentNameInput = document.getElementById('widgetAgentName');
@@ -804,14 +804,16 @@
             showToast('Widget settings saved successfully!', 'success');
 
             if (currentWidgetData && currentWidgetData.widget_settings) {
-                currentWidgetData.widget_settings.enabled = enabled;
-                currentWidgetData.widget_settings.agent_name = agentName;
-                currentWidgetData.widget_settings.primary_color = primaryColor;
-                currentWidgetData.widget_settings.position = position;
-                currentWidgetData.widget_settings.launcher_text = launcherText;
-                currentWidgetData.widget_settings.greeting_message = greetingMessage;
-                currentWidgetData.widget_settings.widget_width = safeWidth;
-                currentWidgetData.widget_settings.widget_height = safeHeight;
+                Object.assign(currentWidgetData.widget_settings, extraPayload, {
+                    enabled,
+                    agent_name: agentName,
+                    primary_color: primaryColor,
+                    position: extraPayload.position || position,
+                    launcher_text: launcherText,
+                    greeting_message: greetingMessage,
+                    widget_width: safeWidth,
+                    widget_height: safeHeight
+                });
             }
             updateLivePreview();
 
@@ -833,7 +835,7 @@
         } finally {
             if (submitBtn) {
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Save Changes';
+                submitBtn.textContent = 'Save & Publish';
             }
         }
     }

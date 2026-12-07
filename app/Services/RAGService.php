@@ -276,7 +276,11 @@ class RAGService
         array $docTitles,
         array &$merged
     ): void {
-        $queryVector = $this->embeddingService->embed($queryText);
+        \App\Services\AIUsageTracker::setContext([
+            'bot_id' => $botId,
+            'organization_id' => ($organizationId !== null && $organizationId > 0) ? $organizationId : null,
+        ]);
+        $queryVector = $this->embeddingService->embed($queryText, ['request_source' => 'rag_embed']);
         $rawResults = $this->qdrantService->search($queryVector, $botId, $limit, $organizationId);
 
         $points = $rawResults['result']['points'] ?? ($rawResults['result'] ?? []);

@@ -55,9 +55,12 @@ try {
     SubscriptionEntitlementService::enforceFeatureAccess($db, $organizationId, 'widget_customization');
 
     // Input sanitization & validation via WidgetSettingsService
-    $stmtBotName = $db->prepare('SELECT name, welcome_message FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');
+    $stmtBotName = $db->prepare('SELECT name, welcome_message, widget_settings FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');
     $stmtBotName->execute([$botId, $organizationId]);
     $botMeta = $stmtBotName->fetch(PDO::FETCH_ASSOC) ?: [];
+    $previousSettings = !empty($botMeta['widget_settings']) && is_string($botMeta['widget_settings'])
+        ? (json_decode($botMeta['widget_settings'], true) ?: [])
+        : [];
 
     $widgetSettings = \App\Services\WidgetSettingsService::normalize(
         $input,
@@ -85,6 +88,27 @@ try {
         ':bot_id' => $botId,
         ':organization_id' => $organizationId
     ]);
+
+    // Clean up replaced/removed widget assets that are no longer referenced by this bot
+    foreach (['avatar_url', 'launcher_icon_url'] as $assetField) {
+        $oldUrl = (string) ($previousSettings[$assetField] ?? '');
+        $newUrl = (string) ($widgetSettings[$assetField] ?? '');
+        if ($oldUrl !== '' && $oldUrl !== $newUrl && preg_match('/file=((?:avatar|launcher)_[a-f0-9]{24}\.webp)/', $oldUrl, $m)) {
+            $oldFile = $m[1];
+            if (\App\Services\R2StorageService::isConfigured()) {
+                try {
+                    \App\Services\R2StorageService::deleteObject("widget-assets/org-{$organizationId}/bot-{$botId}/{$oldFile}");
+                } catch (Throwable $ignore) {
+                    error_log('Widget R2 old asset cleanup warning: ' . $ignore->getMessage());
+                }
+            } else {
+                $oldDiskPath = dirname(__DIR__, 5) . "/storage/uploads/widget/{$organizationId}/{$botId}/{$oldFile}";
+                if (is_file($oldDiskPath)) {
+                    @unlink($oldDiskPath);
+                }
+            }
+        }
+    }
 
     // Record audit log
     try {

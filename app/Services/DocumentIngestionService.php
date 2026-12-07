@@ -136,6 +136,11 @@ class DocumentIngestionService
 
         // Stage 4: EMBEDDING (batched)
         $this->updateDocumentStage($pdo, $documentId, 'EMBEDDING', 65);
+        \App\Services\AIUsageTracker::setContext([
+            'organization_id' => $organizationId ?: null,
+            'bot_id' => $botId,
+            'request_source' => 'doc_ingest',
+        ]);
         $chunkTexts = array_map(static fn(array $c): string => $c['text'], $chunkItems);
         $vectors = $this->embeddingService->embedBatch($chunkTexts);
 

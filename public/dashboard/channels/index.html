@@ -8,7 +8,7 @@
     <title>Channels | Monk IT X AI Platform</title>
 
     <link rel="stylesheet" href="/dashboard/css/dashboard.css">
-    <link rel="stylesheet" href="/dashboard/channels/channels.css">
+    <link rel="stylesheet" href="/dashboard/channels/channels.css?v=2.4">
 </head>
 
 <body>
@@ -315,159 +315,225 @@
                                 </div>
 
                                 <!-- Advanced Appearance & Theme -->
-                                <div class="form-row" style="border-top:1px solid #e5e7eb; padding-top:16px; margin-top:8px;">
+                                <div class="form-row wc-section-divider">
                                     <label class="form-label">Theme, Typography &amp; Bubble Colors</label>
-                                    <div style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:10px;">
-                                        <div>
+                                    <div class="wc-grid-3">
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetThemeMode">Theme Mode</label>
-                                            <select id="widgetThemeMode" class="channels-select" style="width:100%;">
+                                            <select id="widgetThemeMode" class="channels-select wc-full">
                                                 <option value="light">Light</option>
                                                 <option value="dark">Dark</option>
                                                 <option value="auto">Auto (System)</option>
                                             </select>
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetFontFamily">Font Family</label>
-                                            <select id="widgetFontFamily" class="channels-select" style="width:100%;">
+                                            <select id="widgetFontFamily" class="channels-select wc-full">
                                                 <option value="system">System Default</option>
                                                 <option value="inter">Inter</option>
                                                 <option value="poppins">Poppins</option>
                                             </select>
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetTextSize">Text Size</label>
-                                            <select id="widgetTextSize" class="channels-select" style="width:100%;">
+                                            <select id="widgetTextSize" class="channels-select wc-full">
                                                 <option value="sm">Small (13px)</option>
                                                 <option value="md" selected>Medium (14px)</option>
                                                 <option value="lg">Large (15.5px)</option>
                                             </select>
                                         </div>
                                     </div>
-                                    <div style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:10px;">
-                                        <div>
+                                    <div class="wc-grid-3">
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetUserBubbleColor">User Bubble</label>
-                                            <input type="color" id="widgetUserBubbleColor" value="#111827" class="color-swatch-picker" style="width:100%; height:36px;">
+                                            <input type="color" id="widgetUserBubbleColor" value="#111827" class="color-swatch-picker wc-color-wide">
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetAiBubbleColor">AI Bubble</label>
-                                            <input type="color" id="widgetAiBubbleColor" value="#F3F4F6" class="color-swatch-picker" style="width:100%; height:36px;">
+                                            <input type="color" id="widgetAiBubbleColor" value="#F3F4F6" class="color-swatch-picker wc-color-wide">
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetCornerRadius">Corner Radius (<span id="widgetRadiusDisplay">16</span>px)</label>
-                                            <input type="range" id="widgetCornerRadius" min="0" max="32" step="2" value="16" class="dimension-slider" style="width:100%;">
+                                            <input type="range" id="widgetCornerRadius" min="0" max="32" step="2" value="16" class="dimension-slider wc-full">
                                         </div>
                                     </div>
-                                    <div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;">
-                                        <div>
-                                            <label class="form-help" for="widgetAvatarUrl">Bot Logo / Avatar URL</label>
-                                            <input type="url" id="widgetAvatarUrl" class="form-input" placeholder="https://.../logo.png or /api/runtime/asset.php?id=...">
-                                        </div>
-                                        <div>
-                                            <label class="form-help" for="widgetOnlineStatusText">Online Status Label</label>
-                                            <div style="display:flex; gap:8px; align-items:center;">
-                                                <input type="text" id="widgetOnlineStatusText" class="form-input" value="Online" maxlength="60" style="flex:1;">
-                                                <label style="font-size:12px; white-space:nowrap;"><input type="checkbox" id="widgetShowOnlineStatus" checked> Show</label>
+
+                                    <!-- Bot Logo / Avatar & Chat Launcher Icon Image Uploaders -->
+                                    <div class="wc-image-uploaders-grid">
+                                        <!-- Bot Avatar Uploader -->
+                                        <div class="wc-uploader-card" id="avatarUploaderCard" data-upload-type="avatar">
+                                            <div class="wc-uploader-head">
+                                                <div>
+                                                    <span class="wc-uploader-title">Bot Logo / Avatar</span>
+                                                    <span class="wc-uploader-sub">Shown in chat header &amp; AI messages</span>
+                                                </div>
+                                                <span class="wc-uploader-badge">WebP • Max 2MB</span>
                                             </div>
+                                            <input type="hidden" id="widgetAvatarUrl" value="">
+                                            <input type="file" id="widgetAvatarFileInput" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
+                                            <div class="wc-dropzone" id="avatarDropzone" tabindex="0" role="button" aria-label="Upload Bot Logo or Avatar">
+                                                <div class="wc-preview-thumb" id="avatarPreviewThumb">
+                                                    <img id="avatarPreviewImg" alt="Bot Avatar Preview" hidden>
+                                                    <span class="wc-default-thumb-icon" id="avatarDefaultIcon" aria-hidden="true">
+                                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>
+                                                    </span>
+                                                </div>
+                                                <div class="wc-dropzone-info">
+                                                    <span class="wc-dropzone-label" id="avatarDropLabel">Drag &amp; drop or browse image</span>
+                                                    <span class="wc-dropzone-hint">JPG, JPEG, PNG or WebP</span>
+                                                </div>
+                                            </div>
+                                            <div class="wc-progress-wrap" id="avatarUploadProgressWrap" hidden>
+                                                <div class="wc-progress-bar"><div class="wc-progress-fill" id="avatarUploadProgressBar"></div></div>
+                                                <span class="wc-progress-text" id="avatarUploadProgressText">0%</span>
+                                            </div>
+                                            <div class="wc-upload-feedback" id="avatarUploadFeedback" hidden></div>
+                                            <div class="wc-uploader-actions">
+                                                <button type="button" class="secondary-button btn-sm" id="avatarBrowseBtn">Choose Image</button>
+                                                <button type="button" class="secondary-button btn-sm wc-remove-btn" id="avatarRemoveBtn" hidden>Remove</button>
+                                            </div>
+                                        </div>
+
+                                        <!-- Chat Launcher Icon Uploader -->
+                                        <div class="wc-uploader-card" id="launcherUploaderCard" data-upload-type="launcher">
+                                            <div class="wc-uploader-head">
+                                                <div>
+                                                    <span class="wc-uploader-title">Chat Launcher Icon</span>
+                                                    <span class="wc-uploader-sub">Shown on the floating chat button</span>
+                                                </div>
+                                                <span class="wc-uploader-badge">WebP • Max 2MB</span>
+                                            </div>
+                                            <input type="hidden" id="widgetLauncherIconUrl" value="">
+                                            <input type="file" id="widgetLauncherFileInput" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
+                                            <div class="wc-dropzone" id="launcherDropzone" tabindex="0" role="button" aria-label="Upload Chat Launcher Icon">
+                                                <div class="wc-preview-thumb" id="launcherPreviewThumb">
+                                                    <img id="launcherPreviewImg" alt="Launcher Icon Preview" hidden>
+                                                    <span class="wc-default-thumb-icon" id="launcherDefaultIcon" aria-hidden="true">
+                                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>
+                                                    </span>
+                                                </div>
+                                                <div class="wc-dropzone-info">
+                                                    <span class="wc-dropzone-label" id="launcherDropLabel">Drag &amp; drop or browse image</span>
+                                                    <span class="wc-dropzone-hint">JPG, JPEG, PNG or WebP</span>
+                                                </div>
+                                            </div>
+                                            <div class="wc-progress-wrap" id="launcherUploadProgressWrap" hidden>
+                                                <div class="wc-progress-bar"><div class="wc-progress-fill" id="launcherUploadProgressBar"></div></div>
+                                                <span class="wc-progress-text" id="launcherUploadProgressText">0%</span>
+                                            </div>
+                                            <div class="wc-upload-feedback" id="launcherUploadFeedback" hidden></div>
+                                            <div class="wc-uploader-actions">
+                                                <button type="button" class="secondary-button btn-sm" id="launcherBrowseBtn">Choose Image</button>
+                                                <button type="button" class="secondary-button btn-sm wc-remove-btn" id="launcherRemoveBtn" hidden>Remove</button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="wc-online-status-row">
+                                        <label class="form-help" for="widgetOnlineStatusText">Online Status Label</label>
+                                        <div class="wc-inline-row">
+                                            <input type="text" id="widgetOnlineStatusText" class="form-input" value="Online" maxlength="60">
+                                            <label class="wc-check-label"><input type="checkbox" id="widgetShowOnlineStatus" checked> Show status</label>
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Position, Offsets & Responsive Layout -->
-                                <div class="form-row" style="border-top:1px solid #e5e7eb; padding-top:16px;">
+                                <div class="form-row wc-section-divider">
                                     <label class="form-label">Anchor Corner, Offsets &amp; Responsive Controls</label>
-                                    <div style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:10px;">
-                                        <div>
+                                    <div class="wc-grid-4">
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetAnchorCorner">Corner</label>
-                                            <select id="widgetAnchorCorner" class="channels-select" style="width:100%;">
+                                            <select id="widgetAnchorCorner" class="channels-select wc-full">
                                                 <option value="bottom-right">Bottom Right</option>
                                                 <option value="bottom-left">Bottom Left</option>
                                                 <option value="top-right">Top Right</option>
                                                 <option value="top-left">Top Left</option>
                                             </select>
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetOffsetX">X Offset</label>
-                                            <div style="display:flex; gap:4px;">
-                                                <input type="number" id="widgetOffsetX" class="form-input" value="24" min="-200" max="300" style="width:100%;">
-                                                <select id="widgetOffsetXUnit" class="channels-select" style="width:56px;"><option value="px">px</option><option value="%">%</option></select>
+                                            <div class="wc-offset-pair">
+                                                <input type="number" id="widgetOffsetX" class="form-input" value="24" min="-200" max="300">
+                                                <select id="widgetOffsetXUnit" class="channels-select wc-unit-select"><option value="px">px</option><option value="%">%</option></select>
                                             </div>
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetOffsetY">Y Offset</label>
-                                            <div style="display:flex; gap:4px;">
-                                                <input type="number" id="widgetOffsetY" class="form-input" value="24" min="-200" max="300" style="width:100%;">
-                                                <select id="widgetOffsetYUnit" class="channels-select" style="width:56px;"><option value="px">px</option><option value="%">%</option></select>
+                                            <div class="wc-offset-pair">
+                                                <input type="number" id="widgetOffsetY" class="form-input" value="24" min="-200" max="300">
+                                                <select id="widgetOffsetYUnit" class="channels-select wc-unit-select"><option value="px">px</option><option value="%">%</option></select>
                                             </div>
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetZIndex">Z-Index</label>
                                             <input type="number" id="widgetZIndex" class="form-input" value="999999" min="100" max="2147483647">
                                         </div>
                                     </div>
-                                    <div style="display:flex; flex-wrap:wrap; gap:14px; font-size:13px;">
-                                        <label><input type="checkbox" id="widgetDraggableLauncher"> Draggable Launcher (5px threshold)</label>
-                                        <label><input type="checkbox" id="widgetShowDesktop" checked> Show on Desktop</label>
-                                        <label><input type="checkbox" id="widgetShowMobile" checked> Show on Mobile</label>
-                                        <label><input type="checkbox" id="widgetMobileFullscreen" checked> Full-Screen Mobile</label>
+                                    <div class="wc-inline-checks">
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetDraggableLauncher"> Draggable Launcher (5px threshold)</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetShowDesktop" checked> Show on Desktop</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetShowMobile" checked> Show on Mobile</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetMobileFullscreen" checked> Full-Screen Mobile</label>
                                     </div>
                                 </div>
 
                                 <!-- Behavior & Engagement -->
-                                <div class="form-row" style="border-top:1px solid #e5e7eb; padding-top:16px;">
+                                <div class="form-row wc-section-divider">
                                     <label class="form-label">Chat Behavior, Proactive Greeting &amp; Quick Replies</label>
-                                    <div style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:10px;">
-                                        <div>
+                                    <div class="wc-grid-3">
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetDefaultState">Default State</label>
-                                            <select id="widgetDefaultState" class="channels-select" style="width:100%;">
+                                            <select id="widgetDefaultState" class="channels-select wc-full">
                                                 <option value="closed">Closed</option>
                                                 <option value="open">Open on Load</option>
                                             </select>
                                         </div>
-                                        <div>
+                                        <div class="wc-field">
                                             <label class="form-help" for="widgetProactiveDelay">Proactive Delay (sec)</label>
                                             <input type="number" id="widgetProactiveDelay" class="form-input" value="5" min="0" max="60">
                                         </div>
-                                        <div style="display:flex; align-items:flex-end; padding-bottom:6px;">
-                                            <label style="font-size:13px;"><input type="checkbox" id="widgetProactiveEnabled"> Enable Proactive Greeting</label>
+                                        <div class="wc-field wc-field-end">
+                                            <label class="wc-check-label"><input type="checkbox" id="widgetProactiveEnabled"> Enable Proactive Greeting</label>
                                         </div>
                                     </div>
-                                    <div style="margin-bottom:10px;">
+                                    <div class="wc-field-block">
                                         <label class="form-help" for="widgetProactiveText">Proactive Greeting Message (shown once per session)</label>
                                         <input type="text" id="widgetProactiveText" class="form-input" value="Hi there! Need any help?" maxlength="240">
                                     </div>
-                                    <div style="margin-bottom:10px;">
+                                    <div class="wc-field-block">
                                         <label class="form-help" for="widgetQuickReplies">Quick-Reply Buttons (up to 4, one per line)</label>
                                         <textarea id="widgetQuickReplies" class="form-textarea" rows="2" placeholder="Pricing plans&#10;Book a demo&#10;Talk to support"></textarea>
                                     </div>
-                                    <div style="display:flex; flex-wrap:wrap; gap:14px; font-size:13px;">
-                                        <label><input type="checkbox" id="widgetSoundEnabled" checked> Sound Alerts</label>
-                                        <label><input type="checkbox" id="widgetUnreadBadgeEnabled" checked> Unread Badge</label>
-                                        <label><input type="checkbox" id="widgetPersistHistory" checked> Persistent History</label>
-                                        <label><input type="checkbox" id="widgetAllowRestart" checked> Restart Chat Button</label>
+                                    <div class="wc-inline-checks">
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetSoundEnabled" checked> Sound Alerts</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetUnreadBadgeEnabled" checked> Unread Badge</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetPersistHistory" checked> Persistent History</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetAllowRestart" checked> Restart Chat Button</label>
                                     </div>
                                 </div>
 
                                 <!-- Lead Capture, Handover & Feedback -->
-                                <div class="form-row" style="border-top:1px solid #e5e7eb; padding-top:16px;">
+                                <div class="form-row wc-section-divider">
                                     <label class="form-label">Lead Capture, Human Handover &amp; Feedback</label>
-                                    <div style="display:flex; flex-wrap:wrap; gap:14px; font-size:13px; margin-bottom:10px;">
-                                        <label><input type="checkbox" id="widgetPrechatEnabled"> Pre-Chat Lead Form</label>
-                                        <select id="widgetPrechatMode" class="channels-select" style="width:auto; padding:2px 8px;">
+                                    <div class="wc-inline-checks wc-mb-10">
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetPrechatEnabled"> Pre-Chat Lead Form</label>
+                                        <select id="widgetPrechatMode" class="channels-select wc-compact-select">
                                             <option value="skippable">Skippable</option>
                                             <option value="required">Required</option>
                                         </select>
-                                        <label><input type="checkbox" id="widgetPrechatFieldName" checked> Name</label>
-                                        <label><input type="checkbox" id="widgetPrechatFieldPhone"> Phone/WhatsApp</label>
-                                        <label><input type="checkbox" id="widgetPrechatFieldEmail" checked> Email</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetPrechatFieldName" checked> Name</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetPrechatFieldPhone"> Phone/WhatsApp</label>
+                                        <label class="wc-check-label"><input type="checkbox" id="widgetPrechatFieldEmail" checked> Email</label>
                                     </div>
-                                    <div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:8px;">
-                                        <div>
-                                            <label style="font-size:13px; display:block; margin-bottom:4px;"><input type="checkbox" id="widgetWhatsappEnabled"> Enable WhatsApp Redirect</label>
+                                    <div class="wc-grid-2">
+                                        <div class="wc-field">
+                                            <label class="wc-check-label wc-mb-4"><input type="checkbox" id="widgetWhatsappEnabled"> Enable WhatsApp Redirect</label>
                                             <input type="text" id="widgetWhatsappNumber" class="form-input" placeholder="+15551234567" maxlength="24">
                                         </div>
-                                        <div style="display:flex; flex-direction:column; justify-content:center; gap:8px; font-size:13px;">
-                                            <label><input type="checkbox" id="widgetCallbackEnabled"> Enable Callback Request</label>
-                                            <label><input type="checkbox" id="widgetFeedbackEnabled" checked> Enable 👍/👎 AI Feedback</label>
+                                        <div class="wc-field wc-stack-checks">
+                                            <label class="wc-check-label"><input type="checkbox" id="widgetCallbackEnabled"> Enable Callback Request</label>
+                                            <label class="wc-check-label"><input type="checkbox" id="widgetFeedbackEnabled" checked> Enable 👍/👎 AI Feedback</label>
                                         </div>
                                     </div>
                                 </div>
@@ -570,12 +636,21 @@
                                     <!-- Mockup Floating Widget Window -->
                                     <div class="mockup-widget-window" id="mockupChatWindow">
                                         <div class="mockup-widget-header" id="mockupHeader">
-                                            <span class="mockup-widget-title" id="mockupTitle">AI Assistant</span>
+                                            <div class="mockup-header-brand">
+                                                <img id="mockupAvatarImg" class="mockup-avatar-img" alt="" hidden>
+                                                <div class="mockup-header-text">
+                                                    <span class="mockup-widget-title" id="mockupTitle">AI Assistant</span>
+                                                    <span class="mockup-online-sub" id="mockupOnlineSub"><span class="mockup-online-dot"></span><span id="mockupOnlineText">Online</span></span>
+                                                </div>
+                                            </div>
                                             <span class="mockup-close-btn" id="mockupCloseBtn">×</span>
                                         </div>
                                         <div class="mockup-messages-body">
-                                            <div class="mockup-msg mockup-bot-msg" id="mockupGreetingMsg">
-                                                Hello! How can I help you today?
+                                            <div class="mockup-bot-row">
+                                                <img id="mockupMsgAvatarImg" class="mockup-msg-avatar" alt="" hidden>
+                                                <div class="mockup-msg mockup-bot-msg" id="mockupGreetingMsg">
+                                                    Hello! How can I help you today?
+                                                </div>
                                             </div>
                                             <div class="mockup-msg mockup-user-msg" id="mockupUserMsg">
                                                 What services do you offer?
@@ -591,8 +666,9 @@
 
                                     <!-- Mockup Floating Launcher Button -->
                                     <button type="button" class="mockup-launcher-btn" id="mockupLauncherBtn" title="Click to test opening preview widget">
-                                        <span class="mockup-launcher-icon" aria-hidden="true">
-                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>
+                                        <span class="mockup-launcher-icon" id="mockupLauncherIconWrap" aria-hidden="true">
+                                            <img id="mockupLauncherIconImg" class="mockup-launcher-img" alt="" hidden>
+                                            <svg id="mockupLauncherDefaultSvg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>
                                         </span>
                                         <span class="mockup-launcher-text" id="mockupLauncherText"></span>
                                     </button>

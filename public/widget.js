@@ -1157,7 +1157,9 @@
             if (config.avatar_url) {
                 avatarImg.src = config.avatar_url;
                 avatarImg.style.display = "block";
+                avatarImg.onerror = () => { avatarImg.style.display = "none"; };
             } else {
+                avatarImg.removeAttribute("src");
                 avatarImg.style.display = "none";
             }
         }
@@ -1177,17 +1179,37 @@
             if (titleEl) titleEl.textContent = config.agent_name;
         }
 
-        // Launcher text + preserve unread badge
+        // Launcher icon + text + preserve unread badge
+        const hasLauncherImg = Boolean(config.launcher_icon_url);
+        const iconSize = config.launcher_text ? "24px" : "34px";
+        const launcherGraphicHtml = hasLauncherImg
+            ? `<img src="${escapeHtml(config.launcher_icon_url)}" alt="" class="ai-chatbot-launcher-icon-img" style="width:${iconSize};height:${iconSize};border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />`
+            : launcherSvg;
+
         if (config.launcher_text) {
-            button.innerHTML = `<span style="display:inline-flex;align-items:center;">${launcherSvg}</span><span style="font-size:14px; font-weight:600; margin-left:6px;">${escapeHtml(config.launcher_text)}</span>`;
+            button.innerHTML = `<span style="display:inline-flex;align-items:center;">${launcherGraphicHtml}</span><span style="font-size:14px; font-weight:600; margin-left:8px;">${escapeHtml(config.launcher_text)}</span>`;
             button.style.width = "auto";
             button.style.borderRadius = "30px";
             button.style.padding = "0 18px";
         } else {
-            button.innerHTML = launcherSvg;
+            button.innerHTML = launcherGraphicHtml;
             button.style.width = "60px";
             button.style.borderRadius = "50%";
             button.style.padding = "0";
+        }
+        if (hasLauncherImg) {
+            const lImg = button.querySelector(".ai-chatbot-launcher-icon-img");
+            if (lImg) {
+                lImg.onerror = () => {
+                    const wrap = lImg.parentElement;
+                    if (wrap === button) {
+                        button.innerHTML = launcherSvg;
+                        updateUnreadBadge(unreadCount);
+                    } else if (wrap) {
+                        wrap.innerHTML = launcherSvg;
+                    }
+                };
+            }
         }
         updateUnreadBadge(unreadCount);
 
@@ -1719,6 +1741,25 @@
             message.innerHTML = renderMarkdown(text);
             if (!skipHistory && text) saveHistory("bot", text, messageId);
             if (messageId) attachFeedbackControls(message, messageId);
+
+            if (widgetConfig && widgetConfig.avatar_url) {
+                const row = document.createElement("div");
+                row.className = "ai-chatbot-bot-row";
+                row.style.cssText = "display:flex;align-items:flex-end;gap:8px;max-width:100%;";
+                const msgAv = document.createElement("img");
+                msgAv.className = "ai-chatbot-msg-avatar";
+                msgAv.src = widgetConfig.avatar_url;
+                msgAv.alt = "";
+                msgAv.style.cssText = "width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;";
+                msgAv.onerror = () => { msgAv.style.display = "none"; };
+                row.appendChild(msgAv);
+                row.appendChild(message);
+                messagesContainer.appendChild(row);
+                if (shouldAutoScroll) {
+                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                }
+                return message;
+            }
         }
 
         messagesContainer.appendChild(message);

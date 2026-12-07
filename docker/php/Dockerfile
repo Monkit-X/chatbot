@@ -7,15 +7,20 @@ RUN apt-get update && apt-get install -y \
     libzip-dev \
     libonig-dev \
     libxml2-dev \
+    libwebp-dev \
+    libjpeg62-turbo-dev \
+    libpng-dev \
     poppler-utils \
     tesseract-ocr \
     antiword \
+    && docker-php-ext-configure gd --with-webp --with-jpeg \
     && docker-php-ext-install \
     pdo \
     pdo_mysql \
     mbstring \
     xml \
     zip \
+    gd \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

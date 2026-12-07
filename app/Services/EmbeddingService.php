@@ -88,6 +88,10 @@ class EmbeddingService
                     'keep_alive' => '30m',
                 ];
 
+                $reqId = \App\Services\AIUsageTracker::generateRequestId();
+                $t0 = microtime(true);
+                $estTokens = max(1, (int) ceil(array_sum(array_map(static fn($t) => mb_strlen($t, 'UTF-8'), $batchTexts)) / 4));
+
                 $ch = curl_init($this->baseUrl . '/api/embed');
                 curl_setopt_array($ch, [
                     CURLOPT_POST => true,
@@ -100,19 +104,76 @@ class EmbeddingService
                 if ($response === false) {
                     $error = curl_error($ch);
                     curl_close($ch);
+                    \App\Services\AIUsageTracker::record([
+                        'request_id' => $reqId,
+                        'provider' => 'ollama',
+                        'model' => $this->model,
+                        'model_type' => 'embedding',
+                        'request_source' => \App\Services\AIUsageTracker::getContext()['request_source'] ?? 'doc_embed',
+                        'prompt_tokens' => $estTokens,
+                        'completion_tokens' => 0,
+                        'tokens_estimated' => 1,
+                        'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                        'status' => 'failed',
+                        'error_category' => \App\Services\AIUsageTracker::classifyError($error, 0),
+                    ]);
                     throw new Exception('Batch embedding request failed: ' . $error);
                 }
                 $statusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 curl_close($ch);
 
                 if ($statusCode < 200 || $statusCode >= 300) {
+                    \App\Services\AIUsageTracker::record([
+                        'request_id' => $reqId,
+                        'provider' => 'ollama',
+                        'model' => $this->model,
+                        'model_type' => 'embedding',
+                        'request_source' => \App\Services\AIUsageTracker::getContext()['request_source'] ?? 'doc_embed',
+                        'prompt_tokens' => $estTokens,
+                        'completion_tokens' => 0,
+                        'tokens_estimated' => 1,
+                        'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                        'status' => 'failed',
+                        'error_category' => \App\Services\AIUsageTracker::classifyError('HTTP ' . $statusCode, (int) $statusCode),
+                    ]);
                     throw new Exception("Batch embedding API error ({$statusCode}): {$response}");
                 }
 
                 $data = json_decode($response, true);
                 if (!isset($data['embeddings']) || !is_array($data['embeddings']) || count($data['embeddings']) !== count($batchTexts)) {
+                    \App\Services\AIUsageTracker::record([
+                        'request_id' => $reqId,
+                        'provider' => 'ollama',
+                        'model' => $this->model,
+                        'model_type' => 'embedding',
+                        'request_source' => \App\Services\AIUsageTracker::getContext()['request_source'] ?? 'doc_embed',
+                        'prompt_tokens' => $estTokens,
+                        'completion_tokens' => 0,
+                        'tokens_estimated' => 1,
+                        'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                        'status' => 'failed',
+                        'error_category' => 'invalid_response',
+                    ]);
                     throw new Exception('Invalid batch embedding response from Ollama.');
                 }
+
+                $hasExact = isset($data['prompt_eval_count']) && is_numeric($data['prompt_eval_count']);
+                $wallMs = (int) round((microtime(true) - $t0) * 1000);
+                $latMs = isset($data['total_duration']) && is_numeric($data['total_duration'])
+                    ? max(1, (int) round(((float) $data['total_duration']) / 1000000))
+                    : $wallMs;
+                \App\Services\AIUsageTracker::record([
+                    'request_id' => $reqId,
+                    'provider' => 'ollama',
+                    'model' => (string) ($data['model'] ?? $this->model),
+                    'model_type' => 'embedding',
+                    'request_source' => \App\Services\AIUsageTracker::getContext()['request_source'] ?? 'doc_embed',
+                    'prompt_tokens' => $hasExact ? (int) $data['prompt_eval_count'] : $estTokens,
+                    'completion_tokens' => 0,
+                    'tokens_estimated' => $hasExact ? 0 : 1,
+                    'response_time_ms' => $latMs > 0 ? $latMs : $wallMs,
+                    'status' => 'success',
+                ]);
 
                 foreach ($data['embeddings'] as $pos => $vec) {
                     $origIdx = $indexBatches[$bIdx][$pos];
@@ -132,8 +193,10 @@ class EmbeddingService
 
     /**
      * Generate an embedding for a single text (with persistent caching).
+     *
+     * @param array<string, mixed> $usageContext
      */
-    public function embed(string $text): array
+    public function embed(string $text, array $usageContext = []): array
     {
         $text = trim($text);
 
@@ -163,6 +226,10 @@ class EmbeddingService
             'keep_alive' => '30m'
         ];
 
+        $reqId = \App\Services\AIUsageTracker::generateRequestId();
+        $t0 = microtime(true);
+        $estTokens = \App\Services\AIUsageTracker::estimateTokens($text);
+
         $ch = curl_init(
             $this->baseUrl . '/api/embed'
         );
@@ -182,6 +249,19 @@ class EmbeddingService
         if ($response === false) {
             $error = curl_error($ch);
             curl_close($ch);
+            \App\Services\AIUsageTracker::record([
+                'request_id' => $reqId,
+                'provider' => 'ollama',
+                'model' => $this->model,
+                'model_type' => 'embedding',
+                'request_source' => \App\Services\AIUsageTracker::getContext()['request_source'] ?? 'rag_embed',
+                'prompt_tokens' => $estTokens,
+                'completion_tokens' => 0,
+                'tokens_estimated' => 1,
+                'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                'status' => 'failed',
+                'error_category' => \App\Services\AIUsageTracker::classifyError($error, 0),
+            ]);
 
             throw new Exception(
                 'Embedding request failed: ' . $error
@@ -196,6 +276,19 @@ class EmbeddingService
         curl_close($ch);
 
         if ($statusCode !== 200) {
+            \App\Services\AIUsageTracker::record([
+                'request_id' => $reqId,
+                'provider' => 'ollama',
+                'model' => $this->model,
+                'model_type' => 'embedding',
+                'request_source' => \App\Services\AIUsageTracker::getContext()['request_source'] ?? 'rag_embed',
+                'prompt_tokens' => $estTokens,
+                'completion_tokens' => 0,
+                'tokens_estimated' => 1,
+                'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                'status' => 'failed',
+                'error_category' => \App\Services\AIUsageTracker::classifyError('HTTP ' . $statusCode, (int) $statusCode),
+            ]);
             throw new Exception(
                 'Ollama embedding returned HTTP ' .
                 $statusCode
@@ -211,10 +304,41 @@ class EmbeddingService
             !isset($data['embeddings'][0]) ||
             !is_array($data['embeddings'][0])
         ) {
+            \App\Services\AIUsageTracker::record([
+                'request_id' => $reqId,
+                'provider' => 'ollama',
+                'model' => $this->model,
+                'model_type' => 'embedding',
+                'request_source' => \App\Services\AIUsageTracker::getContext()['request_source'] ?? 'rag_embed',
+                'prompt_tokens' => $estTokens,
+                'completion_tokens' => 0,
+                'tokens_estimated' => 1,
+                'response_time_ms' => (int) round((microtime(true) - $t0) * 1000),
+                'status' => 'failed',
+                'error_category' => 'invalid_response',
+            ]);
             throw new Exception(
                 'Invalid embedding response from Ollama.'
             );
         }
+
+        $hasExact = isset($data['prompt_eval_count']) && is_numeric($data['prompt_eval_count']);
+        $wallMs = (int) round((microtime(true) - $t0) * 1000);
+        $latMs = isset($data['total_duration']) && is_numeric($data['total_duration'])
+            ? max(1, (int) round(((float) $data['total_duration']) / 1000000))
+            : $wallMs;
+        \App\Services\AIUsageTracker::record(array_merge($usageContext, [
+            'request_id' => $reqId,
+            'provider' => 'ollama',
+            'model' => (string) ($data['model'] ?? $this->model),
+            'model_type' => 'embedding',
+            'request_source' => $usageContext['request_source'] ?? (\App\Services\AIUsageTracker::getContext()['request_source'] ?? 'rag_embed'),
+            'prompt_tokens' => $hasExact ? (int) $data['prompt_eval_count'] : $estTokens,
+            'completion_tokens' => 0,
+            'tokens_estimated' => $hasExact ? 0 : 1,
+            'response_time_ms' => $latMs > 0 ? $latMs : $wallMs,
+            'status' => 'success',
+        ]));
 
         $vector = $data['embeddings'][0];
 

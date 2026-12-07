@@ -340,7 +340,11 @@ class TelegramService
         ];
 
         $ollama = new OllamaService($botModel);
-        $replyText = $ollama->chat($messages);
+        $replyText = $ollama->chat($messages, null, [], [
+            'bot_id' => $botId,
+            'conversation_id' => (int) $conversationId,
+            'request_source' => 'telegram',
+        ]);
 
         // 7. Save assistant reply in messages
         $aStmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content, is_human) VALUES (?, "assistant", ?, 0)');
