@@ -30,11 +30,30 @@ class DocumentIngestionService
         $this->qdrantService = new QdrantService();
     }
 
+    public const REDIS_QUEUE_KEY = 'monkitx:queue:documents';
+    public const REDIS_WORKER_HEARTBEAT_KEY = 'monkitx:worker:documents:alive';
+
     /**
-     * Dispatch background CLI worker to process large/complex documents asynchronously.
+     * Dispatch background worker to process large/complex documents asynchronously.
+     * Uses Redis queue when Redis and an active redis_worker heartbeat are available,
+     * falling back immediately to direct CLI subprocess dispatch.
      */
     public static function dispatchAsync(int $documentId, ?string $originalExtension = null): bool
     {
+        if (\App\Services\RedisService::isConfigured()) {
+            $heartbeat = \App\Services\RedisService::get(self::REDIS_WORKER_HEARTBEAT_KEY);
+            if ($heartbeat !== null && $heartbeat !== '') {
+                $payload = json_encode([
+                    'document_id' => $documentId,
+                    'extension' => $originalExtension,
+                    'queued_at' => time(),
+                ]);
+                if ($payload !== false && \App\Services\RedisService::lPush(self::REDIS_QUEUE_KEY, $payload) !== null) {
+                    return true;
+                }
+            }
+        }
+
         $workerScript = '/var/www/html/scripts/process_document.php';
         if (!is_file($workerScript)) {
             $localWorker = dirname(__DIR__, 2) . '/scripts/process_document.php';

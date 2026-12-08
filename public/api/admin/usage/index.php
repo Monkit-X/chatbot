@@ -174,7 +174,7 @@ try {
         ORDER BY organization_count DESC
     ')->fetchAll(PDO::FETCH_ASSOC);
 
-    // 5. Tenant-level quota consumption breakdown (real plans, remaining quota, and AI telemetry)
+    // 5. Tenant-level quota consumption breakdown (aggregated JOINs — avoids N+1 correlated subqueries)
     $stmtTenantsUsage = $pdo->query('
         SELECT
             o.id AS organization_id,
@@ -185,25 +185,42 @@ try {
             sub.status AS subscription_status,
             p.monthly_messages_quota,
             p.kb_storage_limit_mb,
-            (SELECT COUNT(*) FROM messages m
-             JOIN conversations c ON c.id = m.conversation_id
-             JOIN bots b ON b.id = c.bot_id
-             WHERE b.organization_id = o.id
-               AND m.role = "user"
-               AND m.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS messages_last_30d,
-            (SELECT COUNT(*) FROM usage_logs ul
-             WHERE ul.organization_id = o.id
-               AND ul.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS ai_requests_last_30d,
-            (SELECT COALESCE(SUM(ul.total_tokens), 0) FROM usage_logs ul
-             WHERE ul.organization_id = o.id
-               AND ul.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS tokens_last_30d,
-            (SELECT COUNT(*) FROM documents d JOIN bots b ON b.id = d.bot_id WHERE b.organization_id = o.id) AS documents_count,
-            (SELECT COUNT(*) FROM bots b WHERE b.organization_id = o.id) AS total_bots
+            COALESCE(msg_agg.messages_last_30d, 0) AS messages_last_30d,
+            COALESCE(ul_agg.ai_requests_last_30d, 0) AS ai_requests_last_30d,
+            COALESCE(ul_agg.tokens_last_30d, 0) AS tokens_last_30d,
+            COALESCE(doc_agg.documents_count, 0) AS documents_count,
+            COALESCE(bot_agg.total_bots, 0) AS total_bots
         FROM organizations o
         LEFT JOIN organization_subscriptions sub ON sub.organization_id = o.id
         LEFT JOIN plans p ON p.id = sub.plan_id
+        LEFT JOIN (
+            SELECT b.organization_id, COUNT(*) AS messages_last_30d
+            FROM messages m
+            INNER JOIN conversations c ON c.id = m.conversation_id
+            INNER JOIN bots b ON b.id = c.bot_id
+            WHERE m.role = "user"
+              AND m.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+            GROUP BY b.organization_id
+        ) msg_agg ON msg_agg.organization_id = o.id
+        LEFT JOIN (
+            SELECT ul.organization_id, COUNT(*) AS ai_requests_last_30d, COALESCE(SUM(ul.total_tokens), 0) AS tokens_last_30d
+            FROM usage_logs ul
+            WHERE ul.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+            GROUP BY ul.organization_id
+        ) ul_agg ON ul_agg.organization_id = o.id
+        LEFT JOIN (
+            SELECT b.organization_id, COUNT(*) AS documents_count
+            FROM documents d
+            INNER JOIN bots b ON b.id = d.bot_id
+            GROUP BY b.organization_id
+        ) doc_agg ON doc_agg.organization_id = o.id
+        LEFT JOIN (
+            SELECT b.organization_id, COUNT(*) AS total_bots
+            FROM bots b
+            GROUP BY b.organization_id
+        ) bot_agg ON bot_agg.organization_id = o.id
         WHERE o.status != "deleted"
-        ORDER BY messages_last_30d DESC, ai_requests_last_30d DESC
+        ORDER BY messages_last_30d DESC, ai_requests_last_30d DESC, o.id DESC
     ');
     $tenantsUsage = $stmtTenantsUsage->fetchAll(PDO::FETCH_ASSOC);
 

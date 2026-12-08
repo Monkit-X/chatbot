@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     'use strict';
 
     await AdminShell.init('usage');
+    if (!AdminShell.adminUser) return;
     const titleEl = document.getElementById('adminPageTitle');
     if (titleEl) titleEl.textContent = 'Usage & Cost Controls';
 
@@ -89,10 +90,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             { key: 'redis', label: 'Redis Cache' },
         ];
         grid.innerHTML = nodes.map((n) => {
-            const info = infra[n.key] || { status: 'down', detail: 'Unknown', latency_ms: null };
-            let badge = '<span class="badge badge-danger">Down</span>';
-            if (info.status === 'healthy') badge = '<span class="badge badge-success">Healthy</span>';
-            else if (info.status === 'not_configured') badge = '<span class="badge badge-neutral">Not Configured</span>';
+            const info = infra[n.key] || { status: 'unavailable', detail: 'Unknown', latency_ms: null };
+            const st = String(info.status || 'unavailable').toLowerCase();
+            let badge = '<span class="badge badge-danger">Unavailable</span>';
+            if (st === 'healthy') badge = '<span class="badge badge-success">Healthy</span>';
+            else if (st === 'degraded') badge = '<span class="badge badge-warning">Degraded</span>';
+            else if (st === 'not_configured') badge = '<span class="badge badge-neutral">Not Configured</span>';
             const lat = info.latency_ms !== null && info.latency_ms !== undefined ? ` • ${Number(info.latency_ms)} ms` : '';
             return `
                 <div class="infra-node">

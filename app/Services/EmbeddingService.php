@@ -206,8 +206,19 @@ class EmbeddingService
             );
         }
 
-        // Fast cache lookup
+        // Fast cache lookup (Redis L1/L2 -> local file fallback)
         $cacheKey = hash('sha256', $this->model . ':' . mb_strtolower($text, 'UTF-8'));
+        $redisEmbKey = 'monkitx:emb:' . $cacheKey;
+        if (\App\Services\RedisService::isConfigured()) {
+            $rawRedisVec = \App\Services\RedisService::get($redisEmbKey);
+            if ($rawRedisVec !== null && $rawRedisVec !== '') {
+                $cached = json_decode($rawRedisVec, true);
+                if (is_array($cached) && count($cached) === 768) {
+                    return $cached;
+                }
+            }
+        }
+
         $cacheFile = $this->cacheDir . '/' . $cacheKey . '.json';
 
         if (is_file($cacheFile)) {
@@ -215,6 +226,9 @@ class EmbeddingService
             if ($cachedContent !== false && $cachedContent !== '') {
                 $cached = json_decode($cachedContent, true);
                 if (is_array($cached) && count($cached) === 768) {
+                    if (\App\Services\RedisService::isConfigured()) {
+                        \App\Services\RedisService::setex($redisEmbKey, 86400, $cachedContent);
+                    }
                     return $cached;
                 }
             }
@@ -344,7 +358,13 @@ class EmbeddingService
 
         // Cache vector for future queries
         if (count($vector) === 768) {
-            @file_put_contents($cacheFile, json_encode($vector));
+            $encodedVec = json_encode($vector);
+            if ($encodedVec !== false) {
+                if (\App\Services\RedisService::isConfigured()) {
+                    \App\Services\RedisService::setex($redisEmbKey, 86400, $encodedVec);
+                }
+                @file_put_contents($cacheFile, $encodedVec);
+            }
         }
 
         return $vector;

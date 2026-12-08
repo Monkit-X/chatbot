@@ -285,9 +285,13 @@ try {
         ? ((int) $bot['kb_only_mode'] === 1)
         : \App\Services\SystemSettingsService::getBoolean('kb_only_mode', true);
 
+    $ctxUserId = (isset($_SESSION['saas_authenticated'], $_SESSION['saas_user_id']) && $_SESSION['saas_authenticated'] === true)
+        ? (int) $_SESSION['saas_user_id']
+        : null;
+
     \App\Services\AIUsageTracker::setContext([
         'organization_id' => $botOrgId,
-        'user_id' => \App\Auth\SaaSAuth::userId() ?: null,
+        'user_id' => $ctxUserId,
         'bot_id' => $botId,
         'conversation_id' => (int) $conversationId,
         'request_source' => 'widget_chat',

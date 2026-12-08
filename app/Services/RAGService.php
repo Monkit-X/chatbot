@@ -173,13 +173,10 @@ class RAGService
         }
         $kbSignature = md5(implode('|', $kbVersionParts));
 
-        // Short-TTL retrieval cache
+        // Short-TTL retrieval cache (Redis primary + local file fallback)
         $cacheFile = null;
+        $redisCacheKey = null;
         if ($this->cacheTtlSeconds > 0) {
-            $cacheDir = __DIR__ . '/../../storage/cache/rag';
-            if (!is_dir($cacheDir)) {
-                @mkdir($cacheDir, 0775, true);
-            }
             $cacheKey = hash('sha256', implode(':', [
                 'v2',
                 $botId,
@@ -188,12 +185,30 @@ class RAGService
                 $kbSignature,
                 mb_strtolower($retrievalQuery, 'UTF-8'),
             ]));
+            $redisCacheKey = 'monkitx:rag:' . $cacheKey;
+            if (\App\Services\RedisService::isConfigured()) {
+                $redisRaw = \App\Services\RedisService::get($redisCacheKey);
+                if ($redisRaw !== null && $redisRaw !== '') {
+                    $cached = json_decode($redisRaw, true);
+                    if (is_array($cached)) {
+                        return $cached;
+                    }
+                }
+            }
+
+            $cacheDir = __DIR__ . '/../../storage/cache/rag';
+            if (!is_dir($cacheDir)) {
+                @mkdir($cacheDir, 0775, true);
+            }
             $cacheFile = $cacheDir . '/' . $cacheKey . '.json';
             if (is_file($cacheFile) && (time() - (int) @filemtime($cacheFile)) <= $this->cacheTtlSeconds) {
                 $rawCache = @file_get_contents($cacheFile);
                 if ($rawCache !== false) {
                     $cached = json_decode($rawCache, true);
                     if (is_array($cached)) {
+                        if ($redisCacheKey !== null && \App\Services\RedisService::isConfigured()) {
+                            \App\Services\RedisService::setex($redisCacheKey, $this->cacheTtlSeconds, $rawCache);
+                        }
                         return $cached;
                     }
                 }
@@ -216,8 +231,22 @@ class RAGService
 
         if ($strongCount < 2) {
             $subQueries = $this->buildExpandedQueries($question);
-            foreach ($subQueries as $sq) {
-                $this->collectCandidates($pdo, $sq, $botId, $organizationId, max(6, $effectiveLimit), $docTitles, $merged);
+            $subVectors = [];
+            if (!empty($subQueries)) {
+                \App\Services\AIUsageTracker::setContext([
+                    'bot_id' => $botId,
+                    'organization_id' => ($organizationId !== null && $organizationId > 0) ? $organizationId : null,
+                    'request_source' => 'rag_embed',
+                ]);
+                try {
+                    $subVectors = $this->embeddingService->embedBatch($subQueries);
+                } catch (\Throwable $e) {
+                    $subVectors = [];
+                }
+            }
+            $sqLimit = max(6, $effectiveLimit);
+            foreach ($subQueries as $idx => $sq) {
+                $this->collectCandidates($pdo, $sq, $botId, $organizationId, $sqLimit, $docTitles, $merged, $subVectors[$idx] ?? null);
             }
 
             // Pass 3: Exact LIKE keyword fallback on document_chunks for rare terms/numbers/SKUs
@@ -260,8 +289,14 @@ class RAGService
         $documents = $this->expandWithNeighbors($pdo, $documents, $botId, $organizationId, $effectiveLimit);
         $documents = array_slice($documents, 0, $effectiveLimit);
 
-        if ($cacheFile !== null) {
-            @file_put_contents($cacheFile, json_encode($documents));
+        $encodedDocs = ($cacheFile !== null || $redisCacheKey !== null) ? json_encode($documents) : false;
+        if ($encodedDocs !== false) {
+            if ($redisCacheKey !== null && \App\Services\RedisService::isConfigured()) {
+                \App\Services\RedisService::setex($redisCacheKey, $this->cacheTtlSeconds, $encodedDocs);
+            }
+            if ($cacheFile !== null) {
+                @file_put_contents($cacheFile, $encodedDocs);
+            }
         }
 
         return $documents;
@@ -274,13 +309,14 @@ class RAGService
         ?int $organizationId,
         int $limit,
         array $docTitles,
-        array &$merged
+        array &$merged,
+        ?array $precomputedVector = null
     ): void {
         \App\Services\AIUsageTracker::setContext([
             'bot_id' => $botId,
             'organization_id' => ($organizationId !== null && $organizationId > 0) ? $organizationId : null,
         ]);
-        $queryVector = $this->embeddingService->embed($queryText, ['request_source' => 'rag_embed']);
+        $queryVector = $precomputedVector ?? $this->embeddingService->embed($queryText, ['request_source' => 'rag_embed']);
         $rawResults = $this->qdrantService->search($queryVector, $botId, $limit, $organizationId);
 
         $points = $rawResults['result']['points'] ?? ($rawResults['result'] ?? []);

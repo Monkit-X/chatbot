@@ -273,32 +273,8 @@ class AIUsageTracker
             return "{$cols} collection(s)";
         });
 
-        // 4. Redis (only if configured)
-        $redisHost = trim((string) Config::get('REDIS_HOST', ''));
-        if ($redisHost === '') {
-            $redisHealth = [
-                'status' => 'not_configured',
-                'latency_ms' => null,
-                'detail' => 'Not Configured',
-            ];
-        } else {
-            $redisPort = Config::getInt('REDIS_PORT', 6379);
-            $redisHealth = ['status' => 'down', 'latency_ms' => null, 'detail' => 'Connection failed'];
-            $t0 = microtime(true);
-            $sock = @fsockopen($redisHost, $redisPort, $errno, $errstr, 1.5);
-            if (is_resource($sock)) {
-                fwrite($sock, "PING\r\n");
-                $pong = fgets($sock, 32);
-                fclose($sock);
-                if (is_string($pong) && str_contains($pong, 'PONG')) {
-                    $redisHealth = [
-                        'status' => 'healthy',
-                        'latency_ms' => (int) round((microtime(true) - $t0) * 1000),
-                        'detail' => 'PONG',
-                    ];
-                }
-            }
-        }
+        // 4. Redis (Healthy / Degraded / Unavailable / Not Configured)
+        $redisHealth = RedisService::getHealth();
 
         return [
             'mysql' => $mysqlHealth,

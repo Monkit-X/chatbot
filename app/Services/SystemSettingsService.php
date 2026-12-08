@@ -85,7 +85,30 @@ class SystemSettingsService
                 }
             }
 
-            // L2b: Shared atomic, permission-hardened file cache (bridges PHP-FPM workers and CLI)
+            // L2b: Redis shared cache across workers/containers
+            if (RedisService::isConfigured()) {
+                $redisRaw = RedisService::get(self::APCU_CACHE_KEY);
+                if ($redisRaw !== null && $redisRaw !== '') {
+                    $redisDecoded = json_decode($redisRaw, true);
+                    if (
+                        is_array($redisDecoded) &&
+                        isset($redisDecoded['ts'], $redisDecoded['rows']) &&
+                        is_int($redisDecoded['ts']) &&
+                        is_array($redisDecoded['rows']) &&
+                        $redisDecoded['ts'] <= ($now + 5) &&
+                        ($now - $redisDecoded['ts']) <= self::CACHE_TTL_SECONDS
+                    ) {
+                        $sanitized = self::sanitizeRowsForCache($redisDecoded['rows']);
+                        self::$requestCache = $sanitized;
+                        self::$requestCacheLoadedAt = $redisDecoded['ts'];
+                        self::$cacheHits++;
+                        self::$lastCacheLayer = 'redis';
+                        return self::$requestCache;
+                    }
+                }
+            }
+
+            // L2c: Shared atomic, permission-hardened file cache (fallback)
             $fileCached = self::readValidatedJsonCache(self::FILE_CACHE_PATH, self::CACHE_TTL_SECONDS, $now);
             if ($fileCached !== null && isset($fileCached['rows']) && is_array($fileCached['rows'])) {
                 $sanitized = self::sanitizeRowsForCache($fileCached['rows']);
@@ -381,6 +404,9 @@ class SystemSettingsService
 
         $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($json !== false) {
+            if (RedisService::isConfigured()) {
+                RedisService::setex(self::APCU_CACHE_KEY, self::CACHE_TTL_SECONDS, $json);
+            }
             self::writeAtomicSecureFile(self::FILE_CACHE_PATH, $json);
         }
     }
@@ -390,6 +416,10 @@ class SystemSettingsService
         self::$requestCache = null;
         self::$requestCacheLoadedAt = 0;
         self::$lastCacheLayer = 'invalidated';
+
+        if (RedisService::isConfigured()) {
+            RedisService::del(self::APCU_CACHE_KEY, self::OLLAMA_TAGS_APCU_KEY);
+        }
 
         if (function_exists('apcu_enabled') && apcu_enabled() && function_exists('apcu_delete')) {
             @apcu_delete(self::APCU_CACHE_KEY);

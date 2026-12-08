@@ -6,12 +6,18 @@ namespace App\Security;
 
 use App\Config\Config;
 use App\Database\Database;
+use App\Services\RedisService;
 use App\Services\SystemSettingsService;
 use PDO;
 use Throwable;
 
 class RateLimiter
 {
+    private static function redisKey(string $key): string
+    {
+        return 'monkitx:rl:' . sha1($key);
+    }
+
     /**
      * Increment the hit count for a key.
      *
@@ -21,6 +27,14 @@ class RateLimiter
      */
     public static function hit(string $key, int $decaySeconds = 60): int
     {
+        $ttl = max(1, $decaySeconds);
+        if (RedisService::isConfigured()) {
+            $hits = RedisService::incr(self::redisKey($key), $ttl);
+            if ($hits !== null) {
+                return $hits;
+            }
+        }
+
         try {
             $pdo = Database::getConnection();
 
@@ -59,6 +73,15 @@ class RateLimiter
      */
     public static function attempts(string $key): int
     {
+        if (RedisService::isConfigured()) {
+            try {
+                $val = RedisService::command(['GET', self::redisKey($key)]);
+                return $val !== null ? max(0, (int) $val) : 0;
+            } catch (Throwable $e) {
+                error_log('RateLimiter Redis attempts fallback: ' . $e->getMessage());
+            }
+        }
+
         try {
             $pdo = Database::getConnection();
             $stmt = $pdo->prepare(
@@ -92,6 +115,15 @@ class RateLimiter
      */
     public static function availableIn(string $key): int
     {
+        if (RedisService::isConfigured()) {
+            try {
+                $ttl = (int) RedisService::command(['TTL', self::redisKey($key)]);
+                return $ttl > 0 ? $ttl : 0;
+            } catch (Throwable $e) {
+                error_log('RateLimiter Redis availableIn fallback: ' . $e->getMessage());
+            }
+        }
+
         try {
             $pdo = Database::getConnection();
             $stmt = $pdo->prepare(
@@ -116,6 +148,10 @@ class RateLimiter
      */
     public static function reset(string $key): void
     {
+        if (RedisService::isConfigured()) {
+            RedisService::del(self::redisKey($key));
+        }
+
         try {
             $pdo = Database::getConnection();
             $stmt = $pdo->prepare('DELETE FROM rate_limits WHERE `key` = ?');

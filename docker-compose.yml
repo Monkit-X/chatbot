@@ -24,6 +24,7 @@ services:
       - mysql
       - qdrant
       - ollama
+      - redis
 
   mysql:
     image: mysql:8.0
@@ -51,7 +52,17 @@ services:
     volumes:
       - ollama_data:/root/.ollama
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
 volumes:
   mysql_data:
   qdrant_data:
   ollama_data:
+  redis_data:
