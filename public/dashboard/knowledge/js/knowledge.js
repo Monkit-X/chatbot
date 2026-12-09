@@ -133,10 +133,10 @@
                 </div>
 
                 <div class="knowledge-tabs" style="display: flex; gap: 8px; margin-bottom: 20px;">
-                    <button type="button" class="knowledge-tab-btn active" id="tabFileUpload" style="padding: 9px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;">
+                    <button type="button" class="knowledge-tab-btn active" id="tabFileUpload" style="padding: 9px 18px; border-radius: 8px; font-weight: 500; cursor: pointer; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;">
                         File Upload (PDF, TXT, MD)
                     </button>
-                    <button type="button" class="knowledge-tab-btn" id="tabUrlCrawl" style="padding: 9px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b;">
+                    <button type="button" class="knowledge-tab-btn" id="tabUrlCrawl" style="padding: 9px 18px; border-radius: 8px; font-weight: 500; cursor: pointer; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b;">
                         Crawl Website URL
                     </button>
                 </div>

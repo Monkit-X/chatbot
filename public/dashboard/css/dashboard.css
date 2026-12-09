@@ -1,6 +1,6 @@
 :root {
-    --sidebar-width: 220px;
-    --topbar-height: 72px;
+    --sidebar-width: 200px;
+    --topbar-height: 55px;
 
     --bg: #f6f7fb;
     --surface: #ffffff;
@@ -171,7 +171,7 @@ a {
 #sidebar-nav {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 12px 10px;
+    padding: 2px 6px;
 
     display: flex;
     flex-direction: column;
@@ -186,7 +186,7 @@ a {
     align-items: center;
     gap: 11px;
 
-    min-height: 36px;
+    min-height: 30px;
 
     padding: 0 12px;
 
@@ -194,8 +194,8 @@ a {
 
     color: var(--sidebar-text);
 
-    font-size: 13.5px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 400;
     white-space: nowrap;
 
     transition:
@@ -784,7 +784,7 @@ a {
 #logoutButton,
 .sidebar-logout-btn {
     width: 100%;
-    height: 40px;
+    height: 35px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -794,7 +794,7 @@ a {
     background: rgba(255, 255, 255, 0.04);
     padding: 0 12px;
     color: var(--sidebar-text, #aeb3c0);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -994,7 +994,7 @@ a {
     }
 
     #pageTitle {
-        font-size: 15px;
+        font-size: 12px;
     }
 
     .notif-dropdown {
@@ -1053,7 +1053,7 @@ a {
     border-radius: 10px;
     padding: 10px 12px;
     color: #f8fafc;
-    font-size: 13px;
+    font-size: 12px;
     flex-shrink: 0;
 }
 
@@ -1061,7 +1061,7 @@ a {
     display: none;
     position: relative;
     width: 44px;
-    height: 40px;
+    height: 35px;
     margin: 8px auto 12px;
     border-radius: 9px;
     background: #1e293b;
@@ -1123,8 +1123,8 @@ a {
         justify-content: center;
         padding: 0;
         width: 44px;
-        height: 40px;
-        min-height: 40px;
+        height: 35px;
+        min-height: 35px;
         margin: 0 auto;
         gap: 0;
         position: relative;
@@ -1160,7 +1160,7 @@ a {
 
     body.sidebar-collapsed .sidebar-logout-btn {
         width: 44px;
-        height: 40px;
+        height: 35px;
         padding: 0;
         margin: 0 auto;
         gap: 0;
@@ -1194,7 +1194,7 @@ a {
 
 .sub-card-plan {
     font-weight: 700;
-    font-size: 13px;
+    font-size: 12px;
     color: #ffffff;
 }
 
@@ -1233,7 +1233,7 @@ a {
     flex-direction: column;
     gap: 4px;
     margin-bottom: 10px;
-    font-size: 11px;
+    font-size: 10px;
     color: #94a3b8;
 }
 

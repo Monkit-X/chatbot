@@ -312,7 +312,7 @@
                         renderTrend(kpiTotalUsageSubEl, usage.change_pct);
                     } else {
                         kpiTotalUsageSubEl.className = 'kpi-trend neutral';
-                        kpiTotalUsageSubEl.textContent = 'tokens';
+                        kpiTotalUsageSubEl.textContent = '';
                     }
                 }
             }
@@ -326,6 +326,16 @@
                 if (kpiResolutionEl) kpiResolutionEl.textContent = '—';
                 if (kpiActiveUsersEl) kpiActiveUsersEl.textContent = '—';
                 if (kpiTotalUsageEl) kpiTotalUsageEl.textContent = '—';
+                [kpiConvosTrendEl, kpiLeadsTrendEl, kpiAiMsgsTrendEl, kpiResolutionTrendEl, kpiActiveUsersTrendEl].forEach((el) => {
+                    if (el) {
+                        el.className = 'kpi-trend neutral';
+                        el.textContent = '—';
+                    }
+                });
+                if (kpiTotalUsageSubEl) {
+                    kpiTotalUsageSubEl.className = 'kpi-trend neutral';
+                    kpiTotalUsageSubEl.textContent = '';
+                }
             }
         }
     }

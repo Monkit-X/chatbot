@@ -23,6 +23,7 @@
 
 /* Page Container */
 .dashboard-home-page {
+    container: dashboard-home / inline-size;
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -36,11 +37,11 @@
     justify-content: space-between;
     align-items: flex-start;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 12px;
 }
 
 .dashboard-hero-title h2 {
-    font-size: 26px;
+    font-size: 22px;
     font-weight: 700;
     color: var(--dash-text-main);
     margin: 0 0 6px 0;
@@ -190,27 +191,47 @@
 }
 
 /* ==========================================================================
-   KPI Cards Grid (6 cards matching Reference Image)
+   KPI Cards Grid (6 compact horizontal cards matching Reference Image 1)
    ========================================================================== */
 .kpi-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px;
 }
 
-@media (max-width: 1380px) {
+@media (max-width: 1280px) {
     .kpi-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
     .kpi-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
     }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 360px) {
+    .kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@container dashboard-home (inline-size < 1040px) {
+    .kpi-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+@container dashboard-home (inline-size < 600px) {
+    .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+}
+
+@container dashboard-home (inline-size < 320px) {
     .kpi-grid {
         grid-template-columns: 1fr;
     }
@@ -218,37 +239,45 @@
 
 .kpi-card {
     background: var(--dash-card-bg);
-    border: 1px solid var(--dash-border);
-    border-radius: var(--dash-radius);
-    padding: 18px 16px;
-    box-shadow: var(--dash-shadow);
+    border: 1px solid #e6ebf2;
+    border-radius: 12px;
+    padding: 13px 13px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 110px;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    gap: 10px;
+    min-width: 0;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
 .kpi-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    transform: translateY(-1px);
+    border-color: #d7dfec;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
 }
 
 .kpi-top {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: 8px;
+    min-width: 0;
 }
 
 .kpi-icon-wrap {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    display: flex;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+}
+
+.kpi-icon-wrap svg {
+    width: 16px;
+    height: 16px;
+    display: block;
 }
 
 .kpi-icon-purple { background: #f3e8ff; color: #7c3aed; }
@@ -256,35 +285,75 @@
 .kpi-icon-blue   { background: #e0f2fe; color: #0284c7; }
 .kpi-icon-amber  { background: #fef3c7; color: #d97706; }
 .kpi-icon-indigo { background: #e0e7ff; color: #4338ca; }
-.kpi-icon-violet { background: #ede9fe; color: #6d28d9; }
+.kpi-icon-violet { background: #f3e8ff; color: #6d28d9; }
 
 .kpi-title {
-    font-size: 13px;
+    font-size: clamp(0.75rem, 0.5rem + 0.35vw, 0.8125rem);
     font-weight: 500;
-    color: var(--dash-text-muted);
+    line-height: 1.25;
+    color: #334155;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
 }
 
 .kpi-bottom {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
+    min-height: 26px;
+    min-width: 0;
 }
 
 .kpi-value {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 700;
+    line-height: 1.15;
     color: var(--dash-text-main);
     letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.kpi-card-usage .kpi-value {
+    font-size: clamp(0.95rem, 0.65rem + 0.45vw, 1.1875rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .kpi-trend {
+    position: relative;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 3px;
+    padding-left: 12px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
+    line-height: 1.2;
     color: #16a34a;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-width: 42px;
+}
+
+.kpi-trend::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 18px;
+    background: #e2e8f0;
+}
+
+.kpi-trend:empty {
+    display: none;
 }
 
 .kpi-trend.neutral {
@@ -314,7 +383,7 @@
     background: var(--dash-card-bg);
     border: 1px solid var(--dash-border);
     border-radius: var(--dash-radius);
-    padding: 22px;
+    padding: 20px;
     box-shadow: var(--dash-shadow);
     display: flex;
     flex-direction: column;
@@ -362,7 +431,7 @@
 .dash-chart-body {
     position: relative;
     width: 100%;
-    height: 220px;
+    height: 190px;
 }
 
 /* SVG Chart Styles */
