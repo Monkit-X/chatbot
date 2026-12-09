@@ -183,6 +183,19 @@ class AIUsageTracker
                 $costType = 'estimated_infra';
             }
 
+            $systemTokens = isset($data['system_tokens']) ? max(0, (int) $data['system_tokens']) : (isset($ctx['system_tokens']) ? max(0, (int) $ctx['system_tokens']) : null);
+            $historyTokens = isset($data['history_tokens']) ? max(0, (int) $data['history_tokens']) : (isset($ctx['history_tokens']) ? max(0, (int) $ctx['history_tokens']) : null);
+            $summaryTokens = isset($data['summary_tokens']) ? max(0, (int) $data['summary_tokens']) : (isset($ctx['summary_tokens']) ? max(0, (int) $ctx['summary_tokens']) : null);
+            $ragTokens = isset($data['rag_tokens']) ? max(0, (int) $data['rag_tokens']) : (isset($ctx['rag_tokens']) ? max(0, (int) $ctx['rag_tokens']) : null);
+            $userTokens = isset($data['user_tokens']) ? max(0, (int) $data['user_tokens']) : (isset($ctx['user_tokens']) ? max(0, (int) $ctx['user_tokens']) : null);
+            $cacheHit = !empty($data['cache_hit']) || !empty($ctx['cache_hit']) ? 1 : 0;
+            $rawLayer = trim((string) ($data['cache_layer'] ?? $ctx['cache_layer'] ?? ''));
+            $cacheLayer = $rawLayer !== '' ? mb_substr($rawLayer, 0, 32) : null;
+            $estSaved = max(0, (int) ($data['estimated_tokens_saved'] ?? $ctx['estimated_tokens_saved'] ?? 0));
+            $compEstimated = isset($data['component_tokens_estimated'])
+                ? (!empty($data['component_tokens_estimated']) ? 1 : 0)
+                : (isset($ctx['component_tokens_estimated']) ? (!empty($ctx['component_tokens_estimated']) ? 1 : 0) : 1);
+
             self::$lastUsage = [
                 'prompt_tokens' => $promptTokens,
                 'completion_tokens' => $completionTokens,
@@ -191,41 +204,93 @@ class AIUsageTracker
                 'tokens_estimated' => $tokensEstimated,
             ];
 
-            $stmt = $pdo->prepare(
-                'INSERT INTO usage_logs (
-                    request_id, organization_id, user_id, bot_id, conversation_id,
-                    provider, model, model_type, request_source,
-                    prompt_tokens, completion_tokens, total_tokens, tokens_estimated,
-                    response_time_ms, status, error_category, cost_usd, cost_type
-                 ) VALUES (
-                    ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?
-                 )
-                 ON DUPLICATE KEY UPDATE id = id'
-            );
+            try {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO usage_logs (
+                        request_id, organization_id, user_id, bot_id, conversation_id,
+                        provider, model, model_type, request_source,
+                        prompt_tokens, completion_tokens, total_tokens, tokens_estimated,
+                        system_tokens, history_tokens, summary_tokens, rag_tokens, user_tokens,
+                        cache_hit, cache_layer, estimated_tokens_saved, component_tokens_estimated,
+                        response_time_ms, status, error_category, cost_usd, cost_type
+                     ) VALUES (
+                        ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?
+                     )
+                     ON DUPLICATE KEY UPDATE id = id'
+                );
 
-            $stmt->execute([
-                $requestId,
-                $orgId,
-                $userId,
-                $botId,
-                $conversationId,
-                $provider,
-                $model,
-                $modelType,
-                $requestSource,
-                $promptTokens,
-                $completionTokens,
-                $totalTokens,
-                $tokensEstimated,
-                $responseTimeMs,
-                $status,
-                $errorCategory,
-                $costUsd,
-                $costType,
-            ]);
+                $stmt->execute([
+                    $requestId,
+                    $orgId,
+                    $userId,
+                    $botId,
+                    $conversationId,
+                    $provider,
+                    $model,
+                    $modelType,
+                    $requestSource,
+                    $promptTokens,
+                    $completionTokens,
+                    $totalTokens,
+                    $tokensEstimated,
+                    $systemTokens,
+                    $historyTokens,
+                    $summaryTokens,
+                    $ragTokens,
+                    $userTokens,
+                    $cacheHit,
+                    $cacheLayer,
+                    $estSaved,
+                    $compEstimated,
+                    $responseTimeMs,
+                    $status,
+                    $errorCategory,
+                    $costUsd,
+                    $costType,
+                ]);
+            } catch (Throwable $colErr) {
+                // Safe schema fallback if migration 047 columns aren't installed yet
+                $stmt = $pdo->prepare(
+                    'INSERT INTO usage_logs (
+                        request_id, organization_id, user_id, bot_id, conversation_id,
+                        provider, model, model_type, request_source,
+                        prompt_tokens, completion_tokens, total_tokens, tokens_estimated,
+                        response_time_ms, status, error_category, cost_usd, cost_type
+                     ) VALUES (
+                        ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?
+                     )
+                     ON DUPLICATE KEY UPDATE id = id'
+                );
+
+                $stmt->execute([
+                    $requestId,
+                    $orgId,
+                    $userId,
+                    $botId,
+                    $conversationId,
+                    $provider,
+                    $model,
+                    $modelType,
+                    $requestSource,
+                    $promptTokens,
+                    $completionTokens,
+                    $totalTokens,
+                    $tokensEstimated,
+                    $responseTimeMs,
+                    $status,
+                    $errorCategory,
+                    $costUsd,
+                    $costType,
+                ]);
+            }
 
             return true;
         } catch (Throwable $e) {

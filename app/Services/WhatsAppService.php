@@ -126,7 +126,7 @@ class WhatsAppService
 
         // 1. Find bot associated with this WhatsApp phone number ID
         $stmt = $pdo->prepare(
-            'SELECT ci.bot_id, ci.organization_id, ci.credentials, b.name AS bot_name, b.system_prompt, b.model
+            'SELECT ci.bot_id, ci.organization_id, ci.credentials, b.name AS bot_name, b.system_prompt, b.model, b.language, b.kb_only_mode, b.welcome_message
              FROM channel_integrations ci
              INNER JOIN bots b ON b.id = ci.bot_id
              WHERE ci.channel_type = "whatsapp"
@@ -233,30 +233,70 @@ class WhatsAppService
             ];
         }
 
-        // 6. Fetch RAG context & generate AI response
-        $ragContext = '';
-        try {
-            $rag = new RAGService();
-            $ragContext = $rag->getContext($parsedMessage['text'], $botId, 3, 0.35);
-        } catch (Throwable $e) {
-            error_log('WhatsApp RAG Context error: ' . $e->getMessage());
+        // 6. Load memory, fetch RAG context & generate centralized AI response
+        $kbOnlyMode = isset($integration['kb_only_mode'])
+            ? ((int) $integration['kb_only_mode'] === 1)
+            : SystemSettingsService::getBoolean('kb_only_mode', true);
+
+        $smalltalk = PromptBuilder::matchPureSmalltalk($parsedMessage['text'], $integration);
+        if ($smalltalk !== null) {
+            $replyText = $smalltalk['reply'];
+        } else {
+            $memory = ConversationMemoryService::loadForTurn(
+                $pdo,
+                $organizationId,
+                $botId,
+                (int) $conversationId,
+                $userMsgId,
+                $parsedMessage['text']
+            );
+            $ragContext = '';
+            $retrievedDocs = [];
+            $ragDiag = ['had_error' => false, 'has_indexed_docs' => false, 'has_pending_docs' => false];
+            $ragMeta = ['cache_hit' => false, 'cache_layer' => 'none', 'overlap_chars_removed' => 0];
+            try {
+                $rag = new RAGService();
+                $ragDiag = $rag->retrieveWithDiagnostics($parsedMessage['text'], $botId, null, $organizationId, $memory['recent_history']);
+                $retrievedDocs = $ragDiag['documents'] ?? [];
+                $ragContext = $rag->buildContext($retrievedDocs);
+                $ragMeta = $rag->getLastMeta();
+            } catch (Throwable $e) {
+                error_log('WhatsApp RAG Context error: ' . $e->getMessage());
+                $ragDiag['had_error'] = true;
+            }
+
+            if ($kbOnlyMode && !$ragDiag['had_error'] && $ragContext === '' && $ragDiag['has_indexed_docs']) {
+                $replyText = "I couldn't find this information in the provided Knowledge Base.";
+            } else {
+                $built = PromptBuilder::build([
+                    'bot' => $integration,
+                    'user_message' => $parsedMessage['text'],
+                    'history' => $memory['recent_history'],
+                    'summary' => $memory['summary'],
+                    'rag_context' => $ragContext,
+                    'rag_docs' => $retrievedDocs,
+                    'kb_only_mode' => $kbOnlyMode,
+                    'channel' => 'whatsapp',
+                ]);
+                $overlapSaved = (int) ceil(((int) ($ragMeta['overlap_chars_removed'] ?? 0)) / 3.5);
+                $cacheHit = !empty($ragMeta['cache_hit']) || !empty($memory['cache_hit']);
+                $cacheLayer = !empty($ragMeta['cache_hit'])
+                    ? (string) ($ragMeta['cache_layer'] ?? 'redis_rag')
+                    : (!empty($memory['cache_hit']) ? (string) ($memory['cache_layer'] ?? 'redis_summary') : 'miss');
+
+                $ollama = new OllamaService($botModel);
+                $replyText = $ollama->chat($built['messages'], null, $built['options'], array_merge($built['components'], [
+                    'organization_id' => $organizationId,
+                    'bot_id' => $botId,
+                    'conversation_id' => (int) $conversationId,
+                    'request_source' => 'whatsapp',
+                    'cache_hit' => $cacheHit ? 1 : 0,
+                    'cache_layer' => $cacheLayer,
+                    'estimated_tokens_saved' => max(0, $overlapSaved + ((int) ($memory['filtered_out_count'] ?? 0) * 16)),
+                    'component_tokens_estimated' => 1,
+                ]));
+            }
         }
-
-        if ($ragContext !== '') {
-            $systemPrompt .= "\n\nKnowledge Base Information:\n" . $ragContext;
-        }
-
-        $messages = [
-            ['role' => 'system', 'content' => $systemPrompt],
-            ['role' => 'user', 'content' => $parsedMessage['text']]
-        ];
-
-        $ollama = new OllamaService($botModel);
-        $replyText = $ollama->chat($messages, null, [], [
-            'bot_id' => $botId,
-            'conversation_id' => (int) $conversationId,
-            'request_source' => 'whatsapp',
-        ]);
 
         // 7. Save assistant reply in messages
         $aStmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content, is_human) VALUES (?, "assistant", ?, 0)');

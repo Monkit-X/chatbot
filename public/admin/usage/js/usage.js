@@ -150,6 +150,24 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ? 'Estimated infrastructure rate'
                 : 'Local Ollama pricing not configured';
 
+            // Component Token Attribution & Cache Telemetry
+            const compGrid = document.getElementById('componentAnalyticsGrid');
+            if (compGrid) {
+                const ca = data.component_analytics || {};
+                const tracked = parseInt(ca.tracked_requests || 0, 10);
+                if (tracked === 0) {
+                    compGrid.innerHTML = '<div class="infra-node"><div><strong style="font-size:0.9rem;">No component-attributed requests in current filter</strong><span style="display:block;font-size:0.78rem;color:var(--admin-text-muted,#64748b);">Legacy records remain unmodified; new optimized requests populate exact &amp; component counts.</span></div><span class="badge badge-neutral">0 Tracked</span></div>';
+                } else {
+                    const hitRate = ca.cache_hit_rate_pct !== null && ca.cache_hit_rate_pct !== undefined ? `${ca.cache_hit_rate_pct}%` : '—';
+                    compGrid.innerHTML = `
+                        <div class="infra-node"><div><strong style="font-size:0.88rem;">System &amp; Rules (Est.)</strong><span style="display:block;font-size:0.78rem;color:var(--admin-text-muted);">${tracked} tracked reqs</span></div><strong>${parseInt(ca.system_tokens || 0, 10).toLocaleString()}</strong></div>
+                        <div class="infra-node"><div><strong style="font-size:0.88rem;">RAG Context (Est.)</strong><span style="display:block;font-size:0.78rem;color:var(--admin-text-muted);">Deduplicated chunks</span></div><strong>${parseInt(ca.rag_tokens || 0, 10).toLocaleString()}</strong></div>
+                        <div class="infra-node"><div><strong style="font-size:0.88rem;">History &amp; Summary (Est.)</strong><span style="display:block;font-size:0.78rem;color:var(--admin-text-muted);">H:${parseInt(ca.history_tokens || 0, 10).toLocaleString()} • S:${parseInt(ca.summary_tokens || 0, 10).toLocaleString()}</span></div><strong>${(parseInt(ca.history_tokens || 0, 10) + parseInt(ca.summary_tokens || 0, 10)).toLocaleString()}</strong></div>
+                        <div class="infra-node"><div><strong style="font-size:0.88rem;">Redis Cache Hit Rate</strong><span style="display:block;font-size:0.78rem;color:var(--admin-text-muted);">${parseInt(ca.cache_hits || 0, 10)} hits • ~${parseInt(ca.estimated_tokens_saved || 0, 10).toLocaleString()} overlap/noise saved</span></div><strong>${escapeHtml(hitRate)}</strong></div>
+                    `;
+                }
+            }
+
             // Models breakdown
             const mBody = document.getElementById('modelsTableBody');
             if (mBody && Array.isArray(data.models)) {

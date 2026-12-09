@@ -240,28 +240,42 @@ try {
         $conversationId,
         $message
     ]);
+    $userMsgId = (int) $pdo->lastInsertId();
+
+    $smalltalk = \App\Services\PromptBuilder::matchPureSmalltalk($message, $bot);
+    if ($smalltalk !== null) {
+        $reply = $smalltalk['reply'];
+        $stmt = $pdo->prepare(
+            'INSERT INTO messages (conversation_id, role, content, token_count) VALUES (?, "assistant", ?, 0)'
+        );
+        $stmt->execute([$conversationId, $reply]);
+        $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$conversationId]);
+
+        echo json_encode([
+            'success' => true,
+            'session_id' => $sessionId,
+            'conversation_id' => $conversationId,
+            'message' => $reply,
+            'sources' => [],
+        ]);
+        exit;
+    }
 
     /*
     |--------------------------------------------------------------------------
-    | Load recent conversation memory
+    | Load clean conversation memory & rolling summary
     |--------------------------------------------------------------------------
     */
 
-    $stmt = $pdo->prepare(
-        'SELECT role, content
-         FROM messages
-         WHERE conversation_id = ?
-         ORDER BY id DESC
-         LIMIT 10'
+    $memory = \App\Services\ConversationMemoryService::loadForTurn(
+        $pdo,
+        (int) $botOrgId,
+        (int) $botId,
+        (int) $conversationId,
+        $userMsgId,
+        $message
     );
-
-    $stmt->execute([
-        $conversationId
-    ]);
-
-    $history = array_reverse(
-        $stmt->fetchAll()
-    );
+    $history = $memory['recent_history'];
 
     /*
     |--------------------------------------------------------------------------
@@ -317,50 +331,34 @@ try {
     } elseif ($kbOnlyMode && $ragContext === '') {
         $reply = "I couldn't find this information in the provided Knowledge Base.";
     } else {
-        $messages = [];
-        $systemPrompt = trim((string) ($bot['system_prompt'] ?? ''));
-        if ($systemPrompt === '') {
-            $systemPrompt = 'You are a professional, helpful customer support AI assistant.';
-        }
+        $ragMeta = isset($rag) ? $rag->getLastMeta() : ['cache_hit' => false, 'cache_layer' => 'none', 'overlap_chars_removed' => 0];
+        $built = \App\Services\PromptBuilder::build([
+            'bot' => $bot,
+            'user_message' => $message,
+            'history' => $history,
+            'summary' => $memory['summary'] ?? '',
+            'rag_context' => $ragContext,
+            'rag_docs' => $retrievedDocs ?? [],
+            'kb_only_mode' => $kbOnlyMode,
+            'channel' => 'widget_chat',
+        ]);
 
-        $botLanguage = trim((string) ($bot['language'] ?? 'English'));
-        if ($botLanguage !== '' && strtolower($botLanguage) !== 'english') {
-            $systemPrompt .= "\n\nLanguage Instruction: Respond primarily in {$botLanguage} unless the user explicitly writes and requests another language.";
-        }
+        $overlapSaved = (int) ceil(((int) ($ragMeta['overlap_chars_removed'] ?? 0)) / 3.5);
+        $cacheHit = !empty($ragMeta['cache_hit']) || !empty($memory['cache_hit']);
+        $cacheLayer = !empty($ragMeta['cache_hit'])
+            ? (string) ($ragMeta['cache_layer'] ?? 'redis_rag')
+            : (!empty($memory['cache_hit']) ? (string) ($memory['cache_layer'] ?? 'redis_summary') : 'miss');
 
-        if ($ragContext !== '') {
-            if ($kbOnlyMode) {
-                $systemPrompt .= "\n\nSTRICT KNOWLEDGE BASE RULES:\n" .
-                    "1. Treat the KNOWLEDGE BASE CONTEXT below as your ONLY authoritative source of truth.\n" .
-                    "2. Answer ONLY using facts, numbers, dates, prices, and policies explicitly stated in the context.\n" .
-                    "3. Do NOT use outside or general training knowledge, and do NOT guess, assume, or invent missing details.\n" .
-                    "4. When helpful, mention the source document title shown in [Source: ...].\n" .
-                    "5. If the context does not contain enough information to answer, reply exactly: \"I couldn't find this information in the provided Knowledge Base.\"\n\n" .
-                    "KNOWLEDGE BASE CONTEXT:\n" . $ragContext;
-            } else {
-                $systemPrompt .= "\n\nKNOWLEDGE BASE CONTEXT (PRIMARY SOURCE):\n" .
-                    $ragContext . "\n\n" .
-                    "Prioritize the Knowledge Base context above when answering. Preserve exact facts, numbers, and policies from the sources.";
-            }
-        } else {
-            $systemPrompt .= "\n\nNote: No matching documents were found in the knowledge base. Do NOT guess or invent company-specific policies, prices, or facts.";
-        }
-
-        $messages[] = [
-            'role' => 'system',
-            'content' => $systemPrompt
-        ];
-
-        foreach ($history as $item) {
-            $messages[] = [
-                'role' => $item['role'],
-                'content' => $item['content']
-            ];
-        }
+        \App\Services\AIUsageTracker::setContext(array_merge($built['components'], [
+            'cache_hit' => $cacheHit ? 1 : 0,
+            'cache_layer' => $cacheLayer,
+            'estimated_tokens_saved' => max(0, $overlapSaved + ((int) ($memory['filtered_out_count'] ?? 0) * 16)),
+            'component_tokens_estimated' => 1,
+        ]));
 
         $botModel = !empty($bot['model']) ? (string) $bot['model'] : null;
         $ollama = new OllamaService($botModel);
-        $reply = $ollama->chat($messages, null, $kbOnlyMode ? ['temperature' => 0.1] : []);
+        $reply = $ollama->chat($built['messages'], null, $built['options']);
     }
 
     /*

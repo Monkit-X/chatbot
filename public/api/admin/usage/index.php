@@ -108,6 +108,53 @@ try {
         ? ('$' . number_format((float) $globalStats['total_cost_usd'], 4) . ' (Est. Infra)')
         : 'Not Configured';
 
+    // 1b. Component-level token attribution & cache telemetry (non-fabricated: only rows with measured/tracked components)
+    $componentAnalytics = [
+        'tracked_requests' => 0,
+        'system_tokens' => 0,
+        'rag_tokens' => 0,
+        'history_tokens' => 0,
+        'summary_tokens' => 0,
+        'user_tokens' => 0,
+        'cache_hits' => 0,
+        'cache_hit_rate_pct' => null,
+        'estimated_tokens_saved' => 0,
+        'component_tokens_estimated' => true,
+    ];
+    try {
+        $compWhere = !empty($where) ? ($whereSql . ' AND u.system_tokens IS NOT NULL') : 'WHERE u.system_tokens IS NOT NULL';
+        $stmtComp = $pdo->prepare(
+            "SELECT
+                COUNT(*) AS tracked_requests,
+                COALESCE(SUM(u.system_tokens), 0) AS system_tokens,
+                COALESCE(SUM(u.rag_tokens), 0) AS rag_tokens,
+                COALESCE(SUM(u.history_tokens), 0) AS history_tokens,
+                COALESCE(SUM(u.summary_tokens), 0) AS summary_tokens,
+                COALESCE(SUM(u.user_tokens), 0) AS user_tokens,
+                COALESCE(SUM(u.cache_hit), 0) AS cache_hits,
+                COALESCE(SUM(u.estimated_tokens_saved), 0) AS estimated_tokens_saved
+             FROM usage_logs u
+             LEFT JOIN organizations o ON o.id = u.organization_id
+             {$compWhere}"
+        );
+        $stmtComp->execute($params);
+        $compRow = $stmtComp->fetch(PDO::FETCH_ASSOC) ?: [];
+        $trackedReqs = (int) ($compRow['tracked_requests'] ?? 0);
+        $componentAnalytics['tracked_requests'] = $trackedReqs;
+        $componentAnalytics['system_tokens'] = (int) ($compRow['system_tokens'] ?? 0);
+        $componentAnalytics['rag_tokens'] = (int) ($compRow['rag_tokens'] ?? 0);
+        $componentAnalytics['history_tokens'] = (int) ($compRow['history_tokens'] ?? 0);
+        $componentAnalytics['summary_tokens'] = (int) ($compRow['summary_tokens'] ?? 0);
+        $componentAnalytics['user_tokens'] = (int) ($compRow['user_tokens'] ?? 0);
+        $componentAnalytics['cache_hits'] = (int) ($compRow['cache_hits'] ?? 0);
+        $componentAnalytics['estimated_tokens_saved'] = (int) ($compRow['estimated_tokens_saved'] ?? 0);
+        $componentAnalytics['cache_hit_rate_pct'] = $trackedReqs > 0
+            ? round(($componentAnalytics['cache_hits'] / $trackedReqs) * 100, 1)
+            : null;
+    } catch (\Throwable $e) {
+        // Leave defaults gracefully if schema columns are missing
+    }
+
     // 2. Model-wise breakdown (Chat & Embedding)
     $stmtModels = $pdo->prepare(
         "SELECT
@@ -284,6 +331,15 @@ try {
             u.completion_tokens,
             u.total_tokens,
             u.tokens_estimated,
+            u.system_tokens,
+            u.history_tokens,
+            u.summary_tokens,
+            u.rag_tokens,
+            u.user_tokens,
+            u.cache_hit,
+            u.cache_layer,
+            u.estimated_tokens_saved,
+            u.component_tokens_estimated,
             u.response_time_ms,
             u.status,
             u.error_category,
@@ -314,6 +370,7 @@ try {
     echo json_encode([
         'success' => true,
         'global_stats' => $globalStats,
+        'component_analytics' => $componentAnalytics,
         'models' => $modelBreakdown,
         'daily_trends' => $dailyTrends,
         'plan_distribution' => $planDistribution,

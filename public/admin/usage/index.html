@@ -131,6 +131,19 @@
                 </div>
             </div>
 
+            <!-- Component Token Breakdown & Cache Efficiency -->
+            <div class="admin-card" style="margin-bottom:20px;">
+                <div class="admin-card-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <h2 class="admin-card-title">Prompt Component Attribution &amp; Cache Telemetry</h2>
+                    <span class="badge badge-info" title="Total prompt/completion tokens come from Ollama metadata; per-component splits use BPE heuristic estimates.">Component Split: Est.</span>
+                </div>
+                <div class="admin-card-body">
+                    <div id="componentAnalyticsGrid" class="infra-health-grid">
+                        <div class="infra-node">Loading component analytics...</div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Live Infrastructure Health -->
             <div class="admin-card" style="margin-bottom:20px;">
                 <div class="admin-card-header">

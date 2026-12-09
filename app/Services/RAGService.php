@@ -14,15 +14,34 @@ class RAGService
     private bool $hybridEnabled;
     private int $cacheTtlSeconds;
 
+    /** @var array{cache_hit:bool, cache_layer:string, chunks_raw:int, chunks_kept:int, overlap_chars_removed:int, raw_chars:int, compact_chars:int} */
+    private array $lastMeta = [
+        'cache_hit' => false,
+        'cache_layer' => 'miss',
+        'chunks_raw' => 0,
+        'chunks_kept' => 0,
+        'overlap_chars_removed' => 0,
+        'raw_chars' => 0,
+        'compact_chars' => 0,
+    ];
+
     public function __construct()
     {
         $this->embeddingService = new EmbeddingService();
         $this->qdrantService = new QdrantService();
-        $this->defaultLimit = \App\Services\SystemSettingsService::getInteger('rag_top_k', 6);
+        $this->defaultLimit = \App\Services\SystemSettingsService::getInteger('rag_top_k', 5);
         $this->defaultMinScore = \App\Services\SystemSettingsService::getFloat('vector_similarity_threshold', 0.35);
-        $this->defaultMaxChars = \App\Services\SystemSettingsService::getInteger('rag_max_context_chars', 3200);
+        $this->defaultMaxChars = \App\Services\SystemSettingsService::getInteger('rag_max_context_chars', 2700);
         $this->hybridEnabled = \App\Services\SystemSettingsService::getBoolean('rag_hybrid_enabled', true);
-        $this->cacheTtlSeconds = \App\Services\SystemSettingsService::getInteger('rag_cache_ttl_seconds', 60);
+        $this->cacheTtlSeconds = \App\Services\SystemSettingsService::getInteger('rag_cache_ttl_seconds', 120);
+    }
+
+    /**
+     * @return array{cache_hit:bool, cache_layer:string, chunks_raw:int, chunks_kept:int, overlap_chars_removed:int, raw_chars:int, compact_chars:int}
+     */
+    public function getLastMeta(): array
+    {
+        return $this->lastMeta;
     }
 
     /**
@@ -173,24 +192,30 @@ class RAGService
         }
         $kbSignature = md5(implode('|', $kbVersionParts));
 
-        // Short-TTL retrieval cache (Redis primary + local file fallback)
+        $this->lastMeta['cache_hit'] = false;
+        $this->lastMeta['cache_layer'] = 'miss';
+
+        // Short-TTL retrieval cache (tenant + bot scoped Redis primary, local file fallback)
         $cacheFile = null;
         $redisCacheKey = null;
         if ($this->cacheTtlSeconds > 0) {
+            $orgScope = (int) ($organizationId ?? 0);
             $cacheKey = hash('sha256', implode(':', [
-                'v2',
+                'v3',
+                $orgScope,
                 $botId,
-                (int) ($organizationId ?? 0),
                 $effectiveLimit,
                 $kbSignature,
                 mb_strtolower($retrievalQuery, 'UTF-8'),
             ]));
-            $redisCacheKey = 'monkitx:rag:' . $cacheKey;
+            $redisCacheKey = "monkitx:rag:org{$orgScope}:bot{$botId}:{$cacheKey}";
             if (\App\Services\RedisService::isConfigured()) {
                 $redisRaw = \App\Services\RedisService::get($redisCacheKey);
                 if ($redisRaw !== null && $redisRaw !== '') {
                     $cached = json_decode($redisRaw, true);
                     if (is_array($cached)) {
+                        $this->lastMeta['cache_hit'] = true;
+                        $this->lastMeta['cache_layer'] = 'redis_rag';
                         return $cached;
                     }
                 }
@@ -206,6 +231,8 @@ class RAGService
                 if ($rawCache !== false) {
                     $cached = json_decode($rawCache, true);
                     if (is_array($cached)) {
+                        $this->lastMeta['cache_hit'] = true;
+                        $this->lastMeta['cache_layer'] = 'file_rag';
                         if ($redisCacheKey !== null && \App\Services\RedisService::isConfigured()) {
                             \App\Services\RedisService::setex($redisCacheKey, $this->cacheTtlSeconds, $rawCache);
                         }
@@ -573,50 +600,170 @@ class RAGService
     }
 
     /**
-     * Build formatted context string with source titles, pages, and sections.
+     * Build deduplicated, overlap-trimmed, document-grouped context with preserved source attribution.
      */
     public function buildContext(array $documents, ?float $minScore = null, ?int $maxChars = null): string
     {
         $effectiveMinScore = $minScore !== null ? $minScore : $this->defaultMinScore;
         $effectiveMaxChars = $maxChars !== null && $maxChars > 0 ? $maxChars : $this->defaultMaxChars;
 
-        $contextParts = [];
-        $currentChars = 0;
+        $this->lastMeta['chunks_raw'] = count($documents);
+        $this->lastMeta['chunks_kept'] = 0;
+        $this->lastMeta['overlap_chars_removed'] = 0;
+        $this->lastMeta['raw_chars'] = 0;
+        $this->lastMeta['compact_chars'] = 0;
 
-        foreach ($documents as $document) {
-            if (($document['score'] ?? 0.0) < $effectiveMinScore) {
+        // 1. Score filter + exact/near-duplicate chunk suppression
+        $selected = [];
+        $seenHashes = [];
+        foreach ($documents as $doc) {
+            if (($doc['score'] ?? 0.0) < $effectiveMinScore) {
                 continue;
             }
-
-            $text = trim((string) ($document['text'] ?? ''));
+            $text = trim((string) ($doc['text'] ?? ''));
             if ($text === '') {
                 continue;
             }
-
-            $title = trim((string) ($document['title'] ?? 'Knowledge Document'));
-            $metaParts = ["Source: {$title}"];
-            if (!empty($document['page_number'])) {
-                $metaParts[] = 'Page ' . (int) $document['page_number'];
+            $norm = (string) preg_replace('/\s+/', ' ', mb_strtolower($text, 'UTF-8'));
+            $h = sha1($norm);
+            if (isset($seenHashes[$h])) {
+                continue;
             }
-            if (!empty($document['section'])) {
-                $metaParts[] = 'Section: ' . trim((string) $document['section']);
-            }
-            $entry = '[' . implode(' | ', $metaParts) . "]\n{$text}";
-            $entryLen = strlen($entry);
-
-            if ($currentChars + $entryLen > $effectiveMaxChars) {
-                $remaining = $effectiveMaxChars - $currentChars;
-                if ($remaining > 180) {
-                    $contextParts[] = substr($entry, 0, $remaining) . '...';
-                }
-                break;
-            }
-
-            $contextParts[] = $entry;
-            $currentChars += $entryLen;
+            $seenHashes[$h] = true;
+            $this->lastMeta['raw_chars'] += strlen($text);
+            $selected[] = $doc;
         }
 
-        return implode("\n\n---\n\n", $contextParts);
+        if (empty($selected)) {
+            return '';
+        }
+
+        // 2. Strip verbatim suffix-prefix overlap between chunks from the same document
+        $selectedCount = count($selected);
+        for ($i = 0; $i < $selectedCount; $i++) {
+            $docId = (int) ($selected[$i]['document_id'] ?? 0);
+            $textI = trim((string) $selected[$i]['text']);
+            for ($j = 0; $j < $i; $j++) {
+                if ((int) ($selected[$j]['document_id'] ?? 0) !== $docId) {
+                    continue;
+                }
+                $textJ = trim((string) $selected[$j]['text']);
+                $trimmed = $this->stripChunkOverlap($textJ, $textI);
+                if ($trimmed !== $textI) {
+                    $this->lastMeta['overlap_chars_removed'] += max(0, strlen($textI) - strlen($trimmed));
+                    $textI = $trimmed;
+                    $selected[$i]['text'] = $textI;
+                }
+            }
+        }
+
+        // 3. Budget chunks and format grouped by document to avoid repeating identical [Source: ...] titles
+        $keptByDoc = [];
+        $docOrder = [];
+        $usedChars = 0;
+
+        foreach ($selected as $doc) {
+            $text = trim((string) ($doc['text'] ?? ''));
+            if ($text === '') {
+                continue;
+            }
+            $docId = (int) ($doc['document_id'] ?? 0);
+            $title = trim((string) ($doc['title'] ?? 'Knowledge Document'));
+            $docKey = $docId . ':' . $title;
+
+            $isNewDoc = !isset($keptByDoc[$docKey]);
+            $headerOverhead = $isNewDoc ? (strlen($title) + 14) : 12;
+            if (!empty($doc['page_number'])) {
+                $headerOverhead += 10;
+            }
+            if (!empty($doc['section'])) {
+                $headerOverhead += min(45, strlen(trim((string) $doc['section'])) + 6);
+            }
+
+            $needed = strlen($text) + $headerOverhead;
+            if ($usedChars + $needed > $effectiveMaxChars) {
+                $remaining = $effectiveMaxChars - $usedChars - $headerOverhead;
+                if ($remaining >= 220) {
+                    $text = $this->trimCleanBoundary($text, $remaining);
+                    if ($text === '') {
+                        break;
+                    }
+                    $doc['text'] = $text;
+                } else {
+                    break;
+                }
+            }
+
+            if ($isNewDoc) {
+                $docOrder[] = $docKey;
+                $keptByDoc[$docKey] = ['title' => $title, 'items' => []];
+            }
+            $keptByDoc[$docKey]['items'][] = $doc;
+            $usedChars += strlen($text) + $headerOverhead;
+            $this->lastMeta['chunks_kept']++;
+        }
+
+        $docBlocks = [];
+        foreach ($docOrder as $docKey) {
+            $group = $keptByDoc[$docKey];
+            $parts = ['[Source: ' . $group['title'] . ']'];
+            $lastSection = '';
+            foreach ($group['items'] as $item) {
+                $sec = trim((string) ($item['section'] ?? ''));
+                $page = !empty($item['page_number']) ? 'p.' . (int) $item['page_number'] : '';
+                $subMeta = [];
+                if ($page !== '') {
+                    $subMeta[] = $page;
+                }
+                if ($sec !== '' && strcasecmp($sec, $lastSection) !== 0) {
+                    $subMeta[] = $sec;
+                    $lastSection = $sec;
+                }
+                $prefix = !empty($subMeta) ? '[' . implode(' | ', $subMeta) . "]\n" : '';
+                $parts[] = $prefix . trim((string) $item['text']);
+            }
+            $docBlocks[] = implode("\n", $parts);
+        }
+
+        $result = implode("\n\n", $docBlocks);
+        $this->lastMeta['compact_chars'] = strlen($result);
+        return $result;
+    }
+
+    private function stripChunkOverlap(string $alreadyIncluded, string $candidate): string
+    {
+        $maxCheck = min(strlen($alreadyIncluded), strlen($candidate), 350);
+        // Case 1: suffix of included matches prefix of candidate (normal forward order)
+        for ($len = $maxCheck; $len >= 25; $len--) {
+            if (substr($alreadyIncluded, -$len) === substr($candidate, 0, $len)) {
+                return ltrim(substr($candidate, $len));
+            }
+        }
+        // Case 2: suffix of candidate matches prefix of included (reverse ranking order)
+        for ($len = $maxCheck; $len >= 25; $len--) {
+            if (substr($candidate, -$len) === substr($alreadyIncluded, 0, $len)) {
+                return rtrim(substr($candidate, 0, strlen($candidate) - $len));
+            }
+        }
+        return $candidate;
+    }
+
+    private function trimCleanBoundary(string $text, int $maxBytes): string
+    {
+        if (strlen($text) <= $maxBytes) {
+            return $text;
+        }
+        $slice = function_exists('mb_strcut')
+            ? mb_strcut($text, 0, $maxBytes, 'UTF-8')
+            : substr($text, 0, $maxBytes);
+        $lastSent = max((int) strrpos($slice, '. '), (int) strrpos($slice, "\n"));
+        if ($lastSent >= (int) floor($maxBytes * 0.55)) {
+            return rtrim(substr($slice, 0, $lastSent + 1));
+        }
+        $lastSpace = strrpos($slice, ' ');
+        return $lastSpace !== false && $lastSpace > 100
+            ? rtrim(substr($slice, 0, $lastSpace)) . '...'
+            : rtrim($slice) . '...';
     }
 
     /**

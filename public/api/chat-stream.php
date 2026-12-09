@@ -398,6 +398,7 @@ try {
         'INSERT INTO messages (conversation_id, role, content) VALUES (?, "user", ?)'
     );
     $stmt->execute([$conversationId, $message]);
+    $userMsgId = (int) $pdo->lastInsertId();
 
     if ($botOrgId > 0) {
         \App\Services\AutomationEngine::handleEvent('message.received', [
@@ -412,93 +413,16 @@ try {
 
     /*
      * ==========================================
-     * GREETING SHORTCUT
+     * SAFE SMALLTALK FAST-PATH (Pure greetings & phatics only)
      * ==========================================
      */
-    $normalizedMessage = strtolower(preg_replace('/[^a-z0-9\s]/i', '', $message));
-    $normalizedMessage = trim(preg_replace('/\s+/', ' ', $normalizedMessage));
-
-    $greetings = [
-        'hi', 'hello', 'hey', 'hii', 'hiii', 'helo', 'hola',
-        'namaste', 'good morning', 'good afternoon', 'good evening'
-    ];
-
-    if (in_array($normalizedMessage, $greetings, true)) {
-        // Sanitize greeting from bot record, removing any stray punctuation (e.g. "Hello!,.")
-        $welcomeMessage = trim((string)($bot['welcome_message'] ?? ''));
-        $welcomeMessage = preg_replace('/Hello!\s*[,.]+\s*How can I assist you today\?/i', 'Hello! How can I assist you today?', $welcomeMessage);
-        $welcomeMessage = preg_replace('/([!?.])\s*[,.]+\s*([A-Za-z])/u', '$1 $2', $welcomeMessage);
-        if ($welcomeMessage === '') {
-            $welcomeMessage = 'Hello! How can I assist you today?';
-        }
-
-        // Save assistant greeting
-        $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
-        $stmt->execute([$conversationId, $welcomeMessage]);
-        $greetingMessageId = (int) $pdo->lastInsertId();
-
-        // Update conversation
-        $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
-        $stmt->execute([$conversationId]);
-
-        sendEvent([
-            'type' => 'status',
-            'status' => 'generating',
-            'message' => 'Writing the answer...'
-        ]);
-
-        sendEvent([
-            'type' => 'start',
-            'session_id' => $sessionId,
-            'conversation_id' => $conversationId
-        ]);
-
-        sendEvent([
-            'type' => 'token',
-            'content' => $welcomeMessage
-        ]);
-
-        sendEvent([
-            'type' => 'done',
-            'message_id' => $greetingMessageId,
-            'sources' => [],
-            'timings' => [
-                'retrieval_ms' => 0,
-                'ttft_ms' => round((microtime(true) - $timeStart) * 1000),
-                'total_ms' => round((microtime(true) - $timeStart) * 1000)
-            ]
-        ]);
-
-        exit;
-    }
-
-    /*
-     * ==========================================
-     * COMMON PLEASANTRIES FAST-PATH
-     * ==========================================
-     */
-    $pleasantries = [
-        'thanks' => "You're welcome! Let me know if you need any more help.",
-        'thank you' => "You're very welcome! Feel free to ask if you have any other questions.",
-        'thank you so much' => "You're very welcome! Happy to help.",
-        'thx' => "You're welcome!",
-        'thanks a lot' => "You're welcome! Let me know if you need anything else.",
-        'bye' => "Goodbye! Have a great day!",
-        'goodbye' => "Goodbye! Have a wonderful day ahead!",
-        'see you' => "Take care! Feel free to reach out anytime.",
-        'cya' => "Take care! Have a great day!",
-        'ok' => "Great! Let me know if you have any other questions.",
-        'okay' => "Glad I could assist! Feel free to ask anything else.",
-        'got it' => "Understood! Let me know if you'd like to explore anything else.",
-        'cool' => "Awesome! Let me know how else I can help.",
-        'great' => "Happy to help! Let me know if there's anything else you need."
-    ];
-
-    if (isset($pleasantries[$normalizedMessage])) {
-        $reply = $pleasantries[$normalizedMessage];
+    $smalltalk = \App\Services\PromptBuilder::matchPureSmalltalk($message, $bot);
+    if ($smalltalk !== null) {
+        $quickReply = $smalltalk['reply'];
 
         $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
-        $stmt->execute([$conversationId, $reply]);
+        $stmt->execute([$conversationId, $quickReply]);
+        $quickMessageId = (int) $pdo->lastInsertId();
 
         $stmt = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
         $stmt->execute([$conversationId]);
@@ -517,11 +441,12 @@ try {
 
         sendEvent([
             'type' => 'token',
-            'content' => $reply
+            'content' => $quickReply
         ]);
 
         sendEvent([
             'type' => 'done',
+            'message_id' => $quickMessageId,
             'sources' => [],
             'timings' => [
                 'retrieval_ms' => 0,
@@ -535,18 +460,18 @@ try {
 
     /*
      * ==========================================
-     * LOAD RECENT HISTORY (Last 6 messages)
+     * LOAD CLEAN HISTORY & ROLLING SUMMARY
      * ==========================================
      */
-    $stmt = $pdo->prepare(
-        'SELECT role, content
-         FROM messages
-         WHERE conversation_id = ?
-         ORDER BY id DESC
-         LIMIT 6'
+    $memory = \App\Services\ConversationMemoryService::loadForTurn(
+        $pdo,
+        $botOrgId,
+        $botId,
+        (int) $conversationId,
+        $userMsgId,
+        $message
     );
-    $stmt->execute([$conversationId]);
-    $history = array_reverse($stmt->fetchAll());
+    $history = $memory['recent_history'];
 
     /*
      * ==========================================
@@ -694,65 +619,35 @@ try {
 
     /*
      * ==========================================
-     * BUILD LLM MESSAGES
+     * BUILD OPTIMIZED LLM MESSAGES & TELEMETRY
      * ==========================================
      */
-    $messages = [];
+    $ragMeta = isset($rag) ? $rag->getLastMeta() : ['cache_hit' => false, 'cache_layer' => 'none', 'overlap_chars_removed' => 0];
+    $built = \App\Services\PromptBuilder::build([
+        'bot' => $bot,
+        'user_message' => $message,
+        'history' => $history,
+        'summary' => $memory['summary'] ?? '',
+        'rag_context' => $ragContext,
+        'rag_docs' => $retrievedDocs ?? [],
+        'visitor' => $input['visitor'] ?? [],
+        'kb_only_mode' => $kbOnlyMode,
+        'channel' => 'widget_stream',
+    ]);
+    $messages = $built['messages'];
 
-    $systemPrompt = trim((string)($bot['system_prompt'] ?? ''));
-    if ($systemPrompt === '') {
-        $systemPrompt = "You are a professional, helpful customer support AI assistant. Answer accurately and concisely based on the business knowledge.";
-    }
+    $overlapSaved = (int) ceil(((int) ($ragMeta['overlap_chars_removed'] ?? 0)) / 3.5);
+    $cacheHit = !empty($ragMeta['cache_hit']) || !empty($memory['cache_hit']);
+    $cacheLayer = !empty($ragMeta['cache_hit'])
+        ? (string) ($ragMeta['cache_layer'] ?? 'redis_rag')
+        : (!empty($memory['cache_hit']) ? (string) ($memory['cache_layer'] ?? 'redis_summary') : 'miss');
 
-    $botLanguage = trim((string)($bot['language'] ?? 'English'));
-    if ($botLanguage !== '' && strtolower($botLanguage) !== 'english') {
-        $systemPrompt .= "\n\nLanguage Instruction: Respond primarily in {$botLanguage} unless the user explicitly writes and requests another language.";
-    }
-
-    if (isset($input['visitor']) && is_array($input['visitor'])) {
-        $vParts = [];
-        $vName = mb_substr(trim((string) ($input['visitor']['name'] ?? '')), 0, 100);
-        $vEmail = mb_substr(trim((string) ($input['visitor']['email'] ?? '')), 0, 150);
-        $vPhone = mb_substr(trim((string) ($input['visitor']['phone'] ?? '')), 0, 40);
-        if ($vName !== '') $vParts[] = "Name: {$vName}";
-        if ($vEmail !== '') $vParts[] = "Email: {$vEmail}";
-        if ($vPhone !== '') $vParts[] = "Phone: {$vPhone}";
-        if (!empty($vParts)) {
-            $systemPrompt .= "\n\nCURRENT VISITOR DETAILS:\n" . implode(', ', $vParts) . ". Address the visitor naturally when helpful without repeating their private details unnecessarily.";
-        }
-    }
-
-    if ($ragContext !== '') {
-        if ($kbOnlyMode) {
-            $systemPrompt .= "\n\nSTRICT KNOWLEDGE BASE RULES:\n" .
-                "1. Treat the KNOWLEDGE BASE CONTEXT below as your ONLY authoritative source of truth.\n" .
-                "2. Answer ONLY using facts, numbers, dates, prices, and policies explicitly stated in the context.\n" .
-                "3. Do NOT use outside or general training knowledge, and do NOT guess, assume, or invent missing details.\n" .
-                "4. When helpful, mention the source document title shown in [Source: ...].\n" .
-                "5. If the context does not contain enough information to answer, reply exactly: \"I couldn't find this information in the provided Knowledge Base.\"\n\n" .
-                "KNOWLEDGE BASE CONTEXT:\n" . $ragContext;
-        } else {
-            $systemPrompt .= "\n\nKNOWLEDGE BASE CONTEXT (PRIMARY SOURCE):\n" .
-                $ragContext . "\n\n" .
-                "Prioritize the Knowledge Base context above when answering. Preserve exact facts, numbers, and policies from the sources. " .
-                "If the information is not in the context, state clearly that you do not have that specific information in the Knowledge Base.";
-        }
-    } else {
-        $systemPrompt .= "\n\nNote: No matching documents were found in the knowledge base for this specific query. " .
-            "Do NOT guess or invent company-specific policies, prices, or facts; if you do not have that specific information, politely state that you do not know.";
-    }
-
-    $messages[] = [
-        'role' => 'system',
-        'content' => $systemPrompt
-    ];
-
-    foreach ($history as $item) {
-        $messages[] = [
-            'role' => $item['role'],
-            'content' => $item['content']
-        ];
-    }
+    \App\Services\AIUsageTracker::setContext(array_merge($built['components'], [
+        'cache_hit' => $cacheHit ? 1 : 0,
+        'cache_layer' => $cacheLayer,
+        'estimated_tokens_saved' => max(0, $overlapSaved + ((int) ($memory['filtered_out_count'] ?? 0) * 16)),
+        'component_tokens_estimated' => 1,
+    ]));
 
     /*
      * ==========================================
@@ -794,7 +689,7 @@ try {
             ]);
         },
         null,
-        $kbOnlyMode ? ['temperature' => 0.1] : []
+        $built['options']
     );
 
     /*
