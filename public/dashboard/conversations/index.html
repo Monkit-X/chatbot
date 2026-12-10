@@ -48,11 +48,12 @@
                 </div>
             </div>
 
-            <!-- Tab Filter Pills Bar Matching Reference Image -->
+            <!-- Tab Filter Pills Bar -->
             <div class="convos-tab-bar">
-                <div class="convos-filter-pills" id="convoFilterPills">
+                <div class="convos-filter-pills" id="convoFilterPills" role="tablist" aria-label="Conversation filters">
                     <button type="button" class="convo-pill active" data-filter="all">All <span class="pill-count" id="countAll">0</span></button>
                     <button type="button" class="convo-pill" data-filter="open">Open <span class="pill-count" id="countOpen">0</span></button>
+                    <button type="button" class="convo-pill" data-filter="unread">Unread <span class="pill-count" id="countUnread">0</span></button>
                     <button type="button" class="convo-pill" data-filter="resolved">Resolved <span class="pill-count" id="countResolved">0</span></button>
                     <button type="button" class="convo-pill" data-filter="unassigned">Unassigned <span class="pill-count" id="countUnassigned">0</span></button>
                     <button type="button" class="convo-pill" data-filter="human">Human Required <span class="pill-count" id="countHuman">0</span></button>
@@ -62,7 +63,7 @@
                 <div class="convos-bar-actions">
                     <!-- Search Input -->
                     <div class="conversation-search-bar">
-                        <svg class="conversation-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <svg class="conversation-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                             <circle cx="11" cy="11" r="8"></circle>
                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                         </svg>
@@ -71,11 +72,12 @@
                             id="conversationSearch"
                             placeholder="Search conversations..."
                             autocomplete="off"
+                            aria-label="Search conversations"
                         >
                     </div>
 
                     <!-- Channel Filter Dropdown -->
-                    <select id="channelFilterSelect" class="channel-filter-select">
+                    <select id="channelFilterSelect" class="channel-filter-select" aria-label="Filter by channel">
                         <option value="all">All Channels</option>
                         <option value="whatsapp">WhatsApp</option>
                         <option value="website">Website Chat</option>
@@ -86,20 +88,60 @@
                 </div>
             </div>
 
-            <!-- Modern 3-Column / 2-Column Responsive Layout -->
-            <div class="conversations-layout no-lead-detail" id="conversationsLayout">
+            <!-- WhatsApp Web-Style 2-Column Layout -->
+            <div class="conversations-layout" id="conversationsLayout">
 
                 <!-- Left Column: Conversations List -->
-                <section class="conversations-list-panel">
+                <section class="conversations-list-panel" aria-label="Conversation list">
                     <div class="conversations-list-header">
-                        <span class="list-header-title">Name</span>
-                        <span class="list-header-action" title="Options">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                                <circle cx="12" cy="5" r="1.5"></circle>
-                                <circle cx="12" cy="12" r="1.5"></circle>
-                                <circle cx="12" cy="19" r="1.5"></circle>
-                            </svg>
-                        </span>
+                        <div class="list-header-title-wrap">
+                            <span class="list-header-title">Conversations</span>
+                            <span class="list-sort-badge" id="listSortBadge" hidden></span>
+                        </div>
+                        <div class="list-header-menu-wrap">
+                            <button
+                                type="button"
+                                id="listHeaderMenuBtn"
+                                class="list-header-action"
+                                title="Conversation list options"
+                                aria-label="Conversation list options"
+                                aria-haspopup="menu"
+                                aria-expanded="false"
+                                aria-controls="listHeaderMenu"
+                            >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <circle cx="12" cy="5" r="1.75"></circle>
+                                    <circle cx="12" cy="12" r="1.75"></circle>
+                                    <circle cx="12" cy="19" r="1.75"></circle>
+                                </svg>
+                            </button>
+                            <div id="listHeaderMenu" class="inbox-dropdown-menu" role="menu" hidden>
+                                <button type="button" class="inbox-menu-item" role="menuitem" data-header-action="refresh">
+                                    <span>Refresh conversations</span>
+                                </button>
+                                <div class="inbox-menu-divider" role="separator"></div>
+                                <div class="inbox-menu-label">Sort order</div>
+                                <button type="button" class="inbox-menu-item" role="menuitemradio" aria-checked="true" data-header-action="sort:newest">
+                                    <span>Newest first</span>
+                                    <span class="inbox-menu-check">✓</span>
+                                </button>
+                                <button type="button" class="inbox-menu-item" role="menuitemradio" aria-checked="false" data-header-action="sort:oldest">
+                                    <span>Oldest first</span>
+                                    <span class="inbox-menu-check">✓</span>
+                                </button>
+                                <button type="button" class="inbox-menu-item" role="menuitemradio" aria-checked="false" data-header-action="sort:unread">
+                                    <span>Unread first</span>
+                                    <span class="inbox-menu-check">✓</span>
+                                </button>
+                                <div class="inbox-menu-divider" role="separator"></div>
+                                <div class="inbox-menu-label">Quick views</div>
+                                <button type="button" class="inbox-menu-item" role="menuitem" data-header-action="filter:unread">Unread only</button>
+                                <button type="button" class="inbox-menu-item" role="menuitem" data-header-action="filter:resolved">Resolved</button>
+                                <button type="button" class="inbox-menu-item" role="menuitem" data-header-action="filter:unassigned">Unassigned</button>
+                                <button type="button" class="inbox-menu-item" role="menuitem" data-header-action="filter:leads">Leads</button>
+                                <button type="button" class="inbox-menu-item" role="menuitem" data-header-action="filter:all">All conversations</button>
+                            </div>
+                        </div>
                     </div>
 
                     <div
@@ -112,10 +154,11 @@
                     </div>
                 </section>
 
-                <!-- Middle Column: Conversation Thread / Chat Area -->
+                <!-- Right Column: Conversation Thread / Chat Area -->
                 <section
                     id="conversationThreadPanel"
                     class="conversation-thread-panel"
+                    aria-label="Active conversation"
                 >
                     <div class="conversation-empty-state" id="conversationEmptyState">
                         <div class="conversation-empty-icon">
@@ -124,7 +167,7 @@
                             </svg>
                         </div>
                         <h3>Select a conversation</h3>
-                        <p>Choose a conversation from the left to view messages, interact with the visitor, or take internal notes.</p>
+                        <p>Choose a conversation from the left to view messages, reply to visitors, take internal notes, or open contact details.</p>
                     </div>
 
                     <div id="conversationThreadActive" class="conversation-thread-active" style="display: none;">
@@ -170,15 +213,6 @@
                     </div>
                 </section>
 
-                <!-- Right Column: Conversation Details (Rendered ONLY when Lead exists) -->
-                <aside
-                    id="conversationDetailsSidebar"
-                    class="conversation-details-sidebar"
-                    style="display: none;"
-                >
-                    <!-- Content dynamically injected via JS when has_lead === true -->
-                </aside>
-
             </div>
 
         </section>
@@ -186,6 +220,43 @@
     </main>
 
 </div>
+
+<!-- Shared Floating Row & Header Action Menus (Viewport-clamped) -->
+<div id="convoRowActionMenu" class="inbox-dropdown-menu inbox-floating-menu" role="menu" hidden></div>
+<div id="threadHeaderActionMenu" class="inbox-dropdown-menu inbox-floating-menu" role="menu" hidden></div>
+
+<!-- Right-Side On-Demand Contact Profile Drawer Overlay -->
+<div id="contactProfileBackdrop" class="profile-drawer-backdrop" hidden></div>
+<aside
+    id="conversationDetailsSidebar"
+    class="conversation-details-sidebar profile-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Contact details"
+    tabindex="-1"
+    hidden
+>
+    <!-- Content dynamically injected via JS on demand -->
+</aside>
+
+<!-- Native Modal Dialog for Row-Level Conversation Assignment -->
+<dialog id="convoAssignDialog" class="inbox-assign-dialog" aria-labelledby="convoAssignDialogTitle">
+    <form method="dialog" id="convoAssignForm" class="inbox-assign-form">
+        <div class="inbox-assign-header">
+            <h3 id="convoAssignDialogTitle">Assign Conversation</h3>
+            <button type="button" class="inbox-assign-close" id="convoAssignCloseBtn" aria-label="Close">✕</button>
+        </div>
+        <p class="inbox-assign-subtitle" id="convoAssignSubtitle">Select a team member to handle this conversation.</p>
+        <div class="inbox-assign-field">
+            <label for="convoAssignSelect">Assignee</label>
+            <select id="convoAssignSelect" class="thread-assign-select"></select>
+        </div>
+        <div class="inbox-assign-actions">
+            <button type="button" class="btn-secondary-sm" id="convoAssignCancelBtn">Cancel</button>
+            <button type="submit" class="btn-primary-sm" id="convoAssignSaveBtn">Save Assignment</button>
+        </div>
+    </form>
+</dialog>
 
 <script src="/dashboard/components/sidebar.js"></script>
 <script src="/dashboard/conversations/js/conversations.js"></script>

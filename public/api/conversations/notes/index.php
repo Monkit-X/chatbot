@@ -60,6 +60,7 @@ try {
                 ON b.id = c.bot_id
              WHERE c.id = ?
                AND b.organization_id = ?
+               AND c.deleted_at IS NULL
              LIMIT 1'
         );
 
@@ -202,6 +203,7 @@ try {
                 ON b.id = c.bot_id
              WHERE c.id = ?
                AND b.organization_id = ?
+               AND c.deleted_at IS NULL
              LIMIT 1'
         );
 

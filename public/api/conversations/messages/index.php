@@ -59,6 +59,11 @@ try {
             c.contact_id,
             c.title,
             c.status,
+            c.is_read,
+            c.sla_status,
+            c.sentiment,
+            c.has_negative_feedback,
+            c.negative_feedback_count,
             c.assigned_user_id,
             u.name AS assigned_user_name,
             c.resolved_at,
@@ -72,6 +77,7 @@ try {
             ON u.id = c.assigned_user_id
          WHERE c.id = ?
            AND b.organization_id = ?
+           AND c.deleted_at IS NULL
          LIMIT 1'
     );
 
@@ -89,6 +95,14 @@ try {
             'error' => 'Conversation not found'
         ]);
         exit;
+    }
+
+    // Auto-mark conversation as read when opened by an agent unless explicitly skipped
+    $skipMarkRead = isset($_GET['skip_mark_read']) && $_GET['skip_mark_read'] === '1';
+    if (!$skipMarkRead && (int)($conversation['is_read'] ?? 1) === 0) {
+        $markReadStmt = $pdo->prepare('UPDATE conversations SET is_read = 1 WHERE id = ?');
+        $markReadStmt->execute([$conversationId]);
+        $conversation['is_read'] = 1;
     }
 
     /*
@@ -165,8 +179,18 @@ try {
     }
     $conversation['contact'] = $contact;
     if ($contact && !empty($contact['name']) && $conversation['customer_name'] === 'Unknown Visitor') {
-        $conversation['customer_name'] = $contact['name'];
+        $conversation['customer_name'] = trim((string)$contact['name']);
     }
+
+    $hasContactDetails = $contact && (
+        trim((string)($contact['name'] ?? '')) !== ''
+        || trim((string)($contact['email'] ?? '')) !== ''
+        || trim((string)($contact['phone'] ?? '')) !== ''
+    );
+    $conversation['is_identified'] = (bool)($lead || $hasContactDetails);
+    $conversation['is_read'] = (bool)(int)($conversation['is_read'] ?? 1);
+    $conversation['has_negative_feedback'] = (bool)(int)($conversation['has_negative_feedback'] ?? 0);
+    $conversation['negative_feedback_count'] = (int)($conversation['negative_feedback_count'] ?? 0);
 
     /*
      * Retrieve the conversation messages.

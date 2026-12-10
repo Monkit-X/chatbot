@@ -187,6 +187,7 @@ try {
          FROM conversations
          WHERE bot_id = ?
          AND session_id = ?
+         AND deleted_at IS NULL
          LIMIT 1'
     );
 
@@ -207,8 +208,8 @@ try {
 
         $stmt = $pdo->prepare(
             'INSERT INTO conversations
-             (bot_id, session_id, title)
-             VALUES (?, ?, ?)'
+             (bot_id, session_id, title, is_read)
+             VALUES (?, ?, ?, 0)'
         );
 
         $stmt->execute([
@@ -241,6 +242,7 @@ try {
         $message
     ]);
     $userMsgId = (int) $pdo->lastInsertId();
+    $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$conversationId]);
 
     $smalltalk = \App\Services\PromptBuilder::matchPureSmalltalk($message, $bot);
     if ($smalltalk !== null) {

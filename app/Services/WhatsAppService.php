@@ -177,20 +177,20 @@ class WhatsAppService
 
         // 3. Conversation lookup or creation
         $sessionId = 'wa_' . $parsedMessage['from'];
-        $cStmt = $pdo->prepare('SELECT id, status FROM conversations WHERE bot_id = ? AND session_id = ? LIMIT 1');
+        $cStmt = $pdo->prepare('SELECT id, status FROM conversations WHERE bot_id = ? AND session_id = ? AND deleted_at IS NULL LIMIT 1');
         $cStmt->execute([$botId, $sessionId]);
         $convo = $cStmt->fetch(PDO::FETCH_ASSOC);
 
         if ($convo) {
             $conversationId = (int) $convo['id'];
             $convoStatus = (string) $convo['status'];
-            $updC = $pdo->prepare('UPDATE conversations SET contact_id = COALESCE(contact_id, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+            $updC = $pdo->prepare('UPDATE conversations SET contact_id = COALESCE(contact_id, ?), is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
             $updC->execute([$contactId, $conversationId]);
         } else {
             $title = $senderName . ' (WhatsApp)';
             $insC = $pdo->prepare(
-                'INSERT INTO conversations (bot_id, channel, session_id, external_chat_id, contact_id, title, status)
-                 VALUES (?, "whatsapp", ?, ?, ?, ?, "open")'
+                'INSERT INTO conversations (bot_id, channel, session_id, external_chat_id, contact_id, title, status, is_read)
+                 VALUES (?, "whatsapp", ?, ?, ?, ?, "open", 0)'
             );
             $insC->execute([$botId, $sessionId, $parsedMessage['from'], $contactId, $title]);
             $conversationId = (int) $pdo->lastInsertId();
@@ -209,6 +209,7 @@ class WhatsAppService
         $mStmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content, is_human) VALUES (?, "user", ?, 0)');
         $mStmt->execute([$conversationId, $parsedMessage['text']]);
         $userMsgId = (int) $pdo->lastInsertId();
+        $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$conversationId]);
 
         WebhookService::dispatch('message.received', [
             'message_id' => $userMsgId,

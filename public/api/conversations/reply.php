@@ -58,7 +58,7 @@ try {
         'SELECT c.id, c.bot_id, c.channel, c.external_chat_id, c.status, c.assigned_user_id, b.name as bot_name
          FROM conversations c
          INNER JOIN bots b ON b.id = c.bot_id
-         WHERE c.id = ? AND b.organization_id = ?
+         WHERE c.id = ? AND b.organization_id = ? AND c.deleted_at IS NULL
          LIMIT 1'
     );
     $stmt->execute([$conversationId, $organizationId]);
@@ -89,6 +89,7 @@ try {
         'UPDATE conversations 
          SET status = ?, 
              assigned_user_id = ?, 
+             is_read = 1,
              first_response_at = COALESCE(first_response_at, CURRENT_TIMESTAMP),
              human_handover_at = COALESCE(human_handover_at, CURRENT_TIMESTAMP),
              updated_at = CURRENT_TIMESTAMP 

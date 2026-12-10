@@ -64,7 +64,7 @@ try {
         exit;
     }
 
-    $validActions = ['resolve', 'reopen', 'handover', 'transfer_to_human', 'return_to_ai'];
+    $validActions = ['resolve', 'reopen', 'handover', 'transfer_to_human', 'return_to_ai', 'mark_read', 'mark_unread'];
     if (!in_array($action, $validActions, true)) {
         http_response_code(400);
 
@@ -98,12 +98,15 @@ try {
             c.id,
             c.bot_id,
             c.status,
+            c.is_read,
+            c.assigned_user_id,
             b.name AS bot_name
          FROM conversations c
          INNER JOIN bots b
             ON b.id = c.bot_id
          WHERE c.id = ?
            AND b.organization_id = ?
+           AND c.deleted_at IS NULL
          LIMIT 1'
     );
 
@@ -182,6 +185,14 @@ try {
         $noteStmt = $pdo->prepare('INSERT INTO conversation_notes (conversation_id, user_id, content) VALUES (?, ?, ?)');
         $noteStmt->execute([$conversationId, $userId, 'Conversation returned to AI Mode.']);
 
+    } elseif ($action === 'mark_read') {
+        $stmt = $pdo->prepare('UPDATE conversations SET is_read = 1 WHERE id = ?');
+        $stmt->execute([$conversationId]);
+
+    } elseif ($action === 'mark_unread') {
+        $stmt = $pdo->prepare('UPDATE conversations SET is_read = 0 WHERE id = ?');
+        $stmt->execute([$conversationId]);
+
     } else {
         // reopen
         $stmt = $pdo->prepare(
@@ -203,6 +214,7 @@ try {
             c.session_id,
             c.title,
             c.status,
+            c.is_read,
             c.assigned_user_id,
             c.resolved_at,
             c.resolved_by,
@@ -213,6 +225,7 @@ try {
             ON b.id = c.bot_id
          WHERE c.id = ?
            AND b.organization_id = ?
+           AND c.deleted_at IS NULL
          LIMIT 1'
     );
 
@@ -225,16 +238,19 @@ try {
         $updatedStmt->fetch();
 
     if ($updatedConversation) {
-        $statusEventPayload = [
-            'conversation_id' => (int)$conversationId,
-            'bot_id' => (int)$updatedConversation['bot_id'],
-            'status' => $updatedConversation['status'],
-            'resolved_by' => $updatedConversation['resolved_by'] ? (int)$updatedConversation['resolved_by'] : null,
-            'updated_at' => gmdate('Y-m-d\TH:i:s\Z')
-        ];
+        $updatedConversation['is_read'] = (bool)(int)($updatedConversation['is_read'] ?? 1);
+        if (!in_array($action, ['mark_read', 'mark_unread'], true)) {
+            $statusEventPayload = [
+                'conversation_id' => (int)$conversationId,
+                'bot_id' => (int)$updatedConversation['bot_id'],
+                'status' => $updatedConversation['status'],
+                'resolved_by' => $updatedConversation['resolved_by'] ? (int)$updatedConversation['resolved_by'] : null,
+                'updated_at' => gmdate('Y-m-d\TH:i:s\Z')
+            ];
 
-        \App\Services\WebhookService::dispatch('conversation.status_changed', $statusEventPayload, (int)$organizationId);
-        \App\Services\AutomationEngine::handleEvent('conversation.status_changed', $statusEventPayload, (int)$organizationId);
+            \App\Services\WebhookService::dispatch('conversation.status_changed', $statusEventPayload, (int)$organizationId);
+            \App\Services\AutomationEngine::handleEvent('conversation.status_changed', $statusEventPayload, (int)$organizationId);
+        }
     }
 
     echo json_encode([

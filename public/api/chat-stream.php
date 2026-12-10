@@ -295,6 +295,7 @@ try {
          FROM conversations
          WHERE bot_id = ?
          AND session_id = ?
+         AND deleted_at IS NULL
          LIMIT 1'
     );
     $stmt->execute([$botId, $sessionId]);
@@ -302,7 +303,7 @@ try {
 
     if (!$conversation) {
         $stmt = $pdo->prepare(
-            'INSERT INTO conversations (bot_id, session_id, title, status) VALUES (?, ?, ?, "open")'
+            'INSERT INTO conversations (bot_id, session_id, title, status, is_read) VALUES (?, ?, ?, "open", 0)'
         );
         $stmt->execute([
             $botId,
@@ -359,7 +360,7 @@ try {
             ], $botOrgId);
         }
 
-        $upd = $pdo->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $upd = $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
         $upd->execute([$conversationId]);
 
         sendEvent([
@@ -399,6 +400,7 @@ try {
     );
     $stmt->execute([$conversationId, $message]);
     $userMsgId = (int) $pdo->lastInsertId();
+    $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$conversationId]);
 
     if ($botOrgId > 0) {
         \App\Services\AutomationEngine::handleEvent('message.received', [

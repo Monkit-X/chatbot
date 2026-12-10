@@ -34,7 +34,8 @@ try {
             COUNT(CASE WHEN c.status = 'resolved' THEN 1 END) AS count_resolved,
             COUNT(CASE WHEN c.assigned_user_id IS NULL THEN 1 END) AS count_unassigned,
             COUNT(CASE WHEN c.status = 'human' OR (c.status = 'open' AND c.assigned_user_id IS NOT NULL) THEN 1 END) AS count_human,
-            COUNT(CASE WHEN l.id IS NOT NULL THEN 1 END) AS count_leads
+            COUNT(CASE WHEN l.id IS NOT NULL THEN 1 END) AS count_leads,
+            COUNT(CASE WHEN c.is_read = 0 THEN 1 END) AS count_unread
          FROM conversations c
          INNER JOIN bots b ON b.id = c.bot_id
          LEFT JOIN (
@@ -43,7 +44,8 @@ try {
              WHERE conversation_id IS NOT NULL 
              GROUP BY conversation_id
          ) l ON l.conversation_id = c.id
-         WHERE b.organization_id = ?"
+         WHERE b.organization_id = ?
+           AND c.deleted_at IS NULL"
     );
     $countsStmt->execute([$organizationId]);
     $countsRow = $countsStmt->fetch(PDO::FETCH_ASSOC) ?: [];
@@ -54,11 +56,12 @@ try {
         'resolved' => (int)($countsRow['count_resolved'] ?? 0),
         'unassigned' => (int)($countsRow['count_unassigned'] ?? 0),
         'human' => (int)($countsRow['count_human'] ?? 0),
-        'leads' => (int)($countsRow['count_leads'] ?? 0)
+        'leads' => (int)($countsRow['count_leads'] ?? 0),
+        'unread' => (int)($countsRow['count_unread'] ?? 0)
     ];
 
     // 2. Build filtered conversations query
-    $whereConditions = ['b.organization_id = :org_id'];
+    $whereConditions = ['b.organization_id = :org_id', 'c.deleted_at IS NULL'];
     $params = [':org_id' => $organizationId];
 
     // Tab filter
@@ -73,7 +76,17 @@ try {
         $whereConditions[] = "(c.status = 'human' OR (c.status = 'open' AND c.assigned_user_id IS NOT NULL))";
     } elseif ($tab === 'leads') {
         $whereConditions[] = "lead_sub.id IS NOT NULL";
+    } elseif ($tab === 'unread') {
+        $whereConditions[] = "c.is_read = 0";
     }
+
+    // Sort order (whitelisted)
+    $sort = isset($_GET['sort']) ? strtolower(trim((string)$_GET['sort'])) : 'newest';
+    $orderBySql = match ($sort) {
+        'oldest' => 'c.updated_at ASC, c.id ASC',
+        'unread' => 'c.is_read ASC, c.updated_at DESC, c.id DESC',
+        default => 'c.updated_at DESC, c.id DESC',
+    };
 
     // Channel filter
     $channel = isset($_GET['channel']) ? strtolower(trim((string)$_GET['channel'])) : 'all';
@@ -126,6 +139,7 @@ try {
             c.contact_id,
             c.title,
             c.status,
+            c.is_read,
             c.has_negative_feedback,
             c.negative_feedback_count,
             c.assigned_user_id,
@@ -137,12 +151,20 @@ try {
                 ELSE 'Unknown Visitor'
             END AS customer_name,
             CASE 
+                WHEN (ct.id IS NOT NULL AND TRIM(COALESCE(ct.name, ct.email, ct.phone, '')) != '')
+                     OR lead_sub.id IS NOT NULL
+                    THEN 1
+                ELSE 0
+            END AS is_identified,
+            CASE 
                 WHEN lead_sub.id IS NOT NULL THEN 1 
                 ELSE 0 
             END AS has_lead,
             lead_sub.id AS lead_id,
             COALESCE(ct.email, lead_sub.email) AS lead_email,
             COALESCE(ct.phone, lead_sub.phone) AS lead_phone,
+            ct.source AS contact_source,
+            ct.company AS contact_company,
             lead_sub.lead_score,
             lead_sub.status AS lead_status,
             CASE
@@ -212,11 +234,15 @@ try {
             c.session_id,
             c.external_chat_id,
             c.contact_id,
+            ct.id,
             ct.name,
             ct.email,
             ct.phone,
+            ct.source,
+            ct.company,
             c.title,
             c.status,
+            c.is_read,
             c.has_negative_feedback,
             c.negative_feedback_count,
             c.assigned_user_id,
@@ -230,7 +256,7 @@ try {
             lead_sub.channel_formatted,
             c.created_at,
             c.updated_at
-        ORDER BY c.updated_at DESC, c.id DESC
+        ORDER BY {$orderBySql}
         {$limitSql}
     ";
 
@@ -246,7 +272,11 @@ try {
         $conversation['id'] = (int)$conversation['id'];
         $conversation['bot_id'] = (int)$conversation['bot_id'];
         $conversation['message_count'] = (int)$conversation['message_count'];
+        $conversation['is_read'] = (bool)(int)($conversation['is_read'] ?? 1);
+        $conversation['is_identified'] = (bool)(int)($conversation['is_identified'] ?? 0);
         $conversation['has_lead'] = (bool)$conversation['has_lead'];
+        $conversation['has_negative_feedback'] = (bool)(int)($conversation['has_negative_feedback'] ?? 0);
+        $conversation['negative_feedback_count'] = (int)($conversation['negative_feedback_count'] ?? 0);
         if ($conversation['lead_id'] !== null) {
             $conversation['lead_id'] = (int)$conversation['lead_id'];
         }
