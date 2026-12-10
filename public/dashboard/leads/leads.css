@@ -3,7 +3,7 @@
 ======================================== */
 
 #leadsPageContent {
-    padding: 24px 28px;
+    padding: 20px 20px;
     display: flex;
     flex-direction: column;
     gap: 0;
@@ -26,14 +26,14 @@
 .page-header-info h2 {
     margin: 0 0 4px;
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 600;
     color: #111827;
 }
 
 .page-header-info p {
     margin: 0;
     color: #6b7280;
-    font-size: 13px;
+    font-size: 12px;
 }
 
 /* Page Header Actions */
@@ -50,9 +50,9 @@
     background: #ffffff;
     color: #4338ca;
     border: 1px solid #e0e7ff;
-    padding: 8px 18px;
+    padding: 8px 16px;
     border-radius: 9px;
-    font-size: 13.5px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -73,9 +73,9 @@
     background: #6366f1;
     color: #ffffff;
     border: none;
-    padding: 8px 20px;
+    padding: 8px 16px;
     border-radius: 9px;
-    font-size: 13.5px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -104,7 +104,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 20px;
+    padding: 10px 14px;
     border-bottom: 1px solid #f2f4f7;
     gap: 16px;
     flex-wrap: wrap;
@@ -170,14 +170,14 @@
 
 .crm-search-input {
     width: 100%;
-    height: 38px;
+    height: 36px;
     padding: 0 12px 0 34px;
     border: 1px solid #d0d5dd;
     border-radius: 8px;
     outline: none;
     background: #ffffff;
     color: #101828;
-    font-size: 13px;
+    font-size: 12px;
     font-family: inherit;
     transition: all 0.15s ease;
     box-sizing: border-box;
@@ -196,12 +196,12 @@
 .crm-source-select {
     appearance: none;
     -webkit-appearance: none;
-    height: 38px;
+    height: 36px;
     background: #ffffff url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%2364748b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center;
     border: 1px solid #d0d5dd;
     border-radius: 8px;
     padding: 0 32px 0 14px;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
     color: #344054;
     cursor: pointer;
@@ -252,7 +252,7 @@
     background: #f8fafc;
     color: #475467;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
     padding: 12px 18px;
     border-top: 1px solid #eaecf0;
     border-bottom: 1px solid #eaecf0;
@@ -262,12 +262,12 @@
     text-transform: capitalize;
 }
 
-.crm-table th:nth-child(1), .crm-table td:nth-child(1) { min-width: 170px; }
-.crm-table th:nth-child(2), .crm-table td:nth-child(2) { min-width: 140px; }
+.crm-table th:nth-child(1), .crm-table td:nth-child(1) { min-width: 160px; }
+.crm-table th:nth-child(2), .crm-table td:nth-child(2) { min-width: 130px; }
 .crm-table th:nth-child(3), .crm-table td:nth-child(3) { min-width: 170px; }
-.crm-table th:nth-child(4), .crm-table td:nth-child(4) { min-width: 115px; }
+.crm-table th:nth-child(4), .crm-table td:nth-child(4) { min-width: 110px; }
 .crm-table th:nth-child(5), .crm-table td:nth-child(5) { min-width: 95px; }
-.crm-table th:nth-child(6), .crm-table td:nth-child(6) { min-width: 105px; }
+.crm-table th:nth-child(6), .crm-table td:nth-child(6) { min-width: 90px; }
 .crm-table th:nth-child(7), .crm-table td:nth-child(7) { min-width: 120px; }
 .crm-table th:nth-child(8), .crm-table td:nth-child(8) { min-width: 90px; }
 
@@ -292,7 +292,7 @@
 }
 
 .crm-table tbody td {
-    padding: 13px 18px;
+    padding: 10px 12px;
     color: #344054;
     vertical-align: middle;
     white-space: nowrap;

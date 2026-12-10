@@ -149,8 +149,8 @@
     background: rgba(255, 255, 255, 0.2);
     backdrop-filter: blur(8px);
     font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
+    font-weight: 600;
+    text-transform: capitalize;
     letter-spacing: 0.5px;
     padding: 4px 12px;
     border-radius: 9999px;
@@ -159,10 +159,10 @@
 
 .subscription-status-badge {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 3px 8px;
     border-radius: 9999px;
-    text-transform: uppercase;
+    text-transform: capitalize;
 }
 
 .status-active { background: #22c55e; color: #ffffff; }
@@ -282,10 +282,10 @@
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-radius: 12px;
-    padding: 20px;
+    padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 8px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     transition: transform 0.2s, box-shadow 0.2s;
 }
@@ -311,7 +311,7 @@
     font-size: 12px;
     font-weight: 600;
     color: #64748b;
-    text-transform: uppercase;
+    text-transform: capitalize;
     letter-spacing: 0.5px;
 }
 
@@ -322,7 +322,7 @@
 }
 
 .used-val {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 800;
     color: #0f172a;
 }
@@ -334,8 +334,8 @@
 }
 
 .usage-icon-box {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 8px;
     display: flex;
     align-items: center;

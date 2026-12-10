@@ -16,7 +16,7 @@
 .header-action-buttons {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
 .btn {
@@ -37,8 +37,8 @@
 }
 
 .btn-sm {
-    padding: 7px 12px;
-    font-size: 12.5px;
+    padding: 7px 10px;
+    font-size: 12px;
     border-radius: 7px;
 }
 
@@ -102,7 +102,7 @@
 .integrations-header-info p {
     margin: 0;
     color: #6b7280;
-    font-size: 13.5px;
+    font-size: 10.5px;
 }
 
 .module-tabs {
@@ -110,21 +110,20 @@
     background: #f1f3f7;
     padding: 4px;
     border-radius: 10px;
-    gap: 3px;
     border: 1px solid #e5e7eb;
 }
 
 .tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 14px;
+    gap: 6px;
+    padding: 7px 10px;
     border: 0;
     border-radius: 7px;
     background: transparent;
     color: #6b7280;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
     transition: all 0.15s ease;
     white-space: nowrap;
@@ -168,8 +167,8 @@
 .summary-card {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 18px 20px;
+    gap: 12px;
+    padding: 10px 16px;
     background: #ffffff;
     border: 1px solid #e5e7eb;
     border-radius: 12px;
@@ -183,8 +182,8 @@
 }
 
 .summary-card-icon {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     border-radius: 10px;
     display: flex;
     align-items: center;
@@ -208,18 +207,18 @@
     font-size: 12px;
     font-weight: 600;
     color: #6b7280;
-    text-transform: uppercase;
+    text-transform: capitalize;
     letter-spacing: 0.03em;
 }
 
 .summary-value-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
 }
 
 .summary-value {
-    font-size: 24px;
+    font-size: 18px;
     font-weight: 700;
     color: #111827;
     line-height: 1;

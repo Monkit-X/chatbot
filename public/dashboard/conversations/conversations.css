@@ -3,7 +3,7 @@
    ========================================================================== */
 
 #conversationsPageContent {
-    padding: 14px 24px 16px;
+    padding: 12px 18px 15px;
     height: calc(100vh - var(--topbar-height, 72px));
     height: calc(100dvh - var(--topbar-height, 72px));
     max-height: calc(100vh - var(--topbar-height, 72px));
@@ -42,7 +42,7 @@
     border: none;
     border-radius: 8px;
     padding: 8px 16px;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
@@ -62,7 +62,7 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 10px 12px;
+    gap: 8px 12px;
     margin-bottom: 12px;
     flex-shrink: 0;
 }
@@ -87,13 +87,13 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 32px;
-    padding: 0 10px;
+    height: 30px;
+    padding: 0 8px;
     border-radius: 20px;
     border: 1px solid #e2e8f0;
     background: #ffffff;
     color: #475569;
-    font-size: 12.5px;
+    font-size: 10px;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -158,7 +158,7 @@
     background: #ffffff;
     color: #0f172a;
     outline: none;
-    font-size: 12.5px;
+    font-size: 10.5px;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -168,12 +168,12 @@
 }
 
 .channel-filter-select {
-    height: 34px;
-    max-width: 142px;
+    height: 32px;
+    max-width: 130px;
     padding: 0 8px;
     border: 1px solid #d0d5dd;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: 10.5px;
     color: #344054;
     background: #ffffff;
     cursor: pointer;
@@ -190,7 +190,7 @@
    ========================================================================== */
 .conversations-layout {
     display: grid;
-    grid-template-columns: 330px minmax(0, 1fr);
+    grid-template-columns: 280px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     flex: 1 1 0;
     min-height: 0;
@@ -313,7 +313,7 @@
     align-items: flex-start;
     gap: 11px;
     width: 100%;
-    padding: 12px 12px 12px 13px;
+    padding: 8px;
     border: 0;
     border-bottom: 1px solid #f8fafc;
     background: #ffffff;
@@ -342,7 +342,7 @@
 }
 
 .conversation-item.unread .convo-item-name {
-    font-weight: 700;
+    font-weight: 600;
     color: #0f172a;
 }
 
@@ -357,14 +357,14 @@
 }
 
 .convo-avatar {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     flex-shrink: 0;
 }
 
@@ -492,7 +492,7 @@
     gap: 4px;
     padding: 2px 7px;
     border-radius: 12px;
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 600;
     white-space: nowrap;
 }
@@ -609,7 +609,7 @@
     justify-content: space-between;
     flex-wrap: nowrap;
     gap: 12px;
-    padding: 12px 20px;
+    padding: 8px 18px;
     background: #ffffff;
     border-bottom: 1px solid #f1f5f9;
     flex-shrink: 0;
@@ -663,7 +663,7 @@
 }
 
 .thread-name {
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 700;
     color: #0f172a;
     white-space: nowrap;
@@ -835,7 +835,7 @@
     height: 100%;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 20px 24px;
+    padding: 18px 20px;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -880,9 +880,9 @@
 
 .message-bubble {
     max-width: 72%;
-    padding: 12px 16px;
+    padding: 10px 12px;
     border-radius: 14px;
-    font-size: 13px;
+    font-size: 10.5px;
     line-height: 1.55;
     word-break: break-word;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -924,7 +924,7 @@
     left: 0;
     right: 0;
     background: #ffffff;
-    padding: 12px 20px;
+    padding: 8px 10px;
     border-top: 1px solid #e2e8f0;
     z-index: 20;
     box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.03);
@@ -955,10 +955,10 @@
 
 .sticky-note-input {
     flex: 1;
-    height: 36px;
+    height: 30px;
     border: none;
     background: transparent;
-    font-size: 13px;
+    font-size: 10.5px;
     color: #0f172a;
     outline: none;
     font-family: inherit;
@@ -1532,7 +1532,7 @@
 
 @media (max-width: 1200px) {
     .conversations-layout {
-        grid-template-columns: 280px minmax(0, 1fr);
+        grid-template-columns: 250px minmax(0, 1fr);
     }
 }
 
@@ -1632,7 +1632,7 @@
 .composer-tabs-group {
     display: flex;
     gap: 12px;
-    font-size: 12px;
+    font-size: 10.5px;
     font-weight: 600;
 }
 
