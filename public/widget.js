@@ -111,7 +111,7 @@
             position: fixed;
             right: 24px;
             bottom: 24px;
-            min-width: 60px;
+            min-width: 0px;
             height: 60px;
             padding: 0 16px;
             border: none;

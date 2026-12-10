@@ -98,7 +98,7 @@ img {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 76px;
+    height: 70px;
 }
 
 .brand-logo {
@@ -272,12 +272,12 @@ img {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 16px;
+    padding: 6px 12px;
     border-radius: var(--radius-full);
     background: rgba(99, 102, 241, 0.08);
     border: 1px solid rgba(99, 102, 241, 0.2);
     color: var(--brand-primary);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
 }
 
@@ -288,7 +288,7 @@ img {
 }
 
 .hero-title {
-    font-size: 56px;
+    font-size: 50px;
     line-height: 1.15;
     font-weight: 800;
     letter-spacing: -1.5px;
@@ -303,7 +303,7 @@ img {
 }
 
 .hero-subtitle {
-    font-size: 20px;
+    font-size: 18px;
     line-height: 1.6;
     color: var(--text-muted);
     max-width: 720px;
