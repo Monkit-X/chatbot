@@ -742,11 +742,16 @@
                 previewWindow.style.transform = 'none';
             }
         }
+
+        if (window.WidgetCustomizer && typeof window.WidgetCustomizer.renderInstantPreview === 'function') {
+            window.WidgetCustomizer.renderInstantPreview();
+        }
     }
 
     async function handleWidgetSettingsSubmit(e) {
         e.preventDefault();
         const submitBtn = document.getElementById('saveWidgetBtn');
+        const saveCustomCssBtn = document.getElementById('btnSaveCustomCss');
         const botSelect = document.getElementById('widgetAgentSelect');
         const botId = botSelect ? Number(botSelect.value) : 0;
 
@@ -787,6 +792,10 @@
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<span class="spinner" style="width:14px; height:14px; border-width:2px; display:inline-block; vertical-align:middle; margin-right:6px;"></span> Saving...';
         }
+        if (saveCustomCssBtn) {
+            saveCustomCssBtn.disabled = true;
+            saveCustomCssBtn.textContent = 'Saving...';
+        }
 
         try {
             const response = await fetch('/api/channels/widget/update/', {
@@ -798,22 +807,24 @@
             const data = await response.json();
 
             if (!response.ok || !data.success) {
+                if (data.css_errors && window.WidgetCustomizer?.setCustomCssFeedback) {
+                    window.WidgetCustomizer.setCustomCssFeedback(data.error || 'Invalid Custom CSS.', 'error');
+                }
                 throw new Error(data.error || 'Failed to update widget settings.');
             }
 
             showToast('Widget settings saved successfully!', 'success');
 
-            if (currentWidgetData && currentWidgetData.widget_settings) {
-                Object.assign(currentWidgetData.widget_settings, extraPayload, {
-                    enabled,
-                    agent_name: agentName,
-                    primary_color: primaryColor,
-                    position: extraPayload.position || position,
-                    launcher_text: launcherText,
-                    greeting_message: greetingMessage,
-                    widget_width: safeWidth,
-                    widget_height: safeHeight
-                });
+            if (currentWidgetData && data.widget_settings) {
+                currentWidgetData.widget_settings = data.widget_settings;
+                if (window.WidgetCustomizer?.populate) {
+                    window.WidgetCustomizer.populate(data.widget_settings, botId);
+                }
+            }
+            if (Array.isArray(data.css_warnings) && data.css_warnings.length > 0 && window.WidgetCustomizer?.setCustomCssFeedback) {
+                window.WidgetCustomizer.setCustomCssFeedback(`Saved (${data.css_warnings[0]})`, 'warning');
+            } else if (data.widget_settings?.custom_css_enabled && window.WidgetCustomizer?.setCustomCssFeedback) {
+                window.WidgetCustomizer.setCustomCssFeedback('Custom CSS saved & published to embedded widget.', 'success');
             }
             updateLivePreview();
 
@@ -836,6 +847,10 @@
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Save & Publish';
+            }
+            if (saveCustomCssBtn) {
+                saveCustomCssBtn.disabled = false;
+                saveCustomCssBtn.textContent = 'Save Custom CSS';
             }
         }
     }

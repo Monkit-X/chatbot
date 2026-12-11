@@ -538,6 +538,54 @@
                                     </div>
                                 </div>
 
+                                <!-- Custom CSS for Embedded Launcher -->
+                                <div class="form-row wc-section-divider wc-custom-css-section" id="widgetCustomCssSection">
+                                    <div class="wc-custom-css-header">
+                                        <div>
+                                            <label class="form-label" for="widgetCustomCss" style="margin-bottom:2px;">Custom CSS (Embedded Launcher)</label>
+                                            <p class="form-help" style="margin:0;">Customize only the floating launcher button position, size, shape, colors, and spacing. Host page elements and chat window placement stay isolated.</p>
+                                        </div>
+                                        <label class="switch" title="Enable Custom CSS on embedded launcher">
+                                            <input type="checkbox" id="widgetCustomCssEnabled">
+                                            <span class="slider round"></span>
+                                        </label>
+                                    </div>
+
+                                    <div class="wc-custom-css-warning" role="note">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                        </svg>
+                                        <span>Invalid or unsupported CSS may affect launcher appearance. Unsafe values (external <code>url()</code>, <code>@import</code>, scripts, or host-page selectors) are stripped on save.</span>
+                                    </div>
+
+                                    <div class="wc-custom-css-editor-wrap">
+                                        <textarea
+                                            id="widgetCustomCss"
+                                            class="form-textarea wc-custom-css-textarea"
+                                            rows="7"
+                                            maxlength="8192"
+                                            spellcheck="false"
+                                            autocomplete="off"
+                                            aria-label="Custom CSS for embedded chat launcher"
+                                            placeholder=".ai-chatbot-button {&#10;  bottom: 32px;&#10;  right: 32px;&#10;  width: 64px;&#10;  height: 64px;&#10;  border-radius: 18px;&#10;  background: linear-gradient(135deg, #6366f1, #4f46e5);&#10;  box-shadow: 0 12px 28px rgba(79, 70, 229, 0.35);&#10;}&#10;&#10;.ai-chatbot-button:hover {&#10;  transform: translateY(-2px) scale(1.04);&#10;}"
+                                        ></textarea>
+                                        <div class="wc-custom-css-meta-bar">
+                                            <span class="wc-custom-css-scope-hint">Target: <code>.ai-chatbot-button</code> or <code>#ai-chatbot-launcher</code> (or CSS declarations directly)</span>
+                                            <span class="wc-custom-css-count" id="customCssCharCount">0 / 8192</span>
+                                        </div>
+                                    </div>
+
+                                    <div id="customCssFeedback" class="wc-upload-feedback" hidden></div>
+
+                                    <div class="wc-custom-css-actions">
+                                        <button type="button" id="btnPreviewCustomCss" class="secondary-button btn-sm">Preview</button>
+                                        <button type="button" id="btnResetCustomCss" class="secondary-button btn-sm">Clear / Reset</button>
+                                        <button type="button" id="btnSaveCustomCss" class="primary-button btn-sm">Save Custom CSS</button>
+                                    </div>
+                                </div>
+
                                 <!-- Form Actions -->
                                 <div class="form-actions">
                                     <button type="submit" id="saveWidgetBtn" class="primary-button">

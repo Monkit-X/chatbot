@@ -156,6 +156,8 @@ class WidgetSettingsService
             $onlineStatusText = 'Online';
         }
 
+        $customCssResult = WidgetCssSanitizer::sanitize((string) ($raw['custom_css'] ?? ''));
+
         return [
             'enabled' => isset($raw['enabled']) ? (bool) $raw['enabled'] : true,
             'agent_name' => $agentName,
@@ -201,6 +203,8 @@ class WidgetSettingsService
             'callback_enabled' => (bool) ($raw['callback_enabled'] ?? false),
             'feedback_enabled' => array_key_exists('feedback_enabled', $raw) ? (bool) $raw['feedback_enabled'] : true,
             'preview_website_url' => self::sanitizeUrl((string) ($raw['preview_website_url'] ?? '')),
+            'custom_css_enabled' => (bool) ($raw['custom_css_enabled'] ?? false),
+            'custom_css' => $customCssResult['css'],
         ];
     }
 }

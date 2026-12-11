@@ -1679,4 +1679,122 @@ input:checked + .slider:before {
     }
 }
 
+/* Custom CSS Editor Section */
+.wc-custom-css-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 10px;
+}
+
+.wc-custom-css-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.wc-custom-css-warning svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.wc-custom-css-warning code {
+    background: rgba(146, 64, 14, 0.08);
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-size: 11px;
+}
+
+.wc-custom-css-editor-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.wc-custom-css-textarea {
+    width: 100%;
+    min-height: 168px;
+    max-height: 320px;
+    overflow-y: auto;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+    font-size: 12.5px !important;
+    line-height: 1.55;
+    padding: 12px 14px !important;
+    background: #0f172a !important;
+    color: #e2e8f0 !important;
+    border: 1px solid #334155 !important;
+    border-radius: 10px !important;
+    tab-size: 2;
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow-x: auto;
+}
+
+.wc-custom-css-textarea::placeholder {
+    color: #64748b;
+}
+
+.wc-custom-css-textarea:focus {
+    border-color: #6366f1 !important;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+    outline: none;
+}
+
+.wc-custom-css-meta-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+.wc-custom-css-scope-hint code {
+    background: #f1f5f9;
+    color: #334155;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11px;
+}
+
+.wc-custom-css-count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: #475569;
+}
+
+.wc-custom-css-count.near-limit {
+    color: #d97706;
+}
+
+.wc-custom-css-count.at-limit {
+    color: #dc2626;
+}
+
+.wc-custom-css-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.wc-upload-feedback.warning {
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
 

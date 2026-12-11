@@ -3,13 +3,72 @@
 
     const $ = (id) => document.getElementById(id);
     const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+    const CUSTOM_CSS_MAX = 8192;
     const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+    const ALLOWED_CSS_PROPS = new Set([
+        'position', 'top', 'right', 'bottom', 'left', 'inset',
+        'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+        'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+        'width', 'min-width', 'max-width', 'height', 'min-height', 'max-height',
+        'aspect-ratio', 'box-sizing', 'gap', 'row-gap', 'column-gap',
+        'border', 'border-width', 'border-style', 'border-color',
+        'border-top', 'border-right', 'border-bottom', 'border-left',
+        'border-radius', 'border-top-left-radius', 'border-top-right-radius',
+        'border-bottom-left-radius', 'border-bottom-right-radius',
+        'outline', 'outline-offset', 'background', 'background-color', 'background-image',
+        'color', 'box-shadow', 'opacity', 'transform', 'transform-origin',
+        'transition', 'filter', 'backdrop-filter', '-webkit-backdrop-filter',
+        'cursor', 'font-size', 'font-weight', 'letter-spacing', 'line-height',
+        'z-index', 'object-fit'
+    ]);
+
     let activeBotId = 0;
 
-    function getCsrfToken() {
-        if (window.CSRF_TOKEN) return window.CSRF_TOKEN;
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? (meta.getAttribute('content') || '') : '';
+    function notifyToast(message, type = 'info') {
+        if (typeof window.showDashboardToast === 'function') {
+            window.showDashboardToast(message, type);
+            return;
+        }
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${type}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 3200);
+    }
+
+    async function ensureCsrfToken(forceRefresh = false) {
+        if (!forceRefresh && typeof window.getCsrfToken === 'function') {
+            const existing = window.getCsrfToken();
+            if (existing) return existing;
+        }
+        if (!forceRefresh && window.__csrfToken) {
+            return window.__csrfToken;
+        }
+        if (typeof window.__getSaasSession === 'function') {
+            try {
+                const session = await window.__getSaasSession(forceRefresh);
+                const tok = (session && session.csrf_token) || (typeof window.getCsrfToken === 'function' ? window.getCsrfToken() : '');
+                if (tok) return tok;
+            } catch (_) {}
+        }
+        try {
+            const res = await fetch('/api/auth/session.php', {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json' },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.csrf_token) {
+                    window.__csrfToken = data.csrf_token;
+                    return data.csrf_token;
+                }
+            }
+        } catch (_) {}
+        return '';
     }
 
     function getQuickRepliesArray() {
@@ -24,6 +83,16 @@
         if ($('widgetPrechatFieldPhone')?.checked) out.push('phone');
         if ($('widgetPrechatFieldEmail')?.checked) out.push('email');
         return out.length ? out : ['name', 'email'];
+    }
+
+    function setUploaderBusy(type, busy) {
+        const isAvatar = type === 'avatar';
+        const browseBtn = $(isAvatar ? 'avatarBrowseBtn' : 'launcherBrowseBtn');
+        const removeBtn = $(isAvatar ? 'avatarRemoveBtn' : 'launcherRemoveBtn');
+        const dropzone = $(isAvatar ? 'avatarDropzone' : 'launcherDropzone');
+        if (browseBtn) browseBtn.disabled = busy;
+        if (removeBtn) removeBtn.disabled = busy;
+        if (dropzone) dropzone.setAttribute('aria-disabled', busy ? 'true' : 'false');
     }
 
     function updateUploaderVisual(type, url) {
@@ -84,7 +153,45 @@
         if (text) text.textContent = `${clamped}%`;
     }
 
-    function uploadWidgetImage(type, file) {
+    async function sendImageUploadXhr(type, botId, file, csrfToken) {
+        return new Promise((resolve, reject) => {
+            const formData = new FormData();
+            formData.append('bot_id', String(botId));
+            formData.append('type', type);
+            formData.append('image', file);
+            if (csrfToken) formData.append('csrf_token', csrfToken);
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/channels/widget/upload-image.php', true);
+            xhr.withCredentials = true;
+            if (csrfToken) xhr.setRequestHeader('X-CSRF-Token', csrfToken);
+
+            xhr.upload.onprogress = (evt) => {
+                if (evt.lengthComputable) {
+                    const pct = Math.min(92, Math.round((evt.loaded / evt.total) * 90));
+                    setUploaderProgress(type, true, pct);
+                }
+            };
+
+            xhr.onload = () => {
+                let data = {};
+                try {
+                    data = JSON.parse(xhr.responseText || '{}');
+                } catch (_) {
+                    data = {};
+                }
+                resolve({ status: xhr.status, data });
+            };
+
+            xhr.onerror = () => {
+                reject(new Error('Network error while uploading image. Previous asset preserved.'));
+            };
+
+            xhr.send(formData);
+        });
+    }
+
+    async function uploadWidgetImage(type, file) {
         if (!file) return;
         const botId = Number($('widgetAgentSelect')?.value || activeBotId || 0);
         if (!botId) {
@@ -105,57 +212,52 @@
 
         setUploaderFeedback(type, '', '');
         setUploaderProgress(type, true, 5);
+        setUploaderBusy(type, true);
 
-        const formData = new FormData();
-        formData.append('bot_id', String(botId));
-        formData.append('type', type);
-        formData.append('image', file);
-        const csrf = getCsrfToken();
-        if (csrf) formData.append('csrf_token', csrf);
-
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/channels/widget/upload-image.php', true);
-        xhr.withCredentials = true;
-        if (csrf) xhr.setRequestHeader('X-CSRF-Token', csrf);
-
-        xhr.upload.onprogress = (evt) => {
-            if (evt.lengthComputable) {
-                const pct = Math.min(92, Math.round((evt.loaded / evt.total) * 90));
-                setUploaderProgress(type, true, pct);
+        try {
+            let csrf = await ensureCsrfToken(false);
+            if (!csrf) {
+                throw new Error('Your session may have expired. Please refresh and sign in again.');
             }
-        };
 
-        xhr.onload = () => {
+            let res = await sendImageUploadXhr(type, botId, file, csrf);
+
+            // Auto-refresh CSRF once if session token rotated
+            if (res.status === 403 && String(res.data?.error || '').toLowerCase().includes('csrf')) {
+                const freshCsrf = await ensureCsrfToken(true);
+                if (freshCsrf) {
+                    res = await sendImageUploadXhr(type, botId, file, freshCsrf);
+                }
+            }
+
             setUploaderProgress(type, false, 100);
-            let data = {};
-            try {
-                data = JSON.parse(xhr.responseText || '{}');
-            } catch (_) {
-                data = {};
+
+            if (res.status === 401) {
+                setUploaderFeedback(type, 'Session expired. Redirecting to sign in...', 'error');
+                if (window.location.pathname.startsWith('/dashboard')) {
+                    window.location.replace('/login/?reason=session_expired');
+                }
+                return;
             }
 
-            if (xhr.status >= 200 && xhr.status < 300 && data.success && data.asset?.url) {
-                updateUploaderVisual(type, data.asset.url);
+            if (res.status >= 200 && res.status < 300 && res.data.success && res.data.asset?.url) {
+                updateUploaderVisual(type, res.data.asset.url);
                 setUploaderFeedback(type, 'Converted to WebP. Click "Save & Publish" to make live.', 'success');
                 renderInstantPreview();
-                if (typeof window.showToast === 'function') {
-                    window.showToast('Image uploaded & converted to WebP. Save & Publish to apply live.', 'success');
-                }
+                notifyToast('Image uploaded & converted to WebP. Save & Publish to apply live.', 'success');
             } else {
-                const errMsg = data.error || `Upload failed (HTTP ${xhr.status}).`;
+                const errMsg = res.data.error || `Upload failed (HTTP ${res.status}).`;
                 setUploaderFeedback(type, errMsg, 'error');
-                if (typeof window.showToast === 'function') {
-                    window.showToast(errMsg, 'error');
-                }
+                notifyToast(errMsg, 'error');
             }
-        };
-
-        xhr.onerror = () => {
+        } catch (err) {
             setUploaderProgress(type, false, 0);
-            setUploaderFeedback(type, 'Network error while uploading image. Previous asset preserved.', 'error');
-        };
-
-        xhr.send(formData);
+            const errMsg = err?.message || 'Network error while uploading image. Previous asset preserved.';
+            setUploaderFeedback(type, errMsg, 'error');
+            notifyToast(errMsg, 'error');
+        } finally {
+            setUploaderBusy(type, false);
+        }
     }
 
     async function removeWidgetImage(type) {
@@ -164,33 +266,52 @@
         const currentUrl = (hiddenInput?.value || '').trim();
         const botId = Number($('widgetAgentSelect')?.value || activeBotId || 0);
 
-        updateUploaderVisual(type, '');
-        setUploaderFeedback(type, 'Default image restored in preview. Click "Save & Publish" to apply.', 'success');
-        setUploaderProgress(type, false, 0);
-        renderInstantPreview();
-
         const match = currentUrl.match(/file=((?:avatar|launcher)_[a-f0-9]{24}\.webp)/);
         if (botId && match) {
+            setUploaderBusy(type, true);
             try {
-                const csrf = getCsrfToken();
-                await fetch('/api/channels/widget/upload-image.php', {
+                let csrf = await ensureCsrfToken(false);
+                const doDelete = (tok) => fetch('/api/channels/widget/upload-image.php', {
                     method: 'DELETE',
                     credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
-                        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+                        ...(tok ? { 'X-CSRF-Token': tok } : {}),
                     },
                     body: JSON.stringify({
                         bot_id: botId,
                         type,
                         file: match[1],
-                        csrf_token: csrf,
+                        csrf_token: tok,
                     }),
                 });
-            } catch (_) {
-                // Non-fatal cleanup
+
+                let res = await doDelete(csrf);
+                let data = await res.json().catch(() => ({}));
+
+                if (res.status === 403 && String(data?.error || '').toLowerCase().includes('csrf')) {
+                    csrf = await ensureCsrfToken(true);
+                    res = await doDelete(csrf);
+                    data = await res.json().catch(() => ({}));
+                }
+
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || `Failed to remove image (HTTP ${res.status}).`);
+                }
+            } catch (err) {
+                setUploaderBusy(type, false);
+                const msg = err?.message || 'Failed to remove image.';
+                setUploaderFeedback(type, msg, 'error');
+                notifyToast(msg, 'error');
+                return;
             }
+            setUploaderBusy(type, false);
         }
+
+        updateUploaderVisual(type, '');
+        setUploaderFeedback(type, 'Default image restored in preview. Click "Save & Publish" to apply.', 'success');
+        setUploaderProgress(type, false, 0);
+        renderInstantPreview();
     }
 
     function bindUploader(type) {
@@ -202,7 +323,10 @@
 
         if (!dropzone || !fileInput) return;
 
-        const openPicker = () => fileInput.click();
+        const openPicker = () => {
+            if (browseBtn?.disabled) return;
+            fileInput.click();
+        };
         dropzone.addEventListener('click', openPicker);
         dropzone.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -240,6 +364,228 @@
                 uploadWidgetImage(type, files[0]);
             }
         });
+    }
+
+    /* ==========================================================================
+       Custom CSS Validation & Scoped Live Preview Compiler
+       ========================================================================== */
+    function updateCustomCssCharCount() {
+        const textarea = $('widgetCustomCss');
+        const countEl = $('customCssCharCount');
+        if (!textarea || !countEl) return;
+        const len = textarea.value.length;
+        countEl.textContent = `${len} / ${CUSTOM_CSS_MAX}`;
+        countEl.className = 'wc-custom-css-count';
+        if (len >= CUSTOM_CSS_MAX) {
+            countEl.classList.add('at-limit');
+        } else if (len >= Math.floor(CUSTOM_CSS_MAX * 0.85)) {
+            countEl.classList.add('near-limit');
+        }
+    }
+
+    function setCustomCssFeedback(message, kind) {
+        const box = $('customCssFeedback');
+        if (!box) return;
+        if (!message) {
+            box.hidden = true;
+            box.textContent = '';
+            box.className = 'wc-upload-feedback';
+            return;
+        }
+        box.hidden = false;
+        box.textContent = message;
+        box.className = `wc-upload-feedback ${kind || 'success'}`;
+    }
+
+    function sanitizeCssDeclListClient(rawDecls, warnings, errors) {
+        const parts = [];
+        let buf = '';
+        let depth = 0;
+        for (let i = 0; i < rawDecls.length; i++) {
+            const ch = rawDecls[i];
+            if (ch === '(') depth++;
+            else if (ch === ')' && depth > 0) depth--;
+            if (ch === ';' && depth === 0) {
+                if (buf.trim()) parts.push(buf.trim());
+                buf = '';
+            } else {
+                buf += ch;
+            }
+        }
+        if (buf.trim()) parts.push(buf.trim());
+
+        const kept = new Map();
+        for (const pair of parts) {
+            const idx = pair.indexOf(':');
+            if (idx === -1) continue;
+            const prop = pair.slice(0, idx).trim().toLowerCase();
+            let val = pair.slice(idx + 1).trim().replace(/\s*!important\s*$/i, '').trim();
+            if (!prop || !val) continue;
+
+            if (!ALLOWED_CSS_PROPS.has(prop)) {
+                warnings.push(`Unsupported property "${prop}" ignored.`);
+                continue;
+            }
+            if (/[{}<>\\;]|(?:url|image-set|expression|javascript:|vbscript:|data:|behavior|-moz-binding)/i.test(val)) {
+                errors.push(`Blocked unsafe CSS value for "${prop}".`);
+                continue;
+            }
+            if (prop === 'position') {
+                // Inside preview mockup, fixed behaves like absolute inside #previewViewport
+                val = 'absolute';
+            }
+            if (prop === 'opacity') {
+                const n = Number(val);
+                if (Number.isNaN(n)) continue;
+                val = String(Math.max(0.1, Math.min(1, n)));
+            }
+            if (prop === 'background-image' && !/^(?:none|(?:linear|radial|conic)-gradient\(.+\))$/i.test(val)) {
+                warnings.push('Only CSS gradients or "none" are supported for background-image.');
+                continue;
+            }
+            kept.set(prop, `${prop}: ${val} !important;`);
+        }
+
+        return Array.from(kept.values()).join(' ');
+    }
+
+    function scopePreviewSelectorList(rawList, warnings) {
+        const sels = rawList.split(',').map((s) => s.trim()).filter(Boolean);
+        const out = [];
+        const re = /^(?:\.ai-chatbot-button|#ai-chatbot-launcher|\.ai-chatbot-launcher|:host|button)(:(?:hover|focus|focus-visible|active))?(?:\s*(?:>\s*)?(?:(\.ai-chatbot-launcher-icon-img|\.ai-chatbot-unread-badge|img|svg|span)(:(?:hover|focus|focus-visible|active))?))?$/i;
+
+        for (const s of sels) {
+            if (/[*+~[\]=<>\\;]/.test(s)) {
+                warnings.push(`Ignored selector "${s}". Custom CSS only targets the launcher.`);
+                continue;
+            }
+            const m = s.replace(/\s+/g, ' ').match(re);
+            if (!m) {
+                warnings.push(`Ignored selector "${s}". Custom CSS only targets the launcher.`);
+                continue;
+            }
+            const rootPseudo = (m[1] || '').toLowerCase();
+            let child = m[2] || '';
+            const childPseudo = (m[3] || '').toLowerCase();
+            if (child === '.ai-chatbot-launcher-icon-img') child = '.mockup-launcher-img';
+            const mapped = `#previewViewport #mockupLauncherBtn.mockup-launcher-btn${rootPseudo}` + (child ? ` ${child}${childPseudo}` : '');
+            if (!out.includes(mapped)) out.push(mapped);
+        }
+        return out.join(', ');
+    }
+
+    function compilePreviewCss(rawCss) {
+        const errors = [];
+        const warnings = [];
+        let css = String(rawCss || '').replace(/\0/g, '').trim();
+        if (!css) return { css: '', errors, warnings };
+
+        if (css.length > CUSTOM_CSS_MAX) {
+            errors.push(`Custom CSS cannot exceed ${CUSTOM_CSS_MAX} characters.`);
+            css = css.slice(0, CUSTOM_CSS_MAX);
+        }
+        if (/[<>]/.test(css)) {
+            errors.push('HTML tags and angle brackets (< or >) are not permitted.');
+            css = css.replace(/[<>]/g, '');
+        }
+        css = css.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        if (/\\/.test(css)) errors.push('CSS escape sequences (\\) are not permitted.');
+        if (/(?:url|image-set|expression|javascript:|vbscript:|data:|behavior\s*:|-moz-binding)/i.test(css)) {
+            errors.push('External URLs, scripts, and legacy expressions are not permitted.');
+        }
+
+        if (!css) return { css: '', errors, warnings };
+
+        if (!css.includes('{') && !css.includes('}')) {
+            const decls = sanitizeCssDeclListClient(css, warnings, errors);
+            const compiled = decls ? `#previewViewport #mockupLauncherBtn.mockup-launcher-btn { ${decls} }` : '';
+            return { css: compiled, errors, warnings };
+        }
+
+        // Verify balanced braces
+        let depth = 0;
+        for (let i = 0; i < css.length; i++) {
+            if (css[i] === '{') depth++;
+            else if (css[i] === '}') {
+                depth--;
+                if (depth < 0) {
+                    errors.push('Unbalanced curly braces in Custom CSS.');
+                    return { css: '', errors, warnings };
+                }
+            }
+        }
+        if (depth !== 0) {
+            errors.push('Unbalanced curly braces in Custom CSS.');
+            return { css: '', errors, warnings };
+        }
+
+        function parseRuleBlocks(src) {
+            const rules = [];
+            let pos = 0;
+            while (pos < src.length) {
+                while (pos < src.length && (/\s/.test(src[pos]) || src[pos] === ';')) pos++;
+                if (pos >= src.length) break;
+                const open = src.indexOf('{', pos);
+                if (open === -1) break;
+                const prelude = src.slice(pos, open).trim();
+                let d = 0;
+                let close = -1;
+                for (let i = open; i < src.length; i++) {
+                    if (src[i] === '{') d++;
+                    else if (src[i] === '}') {
+                        d--;
+                        if (d === 0) { close = i; break; }
+                    }
+                }
+                if (close === -1) break;
+                const inner = src.slice(open + 1, close);
+                pos = close + 1;
+
+                if (prelude.startsWith('@')) {
+                    const mm = prelude.match(/^@media\s+([^{};<>\\]+)$/i);
+                    if (mm && /^[a-zA-Z0-9\s(),.:_-]+$/.test(mm[1].trim())) {
+                        const sub = parseRuleBlocks(inner);
+                        if (sub.length) rules.push(`@media ${mm[1].trim()} {\n${sub.join('\n')}\n}`);
+                    } else {
+                        warnings.push('Skipped unsupported @-rule block.');
+                    }
+                    continue;
+                }
+
+                const sel = scopePreviewSelectorList(prelude, warnings);
+                if (!sel) continue;
+                const decls = sanitizeCssDeclListClient(inner, warnings, errors);
+                if (!decls) continue;
+                rules.push(`${sel} { ${decls} }`);
+            }
+            return rules;
+        }
+
+        const compiled = parseRuleBlocks(css).join('\n');
+        return { css: compiled, errors, warnings };
+    }
+
+    function applyPreviewCustomCss(enabled, rawCss) {
+        let styleEl = document.getElementById('wcCustomCssPreviewStyle');
+        const launcher = $('mockupLauncherBtn');
+
+        if (!enabled || !String(rawCss || '').trim()) {
+            if (styleEl) styleEl.remove();
+            if (launcher) launcher.removeAttribute('data-custom-css-preview');
+            return { css: '', errors: [], warnings: [] };
+        }
+
+        const result = compilePreviewCss(rawCss);
+        if (!styleEl) {
+            styleEl = document.createElement('style');
+            styleEl.id = 'wcCustomCssPreviewStyle';
+            document.head.appendChild(styleEl);
+        }
+        styleEl.textContent = result.css;
+        if (launcher) {
+            launcher.setAttribute('data-custom-css-preview', result.css ? '1' : '0');
+        }
+        return result;
     }
 
     function populate(s, botId) {
@@ -300,6 +646,11 @@
         setChk('widgetFeedbackEnabled', s.feedback_enabled !== false);
         setVal('previewWebsiteUrlInput', s.preview_website_url || '');
 
+        setChk('widgetCustomCssEnabled', Boolean(s.custom_css_enabled));
+        setVal('widgetCustomCss', s.custom_css || '');
+        updateCustomCssCharCount();
+        setCustomCssFeedback('', '');
+
         renderInstantPreview();
     }
 
@@ -342,6 +693,8 @@
             callback_enabled: Boolean($('widgetCallbackEnabled')?.checked),
             feedback_enabled: Boolean($('widgetFeedbackEnabled')?.checked),
             preview_website_url: ($('previewWebsiteUrlInput')?.value || '').trim(),
+            custom_css_enabled: Boolean($('widgetCustomCssEnabled')?.checked),
+            custom_css: $('widgetCustomCss')?.value || '',
         };
     }
 
@@ -415,7 +768,7 @@
             }
         }
 
-        // Anchor corner preview
+        // Anchor corner preview (when Custom CSS does not override)
         if (launcher) {
             const isLeft = p.position.endsWith('left');
             const isTop = p.position.startsWith('top');
@@ -427,6 +780,8 @@
         if ($('widgetRadiusDisplay')) {
             $('widgetRadiusDisplay').textContent = String(p.corner_radius);
         }
+
+        applyPreviewCustomCss(p.custom_css_enabled, p.custom_css);
     }
 
     async function loadContextualWebsitePreview() {
@@ -444,9 +799,7 @@
             } else {
                 iframe.style.display = 'none';
                 iframe.removeAttribute('src');
-                if (typeof window.showToast === 'function') {
-                    window.showToast(data.reason || 'Website blocks iframe embedding; showing standard preview.', 'warning');
-                }
+                notifyToast(data.reason || 'Website blocks iframe embedding; showing standard preview.', 'info');
             }
         } catch (_) {
             iframe.style.display = 'none';
@@ -469,12 +822,57 @@
             'widgetQuickReplies', 'widgetSoundEnabled', 'widgetUnreadBadgeEnabled', 'widgetPersistHistory',
             'widgetAllowRestart', 'widgetPrechatEnabled', 'widgetPrechatMode', 'widgetWhatsappEnabled',
             'widgetWhatsappNumber', 'widgetCallbackEnabled', 'widgetFeedbackEnabled',
+            'widgetCustomCssEnabled', 'widgetCustomCss',
         ];
         ids.forEach((id) => {
             const el = $(id);
             if (el) {
                 el.addEventListener('input', renderInstantPreview);
                 el.addEventListener('change', renderInstantPreview);
+            }
+        });
+
+        $('widgetCustomCss')?.addEventListener('input', () => {
+            updateCustomCssCharCount();
+            setCustomCssFeedback('', '');
+        });
+
+        $('btnPreviewCustomCss')?.addEventListener('click', () => {
+            const enabledEl = $('widgetCustomCssEnabled');
+            if (enabledEl && !enabledEl.checked) {
+                enabledEl.checked = true;
+            }
+            const raw = $('widgetCustomCss')?.value || '';
+            const res = applyPreviewCustomCss(true, raw);
+            if (res.errors.length) {
+                setCustomCssFeedback(res.errors[0], 'error');
+            } else if (res.warnings.length) {
+                setCustomCssFeedback(`Preview updated (${res.warnings[0]})`, 'warning');
+            } else if (!raw.trim()) {
+                setCustomCssFeedback('Enter CSS declarations or .ai-chatbot-button rules to preview.', 'warning');
+            } else {
+                setCustomCssFeedback('Preview updated (not saved yet). Click "Save Custom CSS" or "Save & Publish" to persist.', 'success');
+            }
+        });
+
+        $('btnResetCustomCss')?.addEventListener('click', () => {
+            const textarea = $('widgetCustomCss');
+            const toggle = $('widgetCustomCssEnabled');
+            if (textarea) textarea.value = '';
+            if (toggle) toggle.checked = false;
+            updateCustomCssCharCount();
+            renderInstantPreview();
+            setCustomCssFeedback('Custom CSS cleared in editor. Click "Save Custom CSS" or "Save & Publish" to apply.', 'warning');
+        });
+
+        $('btnSaveCustomCss')?.addEventListener('click', () => {
+            const form = $('widgetSettingsForm');
+            if (form) {
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit();
+                } else {
+                    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+                }
             }
         });
 
@@ -489,5 +887,10 @@
         $('btnLoadPreviewSite')?.addEventListener('click', loadContextualWebsitePreview);
     });
 
-    window.WidgetCustomizer = { populate, getPayload, renderInstantPreview };
+    window.WidgetCustomizer = {
+        populate,
+        getPayload,
+        renderInstantPreview,
+        setCustomCssFeedback,
+    };
 })();

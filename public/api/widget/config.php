@@ -86,6 +86,9 @@ try {
         (string) ($row['welcome_message'] ?: 'Hello! How can I assist you today?')
     );
     $normalized['enabled'] = (isset($settings['enabled']) ? (bool)$settings['enabled'] && $isBotActive : $isBotActive) && $isSubOperational;
+    if (empty($normalized['custom_css_enabled'])) {
+        $normalized['custom_css'] = '';
+    }
 
     $config = array_merge(['success' => true], $normalized);
     $jsonOut = json_encode($config);

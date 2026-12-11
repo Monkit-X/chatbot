@@ -194,6 +194,12 @@ try {
     }
 
     if (!isset($_FILES['image']) || !is_array($_FILES['image'])) {
+        $contentLen = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        if ($contentLen > WIDGET_IMAGE_MAX_BYTES) {
+            http_response_code(413);
+            echo json_encode(['success' => false, 'error' => 'Image exceeds maximum allowed size of 2 MB.']);
+            exit;
+        }
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'Image file is required (field name: image).']);
         exit;
@@ -220,7 +226,7 @@ try {
     }
 
     $tmpPath = (string) ($file['tmp_name'] ?? '');
-    if ($tmpPath === '' || !is_uploaded_file($tmpPath) && !is_file($tmpPath)) {
+    if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'Invalid uploaded file reference.']);
         exit;

@@ -62,6 +62,26 @@ try {
         ? (json_decode($botMeta['widget_settings'], true) ?: [])
         : [];
 
+    $rawCustomCss = array_key_exists('custom_css', $input) ? (string) $input['custom_css'] : (string) ($previousSettings['custom_css'] ?? '');
+    $cssValidation = \App\Services\WidgetCssSanitizer::sanitize($rawCustomCss);
+    if (!$cssValidation['valid']) {
+        http_response_code(422);
+        echo json_encode([
+            'success' => false,
+            'error' => implode(' ', $cssValidation['errors']),
+            'css_errors' => $cssValidation['errors'],
+            'css_warnings' => $cssValidation['warnings'],
+        ]);
+        exit;
+    }
+
+    if (!array_key_exists('custom_css', $input) && array_key_exists('custom_css', $previousSettings)) {
+        $input['custom_css'] = $previousSettings['custom_css'];
+    }
+    if (!array_key_exists('custom_css_enabled', $input) && array_key_exists('custom_css_enabled', $previousSettings)) {
+        $input['custom_css_enabled'] = (bool) $previousSettings['custom_css_enabled'];
+    }
+
     $widgetSettings = \App\Services\WidgetSettingsService::normalize(
         $input,
         (string) ($botMeta['name'] ?? 'AI Assistant'),
@@ -151,7 +171,8 @@ try {
     echo json_encode([
         'success' => true,
         'message' => 'Widget settings updated successfully.',
-        'widget_settings' => $widgetSettings
+        'widget_settings' => $widgetSettings,
+        'css_warnings' => $cssValidation['warnings'],
     ]);
 
 } catch (Throwable $e) {

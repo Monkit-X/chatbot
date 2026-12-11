@@ -107,16 +107,23 @@
             --ai-chatbot-z: 999999;
         }
 
+        .ai-chatbot-hidden {
+            display: none !important;
+        }
+
         .ai-chatbot-button {
             position: fixed;
-            right: 24px;
-            bottom: 24px;
+            top: var(--ai-btn-top, auto);
+            right: var(--ai-btn-right, 24px);
+            bottom: var(--ai-btn-bottom, 24px);
+            left: var(--ai-btn-left, auto);
             min-width: 0px;
+            width: var(--ai-btn-width, 60px);
             height: 60px;
-            padding: 0 16px;
+            padding: var(--ai-btn-padding, 0px);
             border: none;
-            border-radius: 50%;
-            background: var(--ai-chatbot-primary, #111827);
+            border-radius: var(--ai-btn-radius, 50%);
+            background: var(--ai-btn-bg, var(--ai-chatbot-primary, #111827));
             color: #ffffff;
             font-size: 26px;
             cursor: pointer;
@@ -741,13 +748,13 @@
                 max-height: calc(100vh - 96px) !important;
             }
 
-            .ai-chatbot-button {
+            .ai-chatbot-button:not([data-custom-css="1"]) {
                 right: 16px !important;
                 left: auto !important;
                 bottom: 16px;
             }
 
-            .ai-chatbot-position-left.ai-chatbot-button {
+            .ai-chatbot-position-left.ai-chatbot-button:not([data-custom-css="1"]) {
                 left: 16px !important;
                 right: auto !important;
             }
@@ -767,9 +774,12 @@
      * ==========================================
      */
 
+    const launcherScopeId = "aiw_" + String(botApiKey || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24);
     const button = document.createElement("button");
+    button.id = "ai-chatbot-launcher-" + launcherScopeId;
     button.className = "ai-chatbot-button";
     button.type = "button";
+    button.setAttribute("data-ai-widget-launcher", launcherScopeId);
     button.setAttribute("aria-label", "Open AI chatbot");
     button.innerHTML = launcherSvg;
     document.body.appendChild(button);
@@ -1011,11 +1021,13 @@
         const isMobile = window.innerWidth <= 640;
         const visible = isMobile ? (cfg.show_on_mobile !== false) : (cfg.show_on_desktop !== false);
         if (!visible || cfg.enabled === false) {
+            button.classList.add("ai-chatbot-hidden");
             button.style.display = "none";
             chatWindow.style.display = "none";
             proactiveBubble.style.display = "none";
             return;
         }
+        button.classList.remove("ai-chatbot-hidden");
         if (button.style.display === "none") {
             button.style.display = "inline-flex";
         }
@@ -1029,6 +1041,7 @@
         // Reset positioning props before applying anchor/drag
         ["top", "right", "bottom", "left"].forEach((p) => {
             button.style[p] = "";
+            button.style.removeProperty("--ai-btn-" + p);
             chatWindow.style[p] = "";
             proactiveBubble.style[p] = "";
         });
@@ -1058,8 +1071,10 @@
         const isTop = pos.startsWith("top");
         const isLeft = pos.endsWith("left");
 
-        button.style[isTop ? "top" : "bottom"] = oy;
-        button.style[isLeft ? "left" : "right"] = ox;
+        button.style.setProperty("--ai-btn-" + (isTop ? "top" : "bottom"), oy);
+        button.style.setProperty("--ai-btn-" + (isTop ? "bottom" : "top"), "auto");
+        button.style.setProperty("--ai-btn-" + (isLeft ? "left" : "right"), ox);
+        button.style.setProperty("--ai-btn-" + (isLeft ? "right" : "left"), "auto");
         proactiveBubble.style[isTop ? "top" : "bottom"] = "92px";
         proactiveBubble.style[isLeft ? "left" : "right"] = ox;
 
@@ -1131,21 +1146,128 @@
      * ==========================================
      */
 
+    function scopeCustomLauncherCss(rawCss, scopeSelector) {
+        const cleaned = String(rawCss || "").replace(/\0/g, "").trim();
+        if (!cleaned) return "";
+        if (/[<>\\]|(?:url|image-set|expression|javascript:|vbscript:|data:|behavior\s*:|-moz-binding|@import|@charset|@font-face|@namespace)/i.test(cleaned)) {
+            return "";
+        }
+
+        const allowedChildOrPseudo = /^(?:\.ai-chatbot-button|#ai-chatbot-launcher|\.ai-chatbot-launcher|:host|button)(:(?:hover|focus|focus-visible|active))?(?:\s*(?:>\s*)?(?:(\.ai-chatbot-launcher-icon-img|\.ai-chatbot-unread-badge|img|svg|span)(:(?:hover|focus|focus-visible|active))?))?$/i;
+
+        function rewriteSelList(listStr) {
+            const kept = [];
+            listStr.split(",").forEach((raw) => {
+                const s = raw.trim().replace(/\s+/g, " ");
+                if (!s || /[*+~[\]=<>\\;]/.test(s)) return;
+                const m = s.match(allowedChildOrPseudo);
+                if (!m) return;
+                const rootPseudo = (m[1] || "").toLowerCase();
+                const child = m[2] || "";
+                const childPseudo = (m[3] || "").toLowerCase();
+                const mapped = scopeSelector + rootPseudo + (child ? " " + child + childPseudo : "");
+                if (!kept.includes(mapped)) kept.push(mapped);
+            });
+            return kept.join(", ");
+        }
+
+        function transformBlocks(src) {
+            const out = [];
+            let pos = 0;
+            while (pos < src.length) {
+                while (pos < src.length && (/\s/.test(src[pos]) || src[pos] === ";")) pos++;
+                if (pos >= src.length) break;
+                const open = src.indexOf("{", pos);
+                if (open === -1) break;
+                const prelude = src.slice(pos, open).trim();
+                let d = 0;
+                let close = -1;
+                for (let i = open; i < src.length; i++) {
+                    if (src[i] === "{") d++;
+                    else if (src[i] === "}") {
+                        d--;
+                        if (d === 0) { close = i; break; }
+                    }
+                }
+                if (close === -1) break;
+                const inner = src.slice(open + 1, close);
+                pos = close + 1;
+
+                if (prelude.startsWith("@")) {
+                    const mm = prelude.match(/^@media\s+([^{};<>\\]+)$/i);
+                    if (mm && /^[a-zA-Z0-9\s(),.:_-]+$/.test(mm[1].trim())) {
+                        const sub = transformBlocks(inner);
+                        if (sub.length) out.push(`@media ${mm[1].trim()} {\n${sub.join("\n")}\n}`);
+                    }
+                    continue;
+                }
+
+                const scopedSel = rewriteSelList(prelude);
+                if (!scopedSel) continue;
+                const safeBody = inner
+                    .replace(/(?:display|visibility|pointer-events|content|behavior|-moz-binding)\s*:[^;{}]+;?/gi, "")
+                    .trim();
+                if (!safeBody) continue;
+                out.push(`${scopedSel} { ${safeBody} }`);
+            }
+            return out;
+        }
+
+        if (!cleaned.includes("{") && !cleaned.includes("}")) {
+            const safeDecls = cleaned.replace(/(?:display|visibility|pointer-events|content|behavior|-moz-binding)\s*:[^;{}]+;?/gi, "").trim();
+            return safeDecls ? `${scopeSelector} { ${safeDecls} }` : "";
+        }
+
+        return transformBlocks(cleaned).join("\n");
+    }
+
+    function applyCustomLauncherCss(config) {
+        const styleId = "ai-chatbot-custom-css-" + launcherScopeId;
+        let styleEl = document.getElementById(styleId);
+        const scopeSelector = `.ai-chatbot-button[data-ai-widget-launcher="${launcherScopeId}"]`;
+
+        if (!config || !config.custom_css_enabled || !config.custom_css) {
+            if (styleEl) styleEl.remove();
+            button.removeAttribute("data-custom-css");
+            return;
+        }
+
+        const scopedCss = scopeCustomLauncherCss(config.custom_css, scopeSelector);
+        if (!scopedCss) {
+            if (styleEl) styleEl.remove();
+            button.removeAttribute("data-custom-css");
+            return;
+        }
+
+        if (!styleEl) {
+            styleEl = document.createElement("style");
+            styleEl.id = styleId;
+            document.head.appendChild(styleEl);
+        }
+
+        // Append non-overridable accessibility & click invariants after customer rules
+        styleEl.textContent = scopedCss + `\n${scopeSelector} { pointer-events: auto !important; visibility: visible !important; }`;
+        button.setAttribute("data-custom-css", "1");
+    }
+
     function applyWidgetConfig(config) {
         if (!config || !config.success) return;
         widgetConfig = config;
 
         if (config.enabled === false) {
+            button.classList.add("ai-chatbot-hidden");
             button.style.display = "none";
             chatWindow.style.display = "none";
             proactiveBubble.style.display = "none";
+            applyCustomLauncherCss(null);
             return;
         }
+        button.classList.remove("ai-chatbot-hidden");
 
         resolveThemeVars(config);
 
         if (config.primary_color) {
-            button.style.backgroundColor = config.primary_color;
+            button.style.setProperty("--ai-btn-bg", config.primary_color);
             const header = chatWindow.querySelector(".ai-chatbot-header");
             if (header) header.style.backgroundColor = config.primary_color;
             if (sendButton) sendButton.style.backgroundColor = config.primary_color;
@@ -1188,14 +1310,14 @@
 
         if (config.launcher_text) {
             button.innerHTML = `<span style="display:inline-flex;align-items:center;">${launcherGraphicHtml}</span><span style="font-size:14px; font-weight:600; margin-left:8px;">${escapeHtml(config.launcher_text)}</span>`;
-            button.style.width = "auto";
-            button.style.borderRadius = "30px";
-            button.style.padding = "0 18px";
+            button.style.setProperty("--ai-btn-width", "auto");
+            button.style.setProperty("--ai-btn-radius", "30px");
+            button.style.setProperty("--ai-btn-padding", "0 18px");
         } else {
             button.innerHTML = launcherGraphicHtml;
-            button.style.width = "60px";
-            button.style.borderRadius = "50%";
-            button.style.padding = "0";
+            button.style.setProperty("--ai-btn-width", "60px");
+            button.style.setProperty("--ai-btn-radius", "50%");
+            button.style.setProperty("--ai-btn-padding", "0px");
         }
         if (hasLauncherImg) {
             const lImg = button.querySelector(".ai-chatbot-launcher-icon-img");
@@ -1228,6 +1350,7 @@
         }
 
         positionLauncherAndWindow(config);
+        applyCustomLauncherCss(config);
 
         // Handover bar (WhatsApp, Callback, Lead Form)
         if (handoverBar) {
