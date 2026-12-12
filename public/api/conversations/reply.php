@@ -6,10 +6,8 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
-use App\Security\CryptoService;
+use App\Services\Channels\ChannelPipelineService;
 use App\Services\SubscriptionEntitlementService;
-use App\Services\WhatsAppService;
-use App\Services\TelegramService;
 use App\Services\WebhookService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -55,7 +53,8 @@ try {
 
     // Verify conversation belongs to this organization
     $stmt = $pdo->prepare(
-        'SELECT c.id, c.bot_id, c.channel, c.external_chat_id, c.status, c.assigned_user_id, b.name as bot_name
+        'SELECT c.id, c.bot_id, c.channel, c.channel_integration_id, c.external_chat_id,
+                c.external_thread_id, c.subject, c.window_expires_at, c.channel_metadata, c.status, c.assigned_user_id, b.name as bot_name
          FROM conversations c
          INNER JOIN bots b ON b.id = c.bot_id
          WHERE c.id = ? AND b.organization_id = ? AND c.deleted_at IS NULL
@@ -97,48 +96,17 @@ try {
     );
     $updStmt->execute([$newStatus, $assignee, $conversationId]);
 
-    // Channel-specific delivery
+    // Channel-specific outbound delivery through shared ChannelPipelineService
     $channel = $convo['channel'] ?? 'website';
-    $deliveredExternal = false;
-
-    if ($channel === 'whatsapp' && !empty($convo['external_chat_id'])) {
-        $ciStmt = $pdo->prepare(
-            'SELECT credentials FROM channel_integrations
-             WHERE organization_id = ? AND bot_id = ? AND channel_type = "whatsapp" AND status = "active"
-             LIMIT 1'
-        );
-        $ciStmt->execute([$organizationId, (int)$convo['bot_id']]);
-        $ciCreds = json_decode((string) $ciStmt->fetchColumn(), true);
-        if (is_array($ciCreds)) {
-            $ciCreds = CryptoService::decryptFields($ciCreds, ['access_token', 'verify_token', 'app_secret']);
-        }
-        if ($ciCreds && !empty($ciCreds['phone_number_id']) && !empty($ciCreds['access_token'])) {
-            $deliveredExternal = WhatsAppService::sendMessage(
-                (string)$ciCreds['phone_number_id'],
-                (string)$ciCreds['access_token'],
-                (string)$convo['external_chat_id'],
-                $content
-            );
-        }
-    } elseif ($channel === 'telegram' && !empty($convo['external_chat_id'])) {
-        $ciStmt = $pdo->prepare(
-            'SELECT credentials FROM channel_integrations
-             WHERE organization_id = ? AND bot_id = ? AND channel_type = "telegram" AND status = "active"
-             LIMIT 1'
-        );
-        $ciStmt->execute([$organizationId, (int)$convo['bot_id']]);
-        $ciCreds = json_decode((string) $ciStmt->fetchColumn(), true);
-        if (is_array($ciCreds)) {
-            $ciCreds = CryptoService::decryptFields($ciCreds, ['bot_token', 'secret_token', 'verify_token']);
-        }
-        if ($ciCreds && !empty($ciCreds['bot_token'])) {
-            $deliveredExternal = TelegramService::sendMessage(
-                (string)$ciCreds['bot_token'],
-                (string)$convo['external_chat_id'],
-                $content
-            );
-        }
-    }
+    $dispatchResult = ChannelPipelineService::dispatchOutboundReply(
+        $pdo,
+        $organizationId,
+        $convo,
+        $content,
+        $messageId,
+        true
+    );
+    $deliveredExternal = !empty($dispatchResult['delivered']);
 
     // Dispatch webhook for message.sent
     WebhookService::dispatch('message.sent', [

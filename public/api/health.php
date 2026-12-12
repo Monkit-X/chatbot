@@ -128,6 +128,15 @@ if ($checks['database']['status'] === 'ok') {
     }
 }
 
+// 4B. Multi-Channel Queue & Worker Status
+if ($checks['database']['status'] === 'ok') {
+    try {
+        $checks['channel_queue'] = \App\Services\Channels\ChannelQueueService::getHealthStats($pdo);
+    } catch (Throwable) {
+        $checks['channel_queue'] = ['status' => 'unknown'];
+    }
+}
+
 // 5. Storage Directory Permissions
 $storagePath = __DIR__ . '/../../storage';
 $isWritable = is_writable($storagePath);

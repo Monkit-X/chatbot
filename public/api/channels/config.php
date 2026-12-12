@@ -5,8 +5,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
+use App\Config\Config;
 use App\Database\Database;
 use App\Security\CryptoService;
+use App\Services\Channels\ChannelIntegrationService;
+use App\Services\Channels\ChannelRegistry;
+use App\Services\SubscriptionEntitlementService;
 use App\Services\TelegramService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -23,61 +27,50 @@ try {
         SaaSAuth::requirePermission('channels.view');
 
         $stmt = $pdo->prepare(
-            'SELECT ci.id, ci.bot_id, ci.channel_type, ci.status, ci.credentials, ci.webhook_secret, ci.updated_at, b.name AS bot_name
+            'SELECT ci.id, ci.bot_id, ci.channel_type, ci.external_account_id, ci.external_account_name,
+                    ci.status, ci.auth_type, ci.credentials, ci.webhook_secret, ci.health_status,
+                    ci.last_error, ci.last_event_at, ci.updated_at, b.name AS bot_name
              FROM channel_integrations ci
              INNER JOIN bots b ON b.id = ci.bot_id
-             WHERE ci.organization_id = ?'
+             WHERE ci.organization_id = ?
+             ORDER BY ci.id ASC'
         );
         $stmt->execute([$organizationId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $configs = [];
+        $configList = [];
         foreach ($rows as $row) {
             $type = $row['channel_type'];
-            $creds = json_decode((string) $row['credentials'], true) ?: [];
-            $creds = CryptoService::decryptFields($creds, ['access_token', 'bot_token', 'verify_token', 'secret_token', 'app_secret']);
-
-            // Mask sensitive tokens (never expose raw secrets on GET)
-            if (!empty($creds['access_token'])) {
-                $creds['access_token_masked'] = CryptoService::maskSecret((string) $creds['access_token'], 6, 4);
-                $creds['has_access_token'] = true;
-                unset($creds['access_token']);
-            }
-            if (!empty($creds['bot_token'])) {
-                $creds['bot_token_masked'] = CryptoService::maskSecret((string) $creds['bot_token'], 8, 4);
-                $creds['has_bot_token'] = true;
-                unset($creds['bot_token']);
-            }
-            if (!empty($creds['verify_token'])) {
-                $creds['verify_token_masked'] = CryptoService::maskSecret((string) $creds['verify_token'], 4, 4);
-                $creds['has_verify_token'] = true;
-                unset($creds['verify_token']);
-            }
-            if (!empty($creds['secret_token'])) {
-                $creds['has_secret_token'] = true;
-                unset($creds['secret_token']);
-            }
-            if (!empty($creds['app_secret'])) {
-                $creds['has_app_secret'] = true;
-                unset($creds['app_secret']);
-            }
-
+            $creds = ChannelIntegrationService::maskCredentialsForApi($row);
             $rawWebhookSecret = (string) (CryptoService::decryptValue($row['webhook_secret'] ?? null) ?? '');
-            $configs[$type] = [
+            $entry = [
                 'id' => (int) $row['id'],
                 'bot_id' => (int) $row['bot_id'],
                 'bot_name' => $row['bot_name'],
+                'channel_type' => $type,
+                'external_account_id' => $row['external_account_id'],
+                'external_account_name' => $row['external_account_name'],
                 'status' => $row['status'],
+                'auth_type' => $row['auth_type'] ?? 'token',
+                'health_status' => $row['health_status'] ?? 'healthy',
+                'last_error' => $row['last_error'] ?? null,
+                'last_event_at' => $row['last_event_at'] ?? null,
                 'credentials' => $creds,
                 'has_webhook_secret' => ($rawWebhookSecret !== ''),
                 'webhook_secret_masked' => $rawWebhookSecret !== '' ? CryptoService::maskSecret($rawWebhookSecret, 4, 4) : null,
                 'updated_at' => $row['updated_at']
             ];
+            if (!isset($configs[$type])) {
+                $configs[$type] = $entry;
+            }
+            $configList[] = $entry;
         }
 
         echo json_encode([
             'success' => true,
-            'configurations' => $configs
+            'configurations' => $configs,
+            'integrations' => $configList
         ]);
         exit;
     }
@@ -94,11 +87,12 @@ try {
 
         $channelType = trim((string) ($input['channel_type'] ?? ''));
         $botId = (int) ($input['bot_id'] ?? 0);
+        $integrationId = isset($input['integration_id']) ? (int) $input['integration_id'] : 0;
         $credentials = (array) ($input['credentials'] ?? []);
 
-        if (!in_array($channelType, ['whatsapp', 'telegram'], true)) {
+        if (!ChannelRegistry::isSupported($channelType)) {
             http_response_code(422);
-            echo json_encode(['success' => false, 'error' => 'Unsupported channel type. Supported: whatsapp, telegram']);
+            echo json_encode(['success' => false, 'error' => 'Unsupported channel type. Supported: whatsapp, telegram, instagram, messenger']);
             exit;
         }
 
@@ -110,7 +104,56 @@ try {
 
         SaaSAuth::requireBotAccess($botId);
 
-        // Validation per channel
+        $existingForCheck = ChannelIntegrationService::findForOrganization($pdo, $organizationId, $channelType, null, $integrationId > 0 ? $integrationId : null);
+        SubscriptionEntitlementService::enforceExternalChannelLimit(
+            $pdo,
+            $organizationId,
+            $channelType,
+            $existingForCheck ? (int) $existingForCheck['id'] : null
+        );
+
+        // Instagram Direct, Facebook Messenger, Gmail Direct, and Microsoft 365 require OAuth for initial credential issuance; POST here only allows bot reassignment on an existing OAuth row
+        if ($channelType === 'instagram' || $channelType === 'messenger' || $channelType === 'email_gmail' || $channelType === 'email_microsoft') {
+            $label = match ($channelType) {
+                'messenger' => 'Facebook Messenger',
+                'email_gmail' => 'Gmail AI Assistant',
+                'email_microsoft' => 'Microsoft 365 Email AI',
+                default => 'Instagram Direct',
+            };
+            $oauthPath = match ($channelType) {
+                'email_gmail' => '/api/channels/email/gmail/oauth_start.php',
+                'email_microsoft' => '/api/channels/email/microsoft/oauth_start.php',
+                default => '/api/channels/oauth/start.php',
+            };
+            if (!$existingForCheck) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'error' => "{$label} must be connected via OAuth ({$oauthPath})."]);
+                exit;
+            }
+            $pdo->prepare('UPDATE channel_integrations SET bot_id = ?, updated_at = NOW() WHERE id = ? AND organization_id = ?')
+                ->execute([$botId, (int) $existingForCheck['id'], $organizationId]);
+            if ($channelType === 'email_gmail' || $channelType === 'email_microsoft') {
+                $pdo->prepare('UPDATE channel_email_mailboxes SET bot_id = ?, updated_at = CURRENT_TIMESTAMP WHERE channel_integration_id = ? AND organization_id = ?')
+                    ->execute([$botId, (int) $existingForCheck['id'], $organizationId]);
+            }
+            echo json_encode([
+                'success' => true,
+                'message' => "{$label} agent binding updated successfully.",
+                'integration_id' => (int) $existingForCheck['id'],
+                'channel_type' => $channelType,
+                'status' => $existingForCheck['status']
+            ]);
+            exit;
+        }
+
+        $externalAccountId = null;
+        $rawWebhookSecret = null;
+        $preserveExistingSecret = false;
+        $requestedWebhookUrl = trim((string) ($input['webhook_url'] ?? ($credentials['webhook_url'] ?? '')));
+        unset($credentials['webhook_url']);
+        $tgWebhookUrl = '';
+        $tgBotToken = '';
+        $tgEffectiveSecret = '';
         if ($channelType === 'whatsapp') {
             $phoneId = trim((string) ($credentials['phone_number_id'] ?? ''));
             $token = trim((string) ($credentials['access_token'] ?? ''));
@@ -126,35 +169,132 @@ try {
                 $verifyToken = bin2hex(random_bytes(16));
                 $credentials['verify_token'] = $verifyToken;
             }
+            $externalAccountId = $phoneId;
+            $rawWebhookSecret = $verifyToken;
         } elseif ($channelType === 'telegram') {
-            $botToken = trim((string) ($credentials['bot_token'] ?? ''));
-            if ($botToken === '') {
+            $hasBotTokenKey = array_key_exists('bot_token', $credentials);
+            $botToken = $hasBotTokenKey ? trim((string) $credentials['bot_token']) : '';
+            $existingCreds = ($existingForCheck && is_array($existingForCheck['credentials_decrypted'] ?? null))
+                ? $existingForCheck['credentials_decrypted']
+                : [];
+            $existingBotToken = trim((string) ($existingCreds['bot_token'] ?? ''));
+
+            if ($hasBotTokenKey && $botToken === '') {
                 http_response_code(422);
                 echo json_encode(['success' => false, 'error' => 'Telegram Bot Token is required.']);
                 exit;
             }
+
+            if ($botToken === '') {
+                if ($existingBotToken === '') {
+                    http_response_code(422);
+                    echo json_encode(['success' => false, 'error' => 'Telegram Bot Token is required.']);
+                    exit;
+                }
+                // Preserve existing encrypted credentials when updating agent binding / settings without rotating token
+                $credentials = array_merge($existingCreds, array_filter($credentials, static function ($v): bool {
+                    return $v !== null && $v !== '';
+                }));
+                $credentials['bot_token'] = $existingBotToken;
+                $botToken = $existingBotToken;
+                $preserveExistingSecret = true;
+            }
+
+            $externalAccountId = 'tg_hash_' . substr(hash('sha256', $botToken), 0, 24);
+            $tgBotToken = $botToken;
+
+            if ($requestedWebhookUrl !== '') {
+                $scheme = strtolower((string) parse_url($requestedWebhookUrl, PHP_URL_SCHEME));
+                if (!filter_var($requestedWebhookUrl, FILTER_VALIDATE_URL) || !in_array($scheme, ['http', 'https'], true)) {
+                    http_response_code(422);
+                    echo json_encode(['success' => false, 'error' => 'Invalid Telegram webhook URL.']);
+                    exit;
+                }
+                $tgWebhookUrl = $requestedWebhookUrl;
+            } else {
+                $appUrl = trim((string) Config::get('APP_URL', ''));
+                if ($appUrl !== '' && str_starts_with(strtolower($appUrl), 'https://')) {
+                    $tgWebhookUrl = rtrim($appUrl, '/') . '/api/channels/telegram/webhook.php';
+                } else {
+                    $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8080';
+                    $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
+                    $tgWebhookUrl = "{$proto}://{$host}/api/channels/telegram/webhook.php";
+                }
+            }
+
+            if ($preserveExistingSecret && ($existingForCheck['webhook_secret_decrypted'] ?? '') !== '') {
+                $rawWebhookSecret = null; // Preserve existing webhook_secret via COALESCE in saveIntegration()
+                $tgEffectiveSecret = trim((string) ($credentials['secret_token'] ?? ($existingForCheck['webhook_secret_decrypted'] ?? '')));
+            } else {
+                $rawWebhookSecret = (string) ($credentials['verify_token'] ?? bin2hex(random_bytes(16)));
+                $tgEffectiveSecret = trim((string) ($credentials['secret_token'] ?? $rawWebhookSecret));
+            }
+        } else {
+            $rawWebhookSecret = (string) ($credentials['verify_token'] ?? bin2hex(random_bytes(16)));
         }
 
-        $rawWebhookSecret = (string) ($credentials['verify_token'] ?? bin2hex(random_bytes(16)));
-        $encryptedCreds = CryptoService::encryptFields($credentials, ['access_token', 'bot_token', 'verify_token', 'secret_token', 'app_secret']);
-        $credsJson = json_encode($encryptedCreds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $webhookSecret = CryptoService::encryptForStorage($rawWebhookSecret);
+        try {
+            $savedId = ChannelIntegrationService::saveIntegration(
+                $pdo,
+                $organizationId,
+                $botId,
+                $channelType,
+                $credentials,
+                $rawWebhookSecret,
+                [
+                    'integration_id' => $integrationId,
+                    'external_account_id' => $externalAccountId,
+                    'auth_type' => 'token',
+                    'status' => 'active',
+                    'single_per_channel_compat' => $integrationId <= 0,
+                ]
+            );
+        } catch (\RuntimeException $re) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'error' => $re->getMessage()]);
+            exit;
+        }
 
-        $stmt = $pdo->prepare(
-            'INSERT INTO channel_integrations (organization_id, bot_id, channel_type, status, credentials, webhook_secret)
-             VALUES (?, ?, ?, "active", ?, ?)
-             ON DUPLICATE KEY UPDATE
-                 bot_id = VALUES(bot_id),
-                 status = "active",
-                 credentials = VALUES(credentials),
-                 webhook_secret = VALUES(webhook_secret),
-                 updated_at = NOW()'
-        );
-        $stmt->execute([$organizationId, $botId, $channelType, $credsJson, $webhookSecret]);
+        if ($channelType === 'telegram') {
+            $webhookResult = TelegramService::setWebhookDetailed(
+                $tgBotToken,
+                $tgWebhookUrl,
+                $tgEffectiveSecret !== '' ? $tgEffectiveSecret : null
+            );
+            if (empty($webhookResult['ok'])) {
+                $safeDesc = trim((string) ($webhookResult['description'] ?? 'Unknown Telegram API error.'));
+                $errMsg = 'Telegram credentials were saved, but automatic webhook registration failed: ' . $safeDesc;
+                ChannelIntegrationService::markHealth($pdo, $savedId, 'error', $errMsg);
+                http_response_code(422);
+                echo json_encode([
+                    'success' => false,
+                    'error' => $errMsg,
+                    'integration_id' => $savedId,
+                    'channel_type' => 'telegram',
+                    'webhook_registered' => false,
+                    'webhook_url' => $tgWebhookUrl,
+                ]);
+                exit;
+            }
+
+            ChannelIntegrationService::markHealth($pdo, $savedId, 'healthy', null);
+            echo json_encode([
+                'success' => true,
+                'message' => 'Telegram integration configured and webhook registered successfully.',
+                'integration_id' => $savedId,
+                'channel_type' => 'telegram',
+                'status' => 'active',
+                'webhook_registered' => true,
+                'webhook_url' => $tgWebhookUrl,
+            ]);
+            exit;
+        }
 
         echo json_encode([
             'success' => true,
             'message' => ucfirst($channelType) . ' integration configured successfully.',
+            'integration_id' => $savedId,
             'channel_type' => $channelType,
             'status' => 'active'
         ]);
@@ -171,17 +311,25 @@ try {
         }
         SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? null));
         $channelType = trim((string) ($input['channel_type'] ?? ($_GET['channel_type'] ?? '')));
+        $integrationId = isset($input['integration_id']) ? (int) $input['integration_id'] : 0;
 
-        if (!in_array($channelType, ['whatsapp', 'telegram'], true)) {
+        if (!ChannelRegistry::isSupported($channelType)) {
             http_response_code(422);
             echo json_encode(['success' => false, 'error' => 'Invalid channel type.']);
             exit;
         }
 
-        $stmt = $pdo->prepare(
-            'DELETE FROM channel_integrations WHERE organization_id = ? AND channel_type = ?'
-        );
-        $stmt->execute([$organizationId, $channelType]);
+        if ($integrationId > 0) {
+            $stmt = $pdo->prepare(
+                'DELETE FROM channel_integrations WHERE id = ? AND organization_id = ? AND channel_type = ?'
+            );
+            $stmt->execute([$integrationId, $organizationId, $channelType]);
+        } else {
+            $stmt = $pdo->prepare(
+                'DELETE FROM channel_integrations WHERE organization_id = ? AND channel_type = ?'
+            );
+            $stmt->execute([$organizationId, $channelType]);
+        }
 
         echo json_encode([
             'success' => true,

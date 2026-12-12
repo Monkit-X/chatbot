@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Services\Channels\ChannelIntegrationService;
+use App\Services\SubscriptionEntitlementService;
 
 SaaSAuth::requireLogin();
 SaaSAuth::requireOperationalSubscription();
@@ -59,15 +61,73 @@ try {
     }
 
     // 2. Fetch active omnichannel integrations
-    $ciStmt = $db->prepare('SELECT channel_type, status, bot_id, updated_at FROM channel_integrations WHERE organization_id = :org_id');
+    $ciStmt = $db->prepare('SELECT id, channel_type, external_account_id, external_account_name, health_status, last_error, last_event_at, status, bot_id, updated_at FROM channel_integrations WHERE organization_id = :org_id');
     $ciStmt->execute([':org_id' => $organizationId]);
     $integrationsMap = [];
     while ($r = $ciStmt->fetch(PDO::FETCH_ASSOC)) {
         $integrationsMap[$r['channel_type']] = $r;
     }
 
+    // Per-channel conversation stats (isolated strictly to organization bots)
+    $chConvStmt = $db->prepare(
+        'SELECT c.channel, COUNT(c.id) AS total_convs, MAX(c.updated_at) AS last_at
+         FROM conversations c
+         INNER JOIN bots b ON b.id = c.bot_id
+         WHERE b.organization_id = :org_id AND c.deleted_at IS NULL
+         GROUP BY c.channel'
+    );
+    $chConvStmt->execute([':org_id' => $organizationId]);
+    $channelConvStats = [];
+    while ($cr = $chConvStmt->fetch(PDO::FETCH_ASSOC)) {
+        $channelConvStats[strtolower((string) $cr['channel'])] = [
+            'count' => (int) $cr['total_convs'],
+            'last_at' => $cr['last_at'],
+        ];
+    }
+
+    $extEntitlement = SubscriptionEntitlementService::getExternalChannelEntitlement($db, $organizationId);
+    $waEnt = SubscriptionEntitlementService::getExternalChannelEntitlement($db, $organizationId, 'whatsapp', isset($integrationsMap['whatsapp']) ? (int) $integrationsMap['whatsapp']['id'] : null);
+    $tgEnt = SubscriptionEntitlementService::getExternalChannelEntitlement($db, $organizationId, 'telegram', isset($integrationsMap['telegram']) ? (int) $integrationsMap['telegram']['id'] : null);
+    $igEnt = SubscriptionEntitlementService::getExternalChannelEntitlement($db, $organizationId, 'instagram', isset($integrationsMap['instagram']) ? (int) $integrationsMap['instagram']['id'] : null);
+    $fbEnt = SubscriptionEntitlementService::getExternalChannelEntitlement($db, $organizationId, 'messenger', isset($integrationsMap['messenger']) ? (int) $integrationsMap['messenger']['id'] : null);
+    $gmEnt = SubscriptionEntitlementService::getExternalChannelEntitlement($db, $organizationId, 'email_gmail', isset($integrationsMap['email_gmail']) ? (int) $integrationsMap['email_gmail']['id'] : null);
+    $msEnt = SubscriptionEntitlementService::getExternalChannelEntitlement($db, $organizationId, 'email_microsoft', isset($integrationsMap['email_microsoft']) ? (int) $integrationsMap['email_microsoft']['id'] : null);
+
     $waActive = isset($integrationsMap['whatsapp']) && $integrationsMap['whatsapp']['status'] === 'active';
     $tgActive = isset($integrationsMap['telegram']) && $integrationsMap['telegram']['status'] === 'active';
+    $igRow = $integrationsMap['instagram'] ?? null;
+    $igActive = $igRow && $igRow['status'] === 'active';
+    $igHealth = $igRow ? (string) ($igRow['health_status'] ?? 'healthy') : 'healthy';
+    $igReconnect = $igActive && in_array($igHealth, ['token_expired', 'error'], true);
+
+    $fbRow = $integrationsMap['messenger'] ?? null;
+    $fbActive = $fbRow && $fbRow['status'] === 'active';
+    $fbHealth = $fbRow ? (string) ($fbRow['health_status'] ?? 'healthy') : 'healthy';
+    $fbReconnect = $fbActive && in_array($fbHealth, ['token_expired', 'error'], true);
+
+    $gmRow = $integrationsMap['email_gmail'] ?? null;
+    $gmActive = $gmRow && $gmRow['status'] === 'active';
+    $gmHealth = $gmRow ? (string) ($gmRow['health_status'] ?? 'healthy') : 'healthy';
+    $gmReconnect = $gmActive && in_array($gmHealth, ['token_expired', 'error'], true);
+    $gmMailbox = null;
+    if ($gmRow) {
+        $mbStmt = $db->prepare('SELECT mailbox_email, watch_expires_at, last_sync_at FROM channel_email_mailboxes WHERE channel_integration_id = :int_id AND organization_id = :org_id LIMIT 1');
+        $mbStmt->execute([':int_id' => (int) $gmRow['id'], ':org_id' => $organizationId]);
+        $gmMailbox = $mbStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    $msRow = $integrationsMap['email_microsoft'] ?? null;
+    $msActive = $msRow && $msRow['status'] === 'active';
+    $msHealth = $msRow ? (string) ($msRow['health_status'] ?? 'healthy') : 'healthy';
+    $msReconnect = $msActive && in_array($msHealth, ['token_expired', 'error'], true);
+    $msMailbox = null;
+    if ($msRow) {
+        $msMbStmt = $db->prepare('SELECT mailbox_email, subscription_expires_at, last_sync_at FROM channel_email_mailboxes WHERE channel_integration_id = :int_id AND organization_id = :org_id LIMIT 1');
+        $msMbStmt->execute([':int_id' => (int) $msRow['id'], ':org_id' => $organizationId]);
+        $msMailbox = $msMbStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    $activeChannelsCount = ($hasActiveBot ? 1 : 0) + ($waActive ? 1 : 0) + ($tgActive ? 1 : 0) + ($igActive ? 1 : 0) + ($fbActive ? 1 : 0) + ($gmActive ? 1 : 0) + ($msActive ? 1 : 0);
 
     $channels = [
         [
@@ -79,7 +139,7 @@ try {
             'is_supported' => true,
             'is_connected' => $hasActiveBot,
             'configured_agents_count' => (int)$stats['total_bots'],
-            'total_conversations' => (int)$stats['total_conversations'],
+            'total_conversations' => $channelConvStats['website']['count'] ?? (int)$stats['total_conversations'],
             'total_leads' => (int)$stats['total_leads'],
             'last_activity_at' => $stats['last_conversation_at'],
             'icon' => 'globe',
@@ -94,10 +154,12 @@ try {
             'status' => $waActive ? 'active' : 'setup_required',
             'is_supported' => true,
             'is_connected' => $waActive,
+            'entitled' => !empty($waEnt['allowed']),
+            'entitlement_reason' => $waEnt['reason'] ?? null,
             'configured_agents_count' => $waActive ? 1 : 0,
-            'total_conversations' => 0,
+            'total_conversations' => $channelConvStats['whatsapp']['count'] ?? 0,
             'total_leads' => 0,
-            'last_activity_at' => $waActive ? $integrationsMap['whatsapp']['updated_at'] : null,
+            'last_activity_at' => $waActive ? ($channelConvStats['whatsapp']['last_at'] ?? $integrationsMap['whatsapp']['updated_at']) : null,
             'icon' => 'whatsapp',
             'description' => 'Deploy your AI assistant to official WhatsApp Business accounts via the Meta Cloud API for high-conversion messaging.',
             'action_label' => $waActive ? 'Manage WhatsApp' : 'Connect WhatsApp'
@@ -107,32 +169,42 @@ try {
             'name' => 'Instagram Direct',
             'type' => 'instagram',
             'category' => 'Social Media',
-            'status' => 'coming_soon',
-            'is_supported' => false,
-            'is_connected' => false,
-            'configured_agents_count' => 0,
-            'total_conversations' => 0,
+            'status' => $igReconnect ? 'error' : ($igActive ? 'active' : 'setup_required'),
+            'health_status' => $igHealth,
+            'reconnect_required' => $igReconnect,
+            'external_account_name' => $igRow['external_account_name'] ?? null,
+            'is_supported' => true,
+            'is_connected' => $igActive,
+            'entitled' => !empty($igEnt['allowed']),
+            'entitlement_reason' => $igEnt['reason'] ?? null,
+            'configured_agents_count' => $igActive ? 1 : 0,
+            'total_conversations' => $channelConvStats['instagram']['count'] ?? 0,
             'total_leads' => 0,
-            'last_activity_at' => null,
+            'last_activity_at' => $igActive ? ($igRow['last_event_at'] ?? ($channelConvStats['instagram']['last_at'] ?? $igRow['updated_at'])) : null,
             'icon' => 'instagram',
-            'description' => 'Automate replies to direct messages, story mentions, and product inquiries on your brand Instagram profile.',
-            'action_label' => 'Coming Soon'
+            'description' => 'Connect your Instagram Professional account via Meta Facebook Login to answer customer direct messages with AI and human handover.',
+            'action_label' => $igReconnect ? 'Reconnect Instagram' : ($igActive ? 'Manage Instagram' : 'Connect Instagram')
         ],
         [
             'id' => 'messenger',
             'name' => 'Facebook Messenger',
             'type' => 'messenger',
             'category' => 'Social Media',
-            'status' => 'coming_soon',
-            'is_supported' => false,
-            'is_connected' => false,
-            'configured_agents_count' => 0,
-            'total_conversations' => 0,
+            'status' => $fbReconnect ? 'error' : ($fbActive ? 'active' : 'setup_required'),
+            'health_status' => $fbHealth,
+            'reconnect_required' => $fbReconnect,
+            'external_account_name' => $fbRow['external_account_name'] ?? null,
+            'is_supported' => true,
+            'is_connected' => $fbActive,
+            'entitled' => !empty($fbEnt['allowed']),
+            'entitlement_reason' => $fbEnt['reason'] ?? null,
+            'configured_agents_count' => $fbActive ? 1 : 0,
+            'total_conversations' => $channelConvStats['messenger']['count'] ?? 0,
             'total_leads' => 0,
-            'last_activity_at' => null,
+            'last_activity_at' => $fbActive ? ($fbRow['last_event_at'] ?? ($channelConvStats['messenger']['last_at'] ?? $fbRow['updated_at'])) : null,
             'icon' => 'messenger',
-            'description' => 'Engage Facebook Page visitors around the clock with instant responses and interactive lead capture.',
-            'action_label' => 'Coming Soon'
+            'description' => 'Connect a Facebook Page via Meta OAuth to answer Messenger inquiries automatically with AI and human handover.',
+            'action_label' => $fbReconnect ? 'Reconnect Page' : ($fbActive ? 'Manage Messenger' : 'Connect Messenger')
         ],
         [
             'id' => 'telegram',
@@ -142,10 +214,12 @@ try {
             'status' => $tgActive ? 'active' : 'setup_required',
             'is_supported' => true,
             'is_connected' => $tgActive,
+            'entitled' => !empty($tgEnt['allowed']),
+            'entitlement_reason' => $tgEnt['reason'] ?? null,
             'configured_agents_count' => $tgActive ? 1 : 0,
-            'total_conversations' => 0,
+            'total_conversations' => $channelConvStats['telegram']['count'] ?? 0,
             'total_leads' => 0,
-            'last_activity_at' => $tgActive ? $integrationsMap['telegram']['updated_at'] : null,
+            'last_activity_at' => $tgActive ? ($channelConvStats['telegram']['last_at'] ?? $integrationsMap['telegram']['updated_at']) : null,
             'icon' => 'telegram',
             'description' => 'Connect a Telegram bot token to provide support in group chats and private customer direct messages.',
             'action_label' => $tgActive ? 'Manage Telegram' : 'Connect Telegram'
@@ -167,29 +241,62 @@ try {
             'action_label' => 'Coming Soon'
         ],
         [
-            'id' => 'email',
-            'name' => 'Email AI Assistant',
-            'type' => 'email',
+            'id' => 'email_gmail',
+            'name' => 'Gmail AI Assistant',
+            'type' => 'email_gmail',
             'category' => 'Email & Ticketing',
-            'status' => 'coming_soon',
-            'is_supported' => false,
-            'is_connected' => false,
-            'configured_agents_count' => 0,
-            'total_conversations' => 0,
+            'status' => $gmReconnect ? 'error' : ($gmActive ? 'active' : 'setup_required'),
+            'health_status' => $gmHealth,
+            'reconnect_required' => $gmReconnect,
+            'external_account_name' => $gmMailbox['mailbox_email'] ?? ($gmRow['external_account_name'] ?? null),
+            'mailbox_email' => $gmMailbox['mailbox_email'] ?? ($gmRow['external_account_name'] ?? null),
+            'watch_expires_at' => $gmMailbox['watch_expires_at'] ?? null,
+            'last_sync_at' => $gmMailbox['last_sync_at'] ?? null,
+            'is_supported' => true,
+            'is_connected' => $gmActive,
+            'entitled' => !empty($gmEnt['allowed']),
+            'entitlement_reason' => $gmEnt['reason'] ?? null,
+            'configured_agents_count' => $gmActive ? 1 : 0,
+            'total_conversations' => $channelConvStats['email_gmail']['count'] ?? 0,
             'total_leads' => 0,
-            'last_activity_at' => null,
+            'last_activity_at' => $gmActive ? ($gmRow['last_event_at'] ?? ($gmMailbox['last_sync_at'] ?? ($channelConvStats['email_gmail']['last_at'] ?? $gmRow['updated_at']))) : null,
             'icon' => 'mail',
-            'description' => 'Automatically draft and respond to inbound customer support emails with AI-assisted answers.',
-            'action_label' => 'Coming Soon'
+            'description' => 'Connect your Gmail mailbox directly via Google OAuth to auto-reply to support emails in their original threads.',
+            'action_label' => $gmReconnect ? 'Reconnect Gmail' : ($gmActive ? 'Manage Gmail' : 'Connect Gmail')
+        ],
+        [
+            'id' => 'email_microsoft',
+            'name' => 'Microsoft 365 Email AI',
+            'type' => 'email_microsoft',
+            'category' => 'Email & Ticketing',
+            'status' => $msReconnect ? 'error' : ($msActive ? 'active' : 'setup_required'),
+            'health_status' => $msHealth,
+            'reconnect_required' => $msReconnect,
+            'external_account_name' => $msMailbox['mailbox_email'] ?? ($msRow['external_account_name'] ?? null),
+            'mailbox_email' => $msMailbox['mailbox_email'] ?? ($msRow['external_account_name'] ?? null),
+            'subscription_expires_at' => $msMailbox['subscription_expires_at'] ?? null,
+            'last_sync_at' => $msMailbox['last_sync_at'] ?? null,
+            'is_supported' => true,
+            'is_connected' => $msActive,
+            'entitled' => !empty($msEnt['allowed']),
+            'entitlement_reason' => $msEnt['reason'] ?? null,
+            'configured_agents_count' => $msActive ? 1 : 0,
+            'total_conversations' => $channelConvStats['email_microsoft']['count'] ?? 0,
+            'total_leads' => 0,
+            'last_activity_at' => $msActive ? ($msRow['last_event_at'] ?? ($msMailbox['last_sync_at'] ?? ($channelConvStats['email_microsoft']['last_at'] ?? $msRow['updated_at']))) : null,
+            'icon' => 'mail',
+            'description' => 'Connect Microsoft 365 / Outlook mailboxes directly via Entra OAuth for threaded AI customer support.',
+            'action_label' => $msReconnect ? 'Reconnect Microsoft 365' : ($msActive ? 'Manage Microsoft 365' : 'Connect Microsoft 365')
         ]
     ];
 
     echo json_encode([
         'success' => true,
         'organization_id' => $organizationId,
+        'entitlement' => $extEntitlement,
         'summary' => [
             'total_channels' => count($channels),
-            'active_channels' => $hasActiveBot ? 1 : 0,
+            'active_channels' => $activeChannelsCount,
             'total_conversations' => (int)$stats['total_conversations'],
             'total_leads' => (int)$stats['total_leads'],
             'last_activity_at' => $stats['last_conversation_at']

@@ -10,7 +10,9 @@
 
 const http = require('http');
 
-const BASE_URL = 'http://127.0.0.1:8080';
+const BASE_URL = process.env.TEST_BASE_URL || 'http://127.0.0.1:8080';
+const TEST_EMAIL = process.env.OMNICHANNEL_TEST_EMAIL || '';
+const TEST_PASSWORD = process.env.OMNICHANNEL_TEST_PASSWORD || '';
 
 function request(path, options = {}) {
     return new Promise((resolve, reject) => {
@@ -78,28 +80,41 @@ async function runTests() {
         }
     }
 
-    // 1. Login as Tenant Owner
+    // 1. Login as Tenant Owner (environment-provided dedicated test credentials)
     console.log('[1/6] Authenticating as Tenant Owner...');
+    if (!TEST_EMAIL || !TEST_PASSWORD) {
+        throw new Error('OMNICHANNEL_TEST_EMAIL and OMNICHANNEL_TEST_PASSWORD environment variables are required.');
+    }
+
     const loginRes = await request('/api/auth/login.php', {
         method: 'POST',
         body: {
-            email: 'monkitx@gmail.com',
-            password: 'Password123!'
+            email: TEST_EMAIL,
+            password: TEST_PASSWORD
         }
     });
 
     const saasCookie = extractCookie(loginRes, 'monkitx_saas_session') || extractCookie(loginRes, 'PHPSESSID');
     assert('Tenant Login Successful', loginRes.statusCode === 200 && saasCookie !== null);
 
+    let csrfToken = '';
+    if (saasCookie) {
+        const sessRes = await request('/api/auth/session.php', {
+            headers: { 'Cookie': saasCookie }
+        });
+        csrfToken = sessRes.json?.csrf_token || '';
+    }
+
     const authHeaders = {
-        'Cookie': saasCookie
+        'Cookie': saasCookie || '',
+        'X-CSRF-Token': csrfToken
     };
 
     // 2. Fetch Active Agents to get a valid bot_id
     console.log('\n[2/6] Fetching Available AI Agents...');
     const agentsRes = await request('/api/agents/', { headers: authHeaders });
     assert('Fetched AI Agents successfully', agentsRes.statusCode === 200 && agentsRes.json?.success === true);
-    const botId = agentsRes.json?.data?.[0]?.id || 1;
+    const botId = agentsRes.json?.agents?.[0]?.id || agentsRes.json?.bots?.[0]?.id || agentsRes.json?.data?.[0]?.id || 0;
     console.log(`       Using Bot ID: ${botId}`);
 
     // 3. Channels Overview contains supported channels
@@ -139,7 +154,7 @@ async function runTests() {
             channel_type: 'telegram',
             bot_id: botId,
             credentials: {
-                bot_token: '123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ'
+                bot_token: 'mock_123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ'
             }
         }
     });

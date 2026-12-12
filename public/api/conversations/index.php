@@ -97,6 +97,8 @@ try {
             $whereConditions[] = "(c.channel = 'whatsapp' OR lead_sub.source_str LIKE '%whatsapp%')";
         } elseif ($channel === 'telegram') {
             $whereConditions[] = "(c.channel = 'telegram' OR lead_sub.source_str LIKE '%telegram%')";
+        } elseif ($channel === 'messenger' || $channel === 'facebook') {
+            $whereConditions[] = "(c.channel = 'messenger' OR lead_sub.source_str LIKE '%facebook%' OR lead_sub.source_str LIKE '%messenger%')";
         } else {
             $whereConditions[] = "(c.channel = :channel_param OR lead_sub.source_str LIKE :channel_param_like)";
             $params[':channel_param'] = $channel;
@@ -170,10 +172,13 @@ try {
             CASE
                 WHEN c.channel = 'whatsapp' THEN 'WhatsApp'
                 WHEN c.channel = 'telegram' THEN 'Telegram'
+                WHEN c.channel = 'instagram' THEN 'Instagram'
+                WHEN c.channel = 'messenger' THEN 'Facebook Messenger'
                 WHEN c.channel = 'website' THEN 'Website Chat'
                 ELSE COALESCE(lead_sub.channel_formatted, 'Website Chat')
             END AS channel,
             c.channel AS channel_type,
+            c.window_expires_at,
             c.created_at,
             c.updated_at,
             COUNT(m.id) AS message_count,
@@ -254,6 +259,7 @@ try {
             lead_sub.lead_score,
             lead_sub.status,
             lead_sub.channel_formatted,
+            c.window_expires_at,
             c.created_at,
             c.updated_at
         ORDER BY {$orderBySql}

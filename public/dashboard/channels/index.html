@@ -907,6 +907,182 @@
                     </div>
                 </div>
 
+                <!-- Instagram Direct fields -->
+                <div id="instagramFields" style="display:none;">
+                    <div id="igEntitlementNotice" style="display:none; margin-bottom:14px; padding:10px 12px; border-radius:8px; background:#fef3c7; border:1px solid #fcd34d; color:#92400e; font-size:12px;">
+                        <div id="igEntitlementNoticeText"></div>
+                        <a href="/dashboard/billing/" style="display:inline-block; margin-top:6px; font-weight:600; color:#92400e; text-decoration:underline;">Upgrade Plan &rarr;</a>
+                    </div>
+
+                    <div id="igConnectedSummary" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                            <strong id="igAccountHandle" style="font-size:13px; color:#0f172a;">@instagram</strong>
+                            <span id="igHealthBadge" style="padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600;">Healthy</span>
+                        </div>
+                        <div style="color:#475569; margin-bottom:4px;">Linked Page: <strong id="igPageName">-</strong></div>
+                        <div style="color:#475569; margin-bottom:4px;">Webhook Status: <strong id="igWebhookReadinessText">Setup Required</strong></div>
+                        <div style="color:#475569; margin-bottom:4px;">Last Activity: <span id="igLastActivity">Never</span></div>
+                        <div id="igWebhookSetupHint" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d;"></div>
+                        <div id="igLastErrorBox" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef2f2; color:#991b1b; border:1px solid #fecaca;"></div>
+                    </div>
+
+                    <div id="igAccountPickerBox" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #cbd5e1;">
+                        <label style="display:block; font-weight:600; margin-bottom:8px; font-size:13px; color:#374151;">Select Instagram Business Account to Connect *</label>
+                        <div id="igAccountPickerList" style="display:flex; flex-direction:column; gap:8px;"></div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+                        <button type="button" id="igOAuthConnectBtn" class="primary-button" style="flex:1; justify-content:center;">
+                            Connect Instagram via Meta
+                        </button>
+                        <button type="button" id="igCheckHealthBtn" class="secondary-button" style="display:none;">
+                            Check Connection
+                        </button>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Meta Instagram Webhook URL</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="igWebhookUrl" class="channels-input" readonly style="flex:1; background:#f9fafb; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:12px; font-family:monospace;">
+                            <button type="button" id="copyIgWebhookBtn" class="secondary-button" style="padding:6px 12px; font-size:12px;">Copy</button>
+                        </div>
+                        <small style="color:#6b7280; font-size:11px;">Uses Meta Unified Facebook Login (Graph API v25.0). Configure this Callback URL under Meta App Dashboard &rarr; Webhooks &rarr; <strong>Instagram</strong> (<code>messages</code> field). Replies enforce Meta's 24-hour messaging window.</small>
+                    </div>
+                </div>
+
+                <!-- Facebook Messenger fields -->
+                <div id="messengerFields" style="display:none;">
+                    <div id="fbEntitlementNotice" style="display:none; margin-bottom:14px; padding:10px 12px; border-radius:8px; background:#fef3c7; border:1px solid #fcd34d; color:#92400e; font-size:12px;">
+                        <div id="fbEntitlementNoticeText"></div>
+                        <a href="/dashboard/billing/" style="display:inline-block; margin-top:6px; font-weight:600; color:#92400e; text-decoration:underline;">Upgrade Plan &rarr;</a>
+                    </div>
+
+                    <div id="fbConnectedSummary" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                            <strong id="fbPageName" style="font-size:13px; color:#0f172a;">Facebook Page</strong>
+                            <span id="fbHealthBadge" style="padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600;">Healthy</span>
+                        </div>
+                        <div style="color:#475569; margin-bottom:4px;">OAuth Status: <strong id="fbOAuthStatusText">-</strong> &middot; Page Sub: <strong id="fbPageSubscribedText">-</strong></div>
+                        <div style="color:#475569; margin-bottom:4px;">Webhook Status: <strong id="fbWebhookReadinessText">Setup Required</strong></div>
+                        <div style="color:#475569; margin-bottom:4px;">Last Activity: <span id="fbLastActivity">Never</span></div>
+                        <div id="fbWebhookSetupHint" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d;"></div>
+                        <div id="fbLastErrorBox" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef2f2; color:#991b1b; border:1px solid #fecaca;"></div>
+                    </div>
+
+                    <div id="fbPagePickerBox" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #cbd5e1;">
+                        <label style="display:block; font-weight:600; margin-bottom:8px; font-size:13px; color:#374151;">Select Facebook Page to Connect *</label>
+                        <div id="fbPagePickerList" style="display:flex; flex-direction:column; gap:8px;"></div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+                        <button type="button" id="fbOAuthConnectBtn" class="primary-button" style="flex:1; justify-content:center;">
+                            Connect Facebook Page via Meta
+                        </button>
+                        <button type="button" id="fbCheckHealthBtn" class="secondary-button" style="display:none;">
+                            Check Connection
+                        </button>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Meta Messenger Webhook URL</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="fbWebhookUrl" class="channels-input" readonly style="flex:1; background:#f9fafb; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:12px; font-family:monospace;">
+                            <button type="button" id="copyFbWebhookBtn" class="secondary-button" style="padding:6px 12px; font-size:12px;">Copy</button>
+                        </div>
+                        <small style="color:#6b7280; font-size:11px;">Uses Meta Facebook Login (Graph API v25.0). Configure this Callback URL under Meta App Dashboard &rarr; Webhooks &rarr; <strong>Page</strong> (<code>messages</code> field). Standard 24-hour messaging window enforced.</small>
+                    </div>
+                </div>
+
+                <div id="gmailFields" style="display:none;">
+                    <div id="gmEntitlementNotice" style="display:none; padding:10px 12px; border-radius:8px; background:#fef3c7; color:#92400e; font-size:12px; margin-bottom:14px; border:1px solid #fcd34d;">
+                        <strong style="display:block; margin-bottom:2px;">Subscription Upgrade Required</strong>
+                        <span id="gmEntitlementNoticeText">Your current plan cannot connect another external channel.</span>
+                    </div>
+
+                    <div id="gmOAuthConfigNotice" style="display:none; padding:10px 12px; border-radius:8px; background:#fef2f2; color:#991b1b; font-size:12px; margin-bottom:14px; border:1px solid #fecaca;">
+                        <strong style="display:block; margin-bottom:2px;">Google OAuth Not Configured</strong>
+                        <span>GOOGLE_GMAIL_CLIENT_ID / GOOGLE_GMAIL_CLIENT_SECRET environment variables are required on the server before connecting a Gmail mailbox.</span>
+                    </div>
+
+                    <div id="gmConnectedSummary" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                            <strong id="gmMailboxEmail" style="font-size:13px; color:#0f172a;">Gmail Mailbox</strong>
+                            <span id="gmHealthBadge" style="padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600;">Healthy</span>
+                        </div>
+                        <div style="color:#475569; margin-bottom:4px;">OAuth Status: <strong id="gmOAuthStatusText">-</strong> &middot; Watch Status: <strong id="gmWatchStatusText">-</strong></div>
+                        <div style="color:#475569; margin-bottom:4px;">Watch Expires: <span id="gmWatchExpiresAt">-</span></div>
+                        <div style="color:#475569; margin-bottom:4px;">Last Sync: <span id="gmLastSyncAt">Never</span></div>
+                        <div id="gmWatchSetupHint" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d;"></div>
+                        <div id="gmLastErrorBox" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef2f2; color:#991b1b; border:1px solid #fecaca;"></div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+                        <button type="button" id="gmOAuthConnectBtn" class="primary-button" style="flex:1; justify-content:center;">
+                            Connect Gmail via Google
+                        </button>
+                        <button type="button" id="gmRenewWatchBtn" class="secondary-button" style="display:none;">
+                            Renew Watch
+                        </button>
+                        <button type="button" id="gmSyncNowBtn" class="secondary-button" style="display:none;">
+                            Sync Now
+                        </button>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Google Cloud Pub/Sub Push Endpoint URL</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="gmWebhookUrl" class="channels-input" readonly style="flex:1; background:#f9fafb; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:12px; font-family:monospace;">
+                            <button type="button" id="copyGmWebhookBtn" class="secondary-button" style="padding:6px 12px; font-size:12px;">Copy</button>
+                        </div>
+                        <small style="color:#6b7280; font-size:11px;">Uses direct Google OAuth (<code>gmail.readonly</code> + <code>gmail.send</code> only) &amp; authenticated Pub/Sub OIDC push notifications. Configure your Pub/Sub push subscription with OIDC auth pointing to this URL.</small>
+                    </div>
+                </div>
+
+                <div id="msEmailFields" style="display:none;">
+                    <div id="msEntitlementNotice" style="display:none; padding:10px 12px; border-radius:8px; background:#fef3c7; color:#92400e; font-size:12px; margin-bottom:14px; border:1px solid #fcd34d;">
+                        <strong style="display:block; margin-bottom:2px;">Subscription Upgrade Required</strong>
+                        <span id="msEntitlementNoticeText">Your current plan cannot connect another external channel.</span>
+                    </div>
+
+                    <div id="msOAuthConfigNotice" style="display:none; padding:10px 12px; border-radius:8px; background:#fef2f2; color:#991b1b; font-size:12px; margin-bottom:14px; border:1px solid #fecaca;">
+                        <strong style="display:block; margin-bottom:2px;">Microsoft Entra OAuth Not Configured</strong>
+                        <span>MS_GRAPH_CLIENT_ID / MS_GRAPH_CLIENT_SECRET environment variables are required on the server before connecting Microsoft 365.</span>
+                    </div>
+
+                    <div id="msConnectedSummary" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                            <strong id="msMailboxEmail" style="font-size:13px; color:#0f172a;">Microsoft 365 Mailbox</strong>
+                            <span id="msHealthBadge" style="padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600;">Healthy</span>
+                        </div>
+                        <div style="color:#475569; margin-bottom:4px;">OAuth Status: <strong id="msOAuthStatusText">-</strong> &middot; Subscription: <strong id="msSubStatusText">-</strong></div>
+                        <div style="color:#475569; margin-bottom:4px;">Subscription Expires: <span id="msSubExpiresAt">-</span></div>
+                        <div style="color:#475569; margin-bottom:4px;">Last Sync: <span id="msLastSyncAt">Never</span></div>
+                        <div id="msSubSetupHint" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d;"></div>
+                        <div id="msLastErrorBox" style="display:none; margin-top:6px; padding:8px; border-radius:6px; background:#fef2f2; color:#991b1b; border:1px solid #fecaca;"></div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+                        <button type="button" id="msOAuthConnectBtn" class="primary-button" style="flex:1; justify-content:center;">
+                            Connect Microsoft 365
+                        </button>
+                        <button type="button" id="msRenewSubBtn" class="secondary-button" style="display:none;">
+                            Renew Subscription
+                        </button>
+                        <button type="button" id="msSyncNowBtn" class="secondary-button" style="display:none;">
+                            Sync Now
+                        </button>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label style="display:block; font-weight:600; margin-bottom:6px; font-size:13px; color:#374151;">Microsoft Graph Change Notification Webhook URL</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="msWebhookUrl" class="channels-input" readonly style="flex:1; background:#f9fafb; padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:12px; font-family:monospace;">
+                            <button type="button" id="copyMsWebhookBtn" class="secondary-button" style="padding:6px 12px; font-size:12px;">Copy</button>
+                        </div>
+                        <small style="color:#6b7280; font-size:11px;">Uses direct Entra OAuth (<code>User.Read</code>, <code>Mail.Read</code>, <code>Mail.Send</code> only) &amp; Graph Change Notifications with delta recovery. Requires public HTTPS endpoint.</small>
+                    </div>
+                </div>
+
             </div>
             <div class="channel-modal-actions" style="display:flex; justify-content:space-between; align-items:center;">
                 <div>

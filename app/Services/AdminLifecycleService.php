@@ -671,6 +671,9 @@ class AdminLifecycleService
         $memberUserIds = array_map('intval', $stmtMembers->fetchAll(PDO::FETCH_COLUMN));
 
         // Clean org-scoped operational tables
+        $pdo->prepare('DELETE FROM channel_jobs WHERE organization_id = ?')->execute([$orgId]);
+        $pdo->prepare('DELETE FROM channel_oauth_states WHERE organization_id = ?')->execute([$orgId]);
+        $pdo->prepare('DELETE FROM channel_webhook_events WHERE organization_id = ?')->execute([$orgId]);
         $pdo->prepare('DELETE FROM channel_integrations WHERE organization_id = ?')->execute([$orgId]);
         $pdo->prepare('DELETE FROM webhooks WHERE organization_id = ?')->execute([$orgId]);
         $pdo->prepare('DELETE FROM automation_rules WHERE organization_id = ?')->execute([$orgId]);

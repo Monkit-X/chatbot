@@ -83,7 +83,26 @@ class ContactService
             $contact = $stmt->fetch(PDO::FETCH_ASSOC);
         }
 
-        if ($normEmail === null && $normPhone === null && empty($metadata['telegram_chat_id']) && empty($name)) {
+        $channelMetaKeys = ['igsid', 'psid', 'slack_user_id'];
+        $matchedMetaKey = false;
+        foreach ($channelMetaKeys as $metaKey) {
+            if (!empty($metadata[$metaKey])) {
+                $matchedMetaKey = true;
+                if (!$contact) {
+                    $stmt = $pdo->prepare(
+                        'SELECT id, name, email, phone, metadata
+                         FROM contacts
+                         WHERE organization_id = ?
+                           AND JSON_UNQUOTE(JSON_EXTRACT(metadata, ?)) = ?
+                         LIMIT 1'
+                    );
+                    $stmt->execute([$organizationId, '$.' . $metaKey, (string) $metadata[$metaKey]]);
+                    $contact = $stmt->fetch(PDO::FETCH_ASSOC);
+                }
+            }
+        }
+
+        if ($normEmail === null && $normPhone === null && empty($metadata['telegram_chat_id']) && !$matchedMetaKey && empty($name)) {
             return null;
         }
 

@@ -17,7 +17,9 @@
         initWidgetFormEvents();
         initFormEvents();
         initModals();
-        loadChannelsOverview();
+        loadChannelsOverview().then(() => {
+            handleMetaOAuthRedirectParams();
+        });
     });
 
     /* ==========================================================================
@@ -128,8 +130,16 @@
 
         grid.innerHTML = channels.map(channel => {
             const isWidget = channel.id === 'website_widget';
-            const statusClass = channel.status === 'active' ? 'status-active' : (channel.status === 'setup_required' ? 'status-setup' : 'status-coming-soon');
-            const statusLabel = channel.status === 'active' ? 'Active' : (channel.status === 'setup_required' ? 'Setup Required' : 'Coming Soon');
+            const statusClass = channel.status === 'active'
+                ? 'status-active'
+                : (channel.status === 'error'
+                    ? 'status-coming-soon'
+                    : (channel.status === 'setup_required' ? 'status-setup' : 'status-coming-soon'));
+            const statusLabel = channel.status === 'active'
+                ? 'Active'
+                : (channel.status === 'error'
+                    ? (channel.reconnect_required ? 'Reconnect Required' : 'Connection Error')
+                    : (channel.status === 'setup_required' ? 'Setup Required' : 'Coming Soon'));
 
             const iconHtml = getChannelIconSvg(channel.icon);
 
@@ -148,12 +158,20 @@
                         </div>
                     </div>
                 `;
-            } else if (channel.id === 'whatsapp' || channel.id === 'telegram') {
-                if (channel.status === 'active') {
+            } else if (channel.id === 'whatsapp' || channel.id === 'telegram' || channel.id === 'instagram' || channel.id === 'messenger' || channel.id === 'email_gmail' || channel.id === 'email_microsoft') {
+                if (channel.status === 'active' || channel.status === 'error') {
+                    const acctLine = channel.external_account_name
+                        ? `<div class="channel-card-meta-item"><span>Account:</span> <strong>${escapeHtml(channel.external_account_name)}</strong></div>`
+                        : '';
+                    const stateColor = channel.status === 'error' ? '#dc2626' : '#059669';
+                    const stateText = channel.status === 'error'
+                        ? (channel.reconnect_required ? 'Token Expired / Reconnect' : 'Connection Issue')
+                        : 'Connected & Active';
                     metaHtml = `
                         <div class="channel-card-meta">
+                            ${acctLine}
                             <div class="channel-card-meta-item">
-                                <span>Status:</span> <strong style="color:#059669;">Connected & Active</strong>
+                                <span>Status:</span> <strong style="color:${stateColor};">${stateText}</strong>
                             </div>
                             <div class="channel-card-meta-item">
                                 <span>Last Activity:</span> <strong>${channel.last_activity_at ? formatDateTime(channel.last_activity_at) : 'Active'}</strong>
@@ -161,11 +179,15 @@
                         </div>
                     `;
                 } else {
+                    const entLock = channel.entitled === false
+                        ? `<div class="channel-card-meta-item" style="color:#b45309;"><span>Plan:</span> <em>Upgrade Required</em></div>`
+                        : '';
                     metaHtml = `
                         <div class="channel-card-meta">
                             <div class="channel-card-meta-item" style="color:#f59e0b;">
                                 <span>Status:</span> <em>Setup Required</em>
                             </div>
+                            ${entLock}
                         </div>
                     `;
                 }
@@ -187,7 +209,7 @@
                         ${escapeHtml(channel.action_label || 'Configure')}
                     </button>
                 `;
-            } else if (channel.id === 'whatsapp' || channel.id === 'telegram') {
+            } else if (channel.id === 'whatsapp' || channel.id === 'telegram' || channel.id === 'instagram' || channel.id === 'messenger' || channel.id === 'email_gmail' || channel.id === 'email_microsoft') {
                 actionHtml = `
                     <button type="button" class="primary-button configure-channel-btn" data-channel="${channel.id}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V22h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 8 17a1.7 1.7 0 0 0-1.5-1H6v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 8.6l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V7h2.6v.5a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1V16h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
@@ -860,6 +882,7 @@
        ========================================================================== */
 
     let channelConfigsCache = {};
+    let isSavingChannelConfig = false;
 
     function initModals() {
         const modal = document.getElementById('regenerateKeyModal');
@@ -912,6 +935,20 @@
         const disconnectBtn = document.getElementById('disconnectChannelBtn');
         const copyWaBtn = document.getElementById('copyWaWebhookBtn');
         const copyTgBtn = document.getElementById('copyTgWebhookBtn');
+        const copyIgBtn = document.getElementById('copyIgWebhookBtn');
+        const igOAuthBtn = document.getElementById('igOAuthConnectBtn');
+        const igHealthBtn = document.getElementById('igCheckHealthBtn');
+        const copyFbBtn = document.getElementById('copyFbWebhookBtn');
+        const fbOAuthBtn = document.getElementById('fbOAuthConnectBtn');
+        const fbHealthBtn = document.getElementById('fbCheckHealthBtn');
+        const copyGmBtn = document.getElementById('copyGmWebhookBtn');
+        const gmOAuthBtn = document.getElementById('gmOAuthConnectBtn');
+        const gmRenewBtn = document.getElementById('gmRenewWatchBtn');
+        const gmSyncBtn = document.getElementById('gmSyncNowBtn');
+        const copyMsBtn = document.getElementById('copyMsWebhookBtn');
+        const msOAuthBtn = document.getElementById('msOAuthConnectBtn');
+        const msRenewBtn = document.getElementById('msRenewSubBtn');
+        const msSyncBtn = document.getElementById('msSyncNowBtn');
 
         if (closeBtn) closeBtn.addEventListener('click', () => { if (configModal) configModal.hidden = true; });
         if (cancelBtn) cancelBtn.addEventListener('click', () => { if (configModal) configModal.hidden = true; });
@@ -942,17 +979,446 @@
             });
         }
 
+        if (copyIgBtn) {
+            copyIgBtn.addEventListener('click', () => {
+                const urlInput = document.getElementById('igWebhookUrl');
+                if (urlInput) {
+                    navigator.clipboard.writeText(urlInput.value).then(() => {
+                        showToast('Instagram Webhook URL copied to clipboard!', 'info');
+                    });
+                }
+            });
+        }
+
+        if (igOAuthBtn) igOAuthBtn.addEventListener('click', handleStartInstagramOAuth);
+        if (igHealthBtn) igHealthBtn.addEventListener('click', handleCheckInstagramHealth);
+        if (copyFbBtn) {
+            copyFbBtn.addEventListener('click', () => {
+                const urlInput = document.getElementById('fbWebhookUrl');
+                if (urlInput) {
+                    navigator.clipboard.writeText(urlInput.value).then(() => {
+                        showToast('Messenger Webhook URL copied to clipboard!', 'info');
+                    });
+                }
+            });
+        }
+        if (fbOAuthBtn) fbOAuthBtn.addEventListener('click', handleStartMessengerOAuth);
+        if (fbHealthBtn) fbHealthBtn.addEventListener('click', handleCheckMessengerHealth);
+        if (copyGmBtn) {
+            copyGmBtn.addEventListener('click', () => {
+                const urlInput = document.getElementById('gmWebhookUrl');
+                if (urlInput) {
+                    navigator.clipboard.writeText(urlInput.value).then(() => {
+                        showToast('Gmail Pub/Sub Webhook URL copied to clipboard!', 'info');
+                    });
+                }
+            });
+        }
+        if (gmOAuthBtn) gmOAuthBtn.addEventListener('click', handleStartGmailOAuth);
+        if (gmRenewBtn) gmRenewBtn.addEventListener('click', handleRenewGmailWatch);
+        if (gmSyncBtn) gmSyncBtn.addEventListener('click', handleSyncGmailNow);
+        if (copyMsBtn) {
+            copyMsBtn.addEventListener('click', () => {
+                const urlInput = document.getElementById('msWebhookUrl');
+                if (urlInput) {
+                    navigator.clipboard.writeText(urlInput.value).then(() => {
+                        showToast('Microsoft Graph Webhook URL copied to clipboard!', 'info');
+                    });
+                }
+            });
+        }
+        if (msOAuthBtn) msOAuthBtn.addEventListener('click', handleStartMicrosoftOAuth);
+        if (msRenewBtn) msRenewBtn.addEventListener('click', handleRenewMicrosoftSubscription);
+        if (msSyncBtn) msSyncBtn.addEventListener('click', handleSyncMicrosoftNow);
+
         if (saveBtn) saveBtn.addEventListener('click', handleSaveChannelConfig);
         if (disconnectBtn) disconnectBtn.addEventListener('click', handleDisconnectChannel);
     }
 
-    async function openChannelConfigModal(channelId) {
+    function handleMetaOAuthRedirectParams() {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('ig_connected')) {
+            const acct = params.get('ig_account') || 'Instagram Business Account';
+            showToast(`Connected ${acct} successfully!`, 'success');
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.has('ig_error')) {
+            const msg = params.get('ig_msg') || params.get('ig_error') || 'Instagram connection failed.';
+            showToast(msg, 'error');
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.get('ig_select') === '1') {
+            openChannelConfigModal('instagram', { pendingSelect: true });
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.has('fb_connected')) {
+            const page = params.get('fb_page') || 'Facebook Page';
+            showToast(`Connected ${page} for Messenger!`, 'success');
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.has('fb_error')) {
+            const msg = params.get('fb_msg') || params.get('fb_error') || 'Facebook Messenger connection failed.';
+            showToast(msg, 'error');
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.get('fb_select') === '1') {
+            openChannelConfigModal('messenger', { pendingSelect: true });
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.has('gm_connected')) {
+            const acct = params.get('gm_email') || 'Gmail Mailbox';
+            showToast(`Connected ${acct} successfully!`, 'success');
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.has('gm_error')) {
+            const msg = params.get('gm_msg') || params.get('gm_error') || 'Gmail connection failed.';
+            showToast(msg, 'error');
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.has('ms_connected')) {
+            const acct = params.get('ms_email') || 'Microsoft 365 Mailbox';
+            showToast(`Connected ${acct} successfully!`, 'success');
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (params.has('ms_error')) {
+            const msg = params.get('ms_msg') || params.get('ms_error') || 'Microsoft 365 connection failed.';
+            showToast(msg, 'error');
+            window.history.replaceState({}, '', window.location.pathname);
+        }
+    }
+
+    async function handleStartMicrosoftOAuth() {
+        const botId = parseInt(document.getElementById('channelBotSelect')?.value || '0', 10);
+        const btn = document.getElementById('msOAuthConnectBtn');
+        if (btn?.disabled) return;
+        if (!botId) {
+            showToast('Please select an AI agent first.', 'error');
+            return;
+        }
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Connecting to Microsoft...';
+        }
+        try {
+            const res = await fetch(`/api/channels/email/microsoft/oauth_start.php?bot_id=${encodeURIComponent(botId)}`);
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.auth_url) {
+                throw new Error(data.error || 'Unable to initiate Microsoft 365 OAuth.');
+            }
+            window.location.href = data.auth_url;
+        } catch (err) {
+            console.error('Microsoft OAuth start error:', err);
+            showToast(err.message || 'Microsoft 365 OAuth connection failed.', 'error');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Connect Microsoft 365';
+            }
+        }
+    }
+
+    async function handleRenewMicrosoftSubscription() {
+        const btn = document.getElementById('msRenewSubBtn');
+        if (btn?.disabled) return;
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Renewing...';
+        }
+        try {
+            const res = await fetch('/api/channels/email/microsoft/status.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'renew_subscription' })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Subscription renewal failed.');
+            }
+            showToast('Microsoft Graph subscription renewed!', 'success');
+            await openChannelConfigModal('email_microsoft');
+            loadChannelsOverview();
+        } catch (err) {
+            showToast(err.message || 'Subscription renewal failed.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Renew Subscription';
+            }
+        }
+    }
+
+    async function handleSyncMicrosoftNow() {
+        const btn = document.getElementById('msSyncNowBtn');
+        if (btn?.disabled) return;
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Syncing...';
+        }
+        try {
+            const res = await fetch('/api/channels/email/microsoft/status.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'sync_now' })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to queue Microsoft 365 sync.');
+            }
+            showToast('Microsoft 365 delta sync queued.', 'success');
+        } catch (err) {
+            showToast(err.message || 'Sync request failed.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Sync Now';
+            }
+        }
+    }
+
+    async function handleStartGmailOAuth() {
+        const botId = parseInt(document.getElementById('channelBotSelect')?.value || '0', 10);
+        const btn = document.getElementById('gmOAuthConnectBtn');
+        if (!botId) {
+            showToast('Please select an AI agent first.', 'error');
+            return;
+        }
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Connecting to Google...';
+        }
+        try {
+            const res = await fetch(`/api/channels/email/gmail/oauth_start.php?bot_id=${encodeURIComponent(botId)}`);
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.auth_url) {
+                throw new Error(data.error || 'Unable to initiate Google Gmail OAuth.');
+            }
+            window.location.href = data.auth_url;
+        } catch (err) {
+            console.error('Gmail OAuth start error:', err);
+            showToast(err.message || 'Gmail OAuth connection failed.', 'error');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Connect Gmail via Google';
+            }
+        }
+    }
+
+    async function handleRenewGmailWatch() {
+        const btn = document.getElementById('gmRenewWatchBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Renewing...';
+        }
+        try {
+            const res = await fetch('/api/channels/email/gmail/status.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'renew_watch' })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Watch renewal failed.');
+            }
+            showToast('Gmail Pub/Sub watch renewed!', 'success');
+            await openChannelConfigModal('email_gmail');
+            loadChannelsOverview();
+        } catch (err) {
+            showToast(err.message || 'Watch renewal failed.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Renew Watch';
+            }
+        }
+    }
+
+    async function handleSyncGmailNow() {
+        const btn = document.getElementById('gmSyncNowBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Syncing...';
+        }
+        try {
+            const res = await fetch('/api/channels/email/gmail/status.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'sync_now' })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to queue Gmail sync.');
+            }
+            showToast('Gmail incremental sync queued.', 'success');
+        } catch (err) {
+            showToast(err.message || 'Sync request failed.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Sync Now';
+            }
+        }
+    }
+
+    async function handleStartMessengerOAuth() {
+        const botId = parseInt(document.getElementById('channelBotSelect')?.value || '0', 10);
+        const btn = document.getElementById('fbOAuthConnectBtn');
+        if (!botId) {
+            showToast('Please select an AI agent first.', 'error');
+            return;
+        }
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Connecting to Meta...';
+        }
+        try {
+            const res = await fetch(`/api/channels/oauth/start.php?channel=messenger&bot_id=${encodeURIComponent(botId)}`);
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.auth_url) {
+                throw new Error(data.error || 'Unable to initiate Meta Facebook Messenger OAuth.');
+            }
+            window.location.href = data.auth_url;
+        } catch (err) {
+            console.error('Messenger OAuth start error:', err);
+            showToast(err.message || 'Meta OAuth connection failed.', 'error');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Connect Facebook Page via Meta';
+            }
+        }
+    }
+
+    async function handleCheckMessengerHealth() {
+        const btn = document.getElementById('fbCheckHealthBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Checking...';
+        }
+        try {
+            const res = await fetch('/api/channels/messenger/status.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'check_health' })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Health check failed.');
+            }
+            showToast(
+                data.health_status === 'healthy' ? 'Facebook Messenger connection is healthy!' : `Status: ${data.health_status}. ${data.error || 'Check configuration.'}`,
+                data.health_status === 'healthy' ? 'success' : 'error'
+            );
+            await openChannelConfigModal('messenger');
+            loadChannelsOverview();
+        } catch (err) {
+            showToast(err.message || 'Health check failed.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Check Connection';
+            }
+        }
+    }
+
+    async function handleSelectPendingMessengerPage(pageId, botId) {
+        try {
+            const res = await fetch('/api/channels/oauth/select-account.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channel: 'messenger', page_id: pageId, bot_id: botId })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to bind Facebook Page.');
+            }
+            showToast(`Connected Page ${data.page_name || data.page_id} successfully!`, 'success');
+            await openChannelConfigModal('messenger');
+            loadChannelsOverview();
+        } catch (err) {
+            showToast(err.message || 'Failed to select Facebook Page.', 'error');
+        }
+    }
+
+    async function handleStartInstagramOAuth() {
+        const botId = parseInt(document.getElementById('channelBotSelect')?.value || '0', 10);
+        const btn = document.getElementById('igOAuthConnectBtn');
+        if (!botId) {
+            showToast('Please select an AI agent first.', 'error');
+            return;
+        }
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Connecting to Meta...';
+        }
+        try {
+            const res = await fetch(`/api/channels/oauth/start.php?channel=instagram&bot_id=${encodeURIComponent(botId)}`);
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.auth_url) {
+                throw new Error(data.error || 'Unable to initiate Meta Instagram OAuth.');
+            }
+            window.location.href = data.auth_url;
+        } catch (err) {
+            console.error('Instagram OAuth start error:', err);
+            showToast(err.message || 'Meta OAuth connection failed.', 'error');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Connect Instagram via Meta';
+            }
+        }
+    }
+
+    async function handleCheckInstagramHealth() {
+        const btn = document.getElementById('igCheckHealthBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Checking...';
+        }
+        try {
+            const res = await fetch('/api/channels/instagram/status.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'check_health' })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Health check failed.');
+            }
+            showToast(
+                data.health_status === 'healthy' ? 'Instagram connection is healthy!' : `Status: ${data.health_status}. Reconnect required.`,
+                data.health_status === 'healthy' ? 'success' : 'error'
+            );
+            await openChannelConfigModal('instagram');
+            loadChannelsOverview();
+        } catch (err) {
+            showToast(err.message || 'Health check failed.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Check Connection';
+            }
+        }
+    }
+
+    async function handleSelectPendingInstagramAccount(igId, botId) {
+        try {
+            const res = await fetch('/api/channels/oauth/select-account.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ig_id: igId, bot_id: botId })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to bind Instagram account.');
+            }
+            showToast(`Connected @${data.ig_username || data.ig_id} successfully!`, 'success');
+            await openChannelConfigModal('instagram');
+            loadChannelsOverview();
+        } catch (err) {
+            showToast(err.message || 'Failed to select Instagram account.', 'error');
+        }
+    }
+
+    async function openChannelConfigModal(channelId, opts = {}) {
         const modal = document.getElementById('channelConfigModal');
         const titleEl = document.getElementById('channelModalTitle');
         const typeInput = document.getElementById('channelConfigType');
         const botSelect = document.getElementById('channelBotSelect');
         const waFields = document.getElementById('whatsappFields');
         const tgFields = document.getElementById('telegramFields');
+        const igFields = document.getElementById('instagramFields');
+        const fbFields = document.getElementById('messengerFields');
+        const gmFields = document.getElementById('gmailFields');
+        const msFields = document.getElementById('msEmailFields');
+        const saveBtn = document.getElementById('saveChannelConfigBtn');
         const disconnectBtn = document.getElementById('disconnectChannelBtn');
 
         if (!modal) return;
@@ -961,16 +1427,29 @@
 
         // Fetch configurations and agents concurrently
         try {
-            const [configsRes, agentsRes] = await Promise.all([
+            const fetches = [
                 fetch('/api/channels/config.php'),
                 fetch('/api/agents/')
-            ]);
-
-            const configsData = await configsRes.json();
-            const agentsData = await agentsRes.json();
+            ];
+            if (channelId === 'instagram') {
+                fetches.push(fetch('/api/channels/instagram/status.php'));
+            } else if (channelId === 'messenger') {
+                fetches.push(fetch('/api/channels/messenger/status.php'));
+            } else if (channelId === 'email_gmail') {
+                fetches.push(fetch('/api/channels/email/gmail/status.php'));
+            } else if (channelId === 'email_microsoft') {
+                fetches.push(fetch('/api/channels/email/microsoft/status.php'));
+            }
+            const responses = await Promise.all(fetches);
+            const configsData = await responses[0].json();
+            const agentsData = await responses[1].json();
+            const igStatusData = channelId === 'instagram' && responses[2] ? await responses[2].json() : null;
+            const fbStatusData = channelId === 'messenger' && responses[2] ? await responses[2].json() : null;
+            const gmStatusData = channelId === 'email_gmail' && responses[2] ? await responses[2].json() : null;
+            const msStatusData = channelId === 'email_microsoft' && responses[2] ? await responses[2].json() : null;
 
             channelConfigsCache = configsData.configurations || {};
-            const availableBots = agentsData.data || [];
+            const availableBots = agentsData.agents || agentsData.bots || agentsData.data || [];
 
             // Populate bot dropdown
             botSelect.innerHTML = '<option value="">Select an agent...</option>' +
@@ -982,6 +1461,14 @@
                 titleEl.textContent = 'Configure WhatsApp Business (Cloud API)';
                 if (waFields) waFields.style.display = 'block';
                 if (tgFields) tgFields.style.display = 'none';
+                if (igFields) igFields.style.display = 'none';
+                if (fbFields) fbFields.style.display = 'none';
+                if (gmFields) gmFields.style.display = 'none';
+                if (msFields) msFields.style.display = 'none';
+                if (saveBtn) {
+                    saveBtn.style.display = 'inline-block';
+                    saveBtn.textContent = 'Save Configuration';
+                }
 
                 const waUrl = document.getElementById('waWebhookUrl');
                 if (waUrl) waUrl.value = `${window.location.origin}/api/channels/whatsapp/webhook.php`;
@@ -1005,6 +1492,14 @@
                 titleEl.textContent = 'Configure Telegram Bot';
                 if (waFields) waFields.style.display = 'none';
                 if (tgFields) tgFields.style.display = 'block';
+                if (igFields) igFields.style.display = 'none';
+                if (fbFields) fbFields.style.display = 'none';
+                if (gmFields) gmFields.style.display = 'none';
+                if (msFields) msFields.style.display = 'none';
+                if (saveBtn) {
+                    saveBtn.style.display = 'inline-block';
+                    saveBtn.textContent = 'Save Configuration';
+                }
 
                 const tgUrl = document.getElementById('tgWebhookUrl');
                 if (tgUrl) tgUrl.value = `${window.location.origin}/api/channels/telegram/webhook.php`;
@@ -1019,6 +1514,453 @@
                     document.getElementById('tgBotToken').placeholder = 'e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ';
                     if (disconnectBtn) disconnectBtn.style.display = 'none';
                 }
+            } else if (channelId === 'instagram') {
+                titleEl.textContent = 'Configure Instagram Direct (Meta OAuth)';
+                if (waFields) waFields.style.display = 'none';
+                if (tgFields) tgFields.style.display = 'none';
+                if (igFields) igFields.style.display = 'block';
+                if (fbFields) fbFields.style.display = 'none';
+                if (gmFields) gmFields.style.display = 'none';
+                if (msFields) msFields.style.display = 'none';
+
+                const igUrl = document.getElementById('igWebhookUrl');
+                if (igUrl && igStatusData?.webhook_url) {
+                    igUrl.value = igStatusData.webhook_url;
+                } else if (igUrl) {
+                    igUrl.value = `${window.location.origin}/api/channels/instagram/webhook.php`;
+                }
+
+                const entBox = document.getElementById('igEntitlementNotice');
+                const entText = document.getElementById('igEntitlementNoticeText');
+                const oauthBtn = document.getElementById('igOAuthConnectBtn');
+                const healthBtn = document.getElementById('igCheckHealthBtn');
+                const summaryBox = document.getElementById('igConnectedSummary');
+                const pickerBox = document.getElementById('igAccountPickerBox');
+                const pickerList = document.getElementById('igAccountPickerList');
+                const errBox = document.getElementById('igLastErrorBox');
+
+                const entitled = igStatusData?.entitlement?.allowed !== false;
+                if (entBox && entText) {
+                    if (!entitled) {
+                        entText.textContent = igStatusData?.entitlement?.reason || 'Upgrade required to connect Instagram Direct.';
+                        entBox.style.display = 'block';
+                    } else {
+                        entBox.style.display = 'none';
+                    }
+                }
+                if (oauthBtn) {
+                    oauthBtn.disabled = !entitled;
+                    oauthBtn.textContent = igStatusData?.configured
+                        ? (igStatusData.reconnect_required ? 'Reconnect Instagram via Meta' : 'Re-authorize with Meta')
+                        : 'Connect Instagram via Meta';
+                }
+
+                if (pickerBox) pickerBox.style.display = 'none';
+                if (opts.pendingSelect && pickerBox && pickerList) {
+                    try {
+                        const selRes = await fetch('/api/channels/oauth/select-account.php');
+                        const selData = await selRes.json();
+                        if (selRes.ok && selData.success && Array.isArray(selData.accounts)) {
+                            if (selData.bot_id) botSelect.value = selData.bot_id;
+                            pickerList.innerHTML = selData.accounts.map(a => `
+                                <button type="button" class="secondary-button ig-pick-acct-btn" data-ig-id="${escapeHtml(a.ig_id)}" style="justify-content:space-between; width:100%; text-align:left; padding:8px 10px;">
+                                    <span><strong>${escapeHtml(a.ig_username ? '@' + a.ig_username : a.ig_name)}</strong> &middot; ${escapeHtml(a.page_name)}</span>
+                                    <span style="color:#2563eb; font-weight:600;">Select</span>
+                                </button>
+                            `).join('');
+                            pickerBox.style.display = 'block';
+                            pickerList.querySelectorAll('.ig-pick-acct-btn').forEach(btn => {
+                                btn.addEventListener('click', () => {
+                                    const chosenBot = parseInt(botSelect.value || '0', 10) || Number(selData.bot_id || 0);
+                                    handleSelectPendingInstagramAccount(btn.dataset.igId, chosenBot);
+                                });
+                            });
+                        }
+                    } catch (e) {
+                        console.warn('Could not load pending IG accounts:', e);
+                    }
+                }
+
+                if (igStatusData?.configured) {
+                    botSelect.value = igStatusData.bot_id;
+                    if (summaryBox) summaryBox.style.display = 'block';
+                    document.getElementById('igAccountHandle').textContent = igStatusData.ig_username || igStatusData.ig_id || 'Connected Account';
+                    document.getElementById('igPageName').textContent = igStatusData.page_name || igStatusData.page_id || '-';
+                    document.getElementById('igLastActivity').textContent = igStatusData.last_event_at ? formatDateTime(igStatusData.last_event_at) : (igStatusData.updated_at ? formatDateTime(igStatusData.updated_at) : 'Never');
+
+                    const whTextEl = document.getElementById('igWebhookReadinessText');
+                    const whHintEl = document.getElementById('igWebhookSetupHint');
+                    const readiness = igStatusData.webhook_readiness || 'incomplete';
+                    if (whTextEl) {
+                        const labelMap = {
+                            live_verified: 'Live Events Verified',
+                            callback_verified: 'Callback Verified (Confirm Meta Dashboard IG messages field)',
+                            page_only_unverified: 'Page Subscribed — App Webhook Unverified',
+                            incomplete: 'Meta Dashboard & Page Setup Incomplete'
+                        };
+                        whTextEl.textContent = labelMap[readiness] || 'Unverified';
+                        whTextEl.style.color = readiness === 'live_verified' ? '#166534' : '#92400e';
+                    }
+                    if (whHintEl) {
+                        if (readiness === 'live_verified') {
+                            whHintEl.style.display = 'none';
+                        } else if (readiness === 'callback_verified') {
+                            whHintEl.textContent = 'Webhook callback challenge succeeded, but no live Instagram DM webhook has arrived yet. Confirm the "messages" field under Webhooks -> Instagram in Meta App Dashboard and send a test DM.';
+                            whHintEl.style.display = 'block';
+                        } else {
+                            whHintEl.textContent = 'Page OAuth alone does not confirm Instagram webhook delivery. Verify the Callback URL and subscribe to the "messages" field under Webhooks -> Instagram in Meta App Dashboard.';
+                            whHintEl.style.display = 'block';
+                        }
+                    }
+
+                    const badge = document.getElementById('igHealthBadge');
+                    const hStatus = igStatusData.health_status || 'healthy';
+                    if (badge) {
+                        const isBad = hStatus === 'token_expired' || hStatus === 'error';
+                        badge.textContent = hStatus === 'token_expired' ? 'Token Expired' : (hStatus === 'error' ? 'Error' : (hStatus === 'degraded' ? 'Degraded' : 'Healthy'));
+                        badge.style.background = isBad ? '#fee2e2' : '#dcfce7';
+                        badge.style.color = isBad ? '#991b1b' : '#166534';
+                    }
+                    if (errBox) {
+                        if (igStatusData.last_error) {
+                            errBox.textContent = igStatusData.last_error;
+                            errBox.style.display = 'block';
+                        } else {
+                            errBox.style.display = 'none';
+                        }
+                    }
+                    if (healthBtn) healthBtn.style.display = 'inline-block';
+                    if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
+                    if (saveBtn) {
+                        saveBtn.style.display = 'inline-block';
+                        saveBtn.textContent = 'Save Linked Agent';
+                    }
+                } else {
+                    if (summaryBox) summaryBox.style.display = 'none';
+                    if (healthBtn) healthBtn.style.display = 'none';
+                    if (disconnectBtn) disconnectBtn.style.display = 'none';
+                    if (saveBtn) saveBtn.style.display = 'none';
+                }
+            } else if (channelId === 'email_gmail') {
+                titleEl.textContent = 'Configure Gmail AI Assistant (Google OAuth)';
+                if (waFields) waFields.style.display = 'none';
+                if (tgFields) tgFields.style.display = 'none';
+                if (igFields) igFields.style.display = 'none';
+                if (fbFields) fbFields.style.display = 'none';
+                if (gmFields) gmFields.style.display = 'block';
+                if (msFields) msFields.style.display = 'none';
+
+                const gmUrl = document.getElementById('gmWebhookUrl');
+                if (gmUrl) {
+                    gmUrl.value = gmStatusData?.webhook_url || `${window.location.origin}/api/channels/email/gmail/webhook.php`;
+                }
+
+                const entBox = document.getElementById('gmEntitlementNotice');
+                const entText = document.getElementById('gmEntitlementNoticeText');
+                const cfgNotice = document.getElementById('gmOAuthConfigNotice');
+                const oauthBtn = document.getElementById('gmOAuthConnectBtn');
+                const renewBtn = document.getElementById('gmRenewWatchBtn');
+                const syncBtn = document.getElementById('gmSyncNowBtn');
+                const summaryBox = document.getElementById('gmConnectedSummary');
+                const errBox = document.getElementById('gmLastErrorBox');
+
+                const entitled = gmStatusData?.entitlement?.allowed !== false;
+                if (entBox && entText) {
+                    if (!entitled) {
+                        entText.textContent = gmStatusData?.entitlement?.reason || 'Upgrade required to connect Gmail AI Assistant.';
+                        entBox.style.display = 'block';
+                    } else {
+                        entBox.style.display = 'none';
+                    }
+                }
+                const googleReady = gmStatusData?.google_oauth_configured !== false;
+                if (cfgNotice) {
+                    cfgNotice.style.display = googleReady ? 'none' : 'block';
+                }
+                if (oauthBtn) {
+                    oauthBtn.disabled = !entitled || !googleReady;
+                    oauthBtn.textContent = gmStatusData?.configured
+                        ? (gmStatusData.reconnect_required ? 'Reconnect Gmail via Google' : 'Re-authorize Gmail via Google')
+                        : 'Connect Gmail via Google';
+                }
+
+                if (gmStatusData?.configured) {
+                    botSelect.value = gmStatusData.bot_id;
+                    if (summaryBox) summaryBox.style.display = 'block';
+                    document.getElementById('gmMailboxEmail').textContent = gmStatusData.mailbox_email || gmStatusData.provider_user_id || 'Connected Mailbox';
+                    document.getElementById('gmOAuthStatusText').textContent = gmStatusData.oauth_connected ? 'Connected' : 'Pending';
+                    document.getElementById('gmWatchStatusText').textContent = gmStatusData.watch_active ? 'Active' : 'Inactive / Pending';
+                    document.getElementById('gmWatchExpiresAt').textContent = gmStatusData.watch_expires_at ? formatDateTime(gmStatusData.watch_expires_at) : 'Not Active';
+                    document.getElementById('gmLastSyncAt').textContent = gmStatusData.last_sync_at ? formatDateTime(gmStatusData.last_sync_at) : 'Never';
+
+                    const whHint = document.getElementById('gmWatchSetupHint');
+                    if (whHint) {
+                        if (!gmStatusData.pubsub_topic_configured) {
+                            whHint.textContent = 'GOOGLE_PUBSUB_TOPIC is not configured; periodic polling/reconciliation remains available, or configure Pub/Sub push for instant notifications.';
+                            whHint.style.display = 'block';
+                        } else if (!gmStatusData.watch_active) {
+                            whHint.textContent = 'Gmail Pub/Sub watch is inactive or expired. Click "Renew Watch" to register push notifications.';
+                            whHint.style.display = 'block';
+                        } else {
+                            whHint.style.display = 'none';
+                        }
+                    }
+
+                    const badge = document.getElementById('gmHealthBadge');
+                    const hStatus = gmStatusData.health_status || 'healthy';
+                    if (badge) {
+                        const isBad = hStatus === 'token_expired' || hStatus === 'error';
+                        badge.textContent = hStatus === 'token_expired' ? 'Token Expired' : (hStatus === 'error' ? 'Error' : (hStatus === 'degraded' ? 'Degraded' : 'Healthy'));
+                        badge.style.background = isBad ? '#fee2e2' : '#dcfce7';
+                        badge.style.color = isBad ? '#991b1b' : '#166534';
+                    }
+                    if (errBox) {
+                        const errMsg = gmStatusData.last_error || gmStatusData.last_sync_error;
+                        if (errMsg) {
+                            errBox.textContent = errMsg;
+                            errBox.style.display = 'block';
+                        } else {
+                            errBox.style.display = 'none';
+                        }
+                    }
+                    if (renewBtn) renewBtn.style.display = gmStatusData.pubsub_topic_configured ? 'inline-block' : 'none';
+                    if (syncBtn) syncBtn.style.display = 'inline-block';
+                    if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
+                    if (saveBtn) {
+                        saveBtn.style.display = 'inline-block';
+                        saveBtn.textContent = 'Save Linked Agent';
+                    }
+                } else {
+                    if (summaryBox) summaryBox.style.display = 'none';
+                    if (renewBtn) renewBtn.style.display = 'none';
+                    if (syncBtn) syncBtn.style.display = 'none';
+                    if (disconnectBtn) disconnectBtn.style.display = 'none';
+                    if (saveBtn) saveBtn.style.display = 'none';
+                }
+            } else if (channelId === 'messenger') {
+                titleEl.textContent = 'Configure Facebook Messenger (Meta OAuth)';
+                if (waFields) waFields.style.display = 'none';
+                if (tgFields) tgFields.style.display = 'none';
+                if (igFields) igFields.style.display = 'none';
+                if (fbFields) fbFields.style.display = 'block';
+                if (gmFields) gmFields.style.display = 'none';
+                if (msFields) msFields.style.display = 'none';
+
+                const fbUrl = document.getElementById('fbWebhookUrl');
+                if (fbUrl && fbStatusData?.webhook_url) {
+                    fbUrl.value = fbStatusData.webhook_url;
+                } else if (fbUrl) {
+                    fbUrl.value = `${window.location.origin}/api/channels/messenger/webhook.php`;
+                }
+
+                const entBox = document.getElementById('fbEntitlementNotice');
+                const entText = document.getElementById('fbEntitlementNoticeText');
+                const oauthBtn = document.getElementById('fbOAuthConnectBtn');
+                const healthBtn = document.getElementById('fbCheckHealthBtn');
+                const summaryBox = document.getElementById('fbConnectedSummary');
+                const pickerBox = document.getElementById('fbPagePickerBox');
+                const pickerList = document.getElementById('fbPagePickerList');
+                const errBox = document.getElementById('fbLastErrorBox');
+
+                const entitled = fbStatusData?.entitlement?.allowed !== false;
+                if (entBox && entText) {
+                    if (!entitled) {
+                        entText.textContent = fbStatusData?.entitlement?.reason || 'Upgrade required to connect Facebook Messenger.';
+                        entBox.style.display = 'block';
+                    } else {
+                        entBox.style.display = 'none';
+                    }
+                }
+                if (oauthBtn) {
+                    oauthBtn.disabled = !entitled;
+                    oauthBtn.textContent = fbStatusData?.configured
+                        ? (fbStatusData.reconnect_required ? 'Reconnect Page via Meta' : 'Re-authorize Page with Meta')
+                        : 'Connect Facebook Page via Meta';
+                }
+
+                if (pickerBox) pickerBox.style.display = 'none';
+                if (opts.pendingSelect && pickerBox && pickerList) {
+                    try {
+                        const selRes = await fetch('/api/channels/oauth/select-account.php?channel=messenger');
+                        const selData = await selRes.json();
+                        if (selRes.ok && selData.success && Array.isArray(selData.pages)) {
+                            if (selData.bot_id) botSelect.value = selData.bot_id;
+                            pickerList.innerHTML = selData.pages.map(p => `
+                                <button type="button" class="secondary-button fb-pick-page-btn" data-page-id="${escapeHtml(p.page_id)}" style="justify-content:space-between; width:100%; text-align:left; padding:8px 10px;">
+                                    <span><strong>${escapeHtml(p.page_name)}</strong> (${escapeHtml(p.page_id)})</span>
+                                    <span style="color:#2563eb; font-weight:600;">Select</span>
+                                </button>
+                            `).join('');
+                            pickerBox.style.display = 'block';
+                            pickerList.querySelectorAll('.fb-pick-page-btn').forEach(btn => {
+                                btn.addEventListener('click', () => {
+                                    const chosenBot = parseInt(botSelect.value || '0', 10) || Number(selData.bot_id || 0);
+                                    handleSelectPendingMessengerPage(btn.dataset.pageId, chosenBot);
+                                });
+                            });
+                        }
+                    } catch (e) {
+                        console.warn('Could not load pending Messenger pages:', e);
+                    }
+                }
+
+                if (fbStatusData?.configured) {
+                    botSelect.value = fbStatusData.bot_id;
+                    if (summaryBox) summaryBox.style.display = 'block';
+                    document.getElementById('fbPageName').textContent = fbStatusData.page_name || fbStatusData.page_id || 'Connected Page';
+                    document.getElementById('fbOAuthStatusText').textContent = fbStatusData.oauth_connected ? 'Connected' : 'Pending';
+                    document.getElementById('fbPageSubscribedText').textContent = fbStatusData.page_webhook_subscribed ? 'Confirmed' : 'Not Subscribed';
+                    document.getElementById('fbLastActivity').textContent = fbStatusData.last_event_at ? formatDateTime(fbStatusData.last_event_at) : (fbStatusData.updated_at ? formatDateTime(fbStatusData.updated_at) : 'Never');
+
+                    const whTextEl = document.getElementById('fbWebhookReadinessText');
+                    const whHintEl = document.getElementById('fbWebhookSetupHint');
+                    const readiness = fbStatusData.webhook_readiness || 'incomplete';
+                    if (whTextEl) {
+                        const labelMap = {
+                            live_verified: 'Live Events Verified',
+                            callback_verified: 'Callback Verified (Confirm Meta Dashboard Page messages field)',
+                            page_only_unverified: 'Page Subscribed — App Webhook Unverified',
+                            incomplete: 'Meta Dashboard & Page Setup Incomplete'
+                        };
+                        whTextEl.textContent = labelMap[readiness] || 'Unverified';
+                        whTextEl.style.color = readiness === 'live_verified' ? '#166534' : '#92400e';
+                    }
+                    if (whHintEl) {
+                        if (readiness === 'live_verified') {
+                            whHintEl.style.display = 'none';
+                        } else if (readiness === 'callback_verified') {
+                            whHintEl.textContent = 'Webhook callback challenge succeeded, but no live Messenger event has arrived yet. Confirm "messages" under Webhooks -> Page in Meta App Dashboard and send a test message.';
+                            whHintEl.style.display = 'block';
+                        } else {
+                            whHintEl.textContent = 'OAuth Page login alone does not verify Messenger webhook delivery. Configure Webhooks -> Page ("messages" field) in Meta App Dashboard with the Callback URL above.';
+                            whHintEl.style.display = 'block';
+                        }
+                    }
+
+                    const badge = document.getElementById('fbHealthBadge');
+                    const hStatus = fbStatusData.health_status || 'healthy';
+                    if (badge) {
+                        const isBad = hStatus === 'token_expired' || hStatus === 'error';
+                        badge.textContent = hStatus === 'token_expired' ? 'Token Expired' : (hStatus === 'error' ? 'Error' : (hStatus === 'degraded' ? 'Degraded' : 'Healthy'));
+                        badge.style.background = isBad ? '#fee2e2' : '#dcfce7';
+                        badge.style.color = isBad ? '#991b1b' : '#166534';
+                    }
+                    if (errBox) {
+                        if (fbStatusData.last_error) {
+                            errBox.textContent = fbStatusData.last_error;
+                            errBox.style.display = 'block';
+                        } else {
+                            errBox.style.display = 'none';
+                        }
+                    }
+                    if (healthBtn) healthBtn.style.display = 'inline-block';
+                    if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
+                    if (saveBtn) {
+                        saveBtn.style.display = 'inline-block';
+                        saveBtn.textContent = 'Save Linked Agent';
+                    }
+                } else {
+                    if (summaryBox) summaryBox.style.display = 'none';
+                    if (healthBtn) healthBtn.style.display = 'none';
+                    if (disconnectBtn) disconnectBtn.style.display = 'none';
+                    if (saveBtn) saveBtn.style.display = 'none';
+                }
+            } else if (channelId === 'email_microsoft') {
+                titleEl.textContent = 'Configure Microsoft 365 Email AI (Entra OAuth)';
+                if (waFields) waFields.style.display = 'none';
+                if (tgFields) tgFields.style.display = 'none';
+                if (igFields) igFields.style.display = 'none';
+                if (fbFields) fbFields.style.display = 'none';
+                if (gmFields) gmFields.style.display = 'none';
+                if (msFields) msFields.style.display = 'block';
+
+                const msUrl = document.getElementById('msWebhookUrl');
+                if (msUrl) {
+                    msUrl.value = msStatusData?.webhook_url || `${window.location.origin}/api/channels/email/microsoft/webhook.php`;
+                }
+
+                const entBox = document.getElementById('msEntitlementNotice');
+                const entText = document.getElementById('msEntitlementNoticeText');
+                const cfgNotice = document.getElementById('msOAuthConfigNotice');
+                const oauthBtn = document.getElementById('msOAuthConnectBtn');
+                const renewBtn = document.getElementById('msRenewSubBtn');
+                const syncBtn = document.getElementById('msSyncNowBtn');
+                const summaryBox = document.getElementById('msConnectedSummary');
+                const errBox = document.getElementById('msLastErrorBox');
+
+                const entitled = msStatusData?.entitlement?.allowed !== false;
+                if (entBox && entText) {
+                    if (!entitled) {
+                        entText.textContent = msStatusData?.entitlement?.reason || 'Upgrade required to connect Microsoft 365 Email AI.';
+                        entBox.style.display = 'block';
+                    } else {
+                        entBox.style.display = 'none';
+                    }
+                }
+                const msReady = msStatusData?.ms_oauth_configured !== false;
+                if (cfgNotice) {
+                    cfgNotice.style.display = msReady ? 'none' : 'block';
+                }
+                if (oauthBtn) {
+                    oauthBtn.disabled = !entitled || !msReady;
+                    oauthBtn.textContent = msStatusData?.configured
+                        ? (msStatusData.reconnect_required ? 'Reconnect Microsoft 365' : 'Re-authorize Microsoft 365')
+                        : 'Connect Microsoft 365';
+                }
+
+                if (msStatusData?.configured) {
+                    botSelect.value = msStatusData.bot_id;
+                    if (summaryBox) summaryBox.style.display = 'block';
+                    document.getElementById('msMailboxEmail').textContent = msStatusData.mailbox_email || msStatusData.provider_user_id || 'Connected Mailbox';
+                    document.getElementById('msOAuthStatusText').textContent = msStatusData.oauth_connected ? 'Connected' : 'Pending';
+                    document.getElementById('msSubStatusText').textContent = msStatusData.subscription_active ? 'Active' : 'Inactive / Pending';
+                    document.getElementById('msSubExpiresAt').textContent = msStatusData.subscription_expires_at ? formatDateTime(msStatusData.subscription_expires_at) : 'Not Active';
+                    document.getElementById('msLastSyncAt').textContent = msStatusData.last_sync_at ? formatDateTime(msStatusData.last_sync_at) : 'Never';
+
+                    const subHint = document.getElementById('msSubSetupHint');
+                    if (subHint) {
+                        if (!msStatusData.https_webhook_ready) {
+                            subHint.textContent = 'Public HTTPS webhook URL (MS_GRAPH_WEBHOOK_BASE_URL) is required for live Graph notifications; periodic delta reconciliation remains active.';
+                            subHint.style.display = 'block';
+                        } else if (!msStatusData.subscription_active) {
+                            subHint.textContent = 'Microsoft Graph Mail subscription is inactive or expired. Click "Renew Subscription" to register change notifications.';
+                            subHint.style.display = 'block';
+                        } else {
+                            subHint.style.display = 'none';
+                        }
+                    }
+
+                    const badge = document.getElementById('msHealthBadge');
+                    const hStatus = msStatusData.health_status || 'healthy';
+                    if (badge) {
+                        const isBad = hStatus === 'token_expired' || hStatus === 'error';
+                        badge.textContent = hStatus === 'token_expired' ? 'Token Expired' : (hStatus === 'error' ? 'Error' : (hStatus === 'degraded' ? 'Degraded' : 'Healthy'));
+                        badge.style.background = isBad ? '#fee2e2' : '#dcfce7';
+                        badge.style.color = isBad ? '#991b1b' : '#166534';
+                    }
+                    if (errBox) {
+                        const errMsg = msStatusData.last_error || msStatusData.last_sync_error;
+                        if (errMsg) {
+                            errBox.textContent = errMsg;
+                            errBox.style.display = 'block';
+                        } else {
+                            errBox.style.display = 'none';
+                        }
+                    }
+                    if (renewBtn) renewBtn.style.display = msStatusData.https_webhook_ready ? 'inline-block' : 'none';
+                    if (syncBtn) syncBtn.style.display = 'inline-block';
+                    if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
+                    if (saveBtn) {
+                        saveBtn.style.display = 'inline-block';
+                        saveBtn.textContent = 'Save Linked Agent';
+                    }
+                } else {
+                    if (summaryBox) summaryBox.style.display = 'none';
+                    if (renewBtn) renewBtn.style.display = 'none';
+                    if (syncBtn) syncBtn.style.display = 'none';
+                    if (disconnectBtn) disconnectBtn.style.display = 'none';
+                    if (saveBtn) saveBtn.style.display = 'none';
+                }
             }
 
             modal.hidden = false;
@@ -1030,6 +1972,9 @@
     }
 
     async function handleSaveChannelConfig() {
+        if (isSavingChannelConfig) {
+            return;
+        }
         const channelType = document.getElementById('channelConfigType')?.value;
         const botId = parseInt(document.getElementById('channelBotSelect')?.value || '0', 10);
         const saveBtn = document.getElementById('saveChannelConfigBtn');
@@ -1040,9 +1985,46 @@
             return;
         }
 
+        if (channelType === 'instagram' || channelType === 'messenger' || channelType === 'email_gmail' || channelType === 'email_microsoft') {
+            const statusUrl = channelType === 'messenger'
+                ? '/api/channels/messenger/status.php'
+                : (channelType === 'email_gmail'
+                    ? '/api/channels/email/gmail/status.php'
+                    : (channelType === 'email_microsoft' ? '/api/channels/email/microsoft/status.php' : '/api/channels/instagram/status.php'));
+            isSavingChannelConfig = true;
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving...';
+            }
+            try {
+                const res = await fetch(statusUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'switch_bot', bot_id: botId })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to update linked agent.');
+                }
+                showToast(data.message || 'Linked agent updated!', 'success');
+                if (modal) modal.hidden = true;
+                loadChannelsOverview();
+            } catch (err) {
+                showToast(err.message || 'Failed to save.', 'error');
+            } finally {
+                isSavingChannelConfig = false;
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = 'Save Linked Agent';
+                }
+            }
+            return;
+        }
+
         const existingConfig = channelConfigsCache[channelType];
         const credentials = {};
 
+        let tgWebhookUrl = '';
         if (channelType === 'whatsapp') {
             const phoneId = document.getElementById('waPhoneId')?.value.trim();
             const token = document.getElementById('waAccessToken')?.value.trim();
@@ -1052,7 +2034,8 @@
                 showToast('Meta Phone Number ID is required.', 'error');
                 return;
             }
-            if (!token && !existingConfig) {
+            const hasSavedWaToken = Boolean(existingConfig?.credentials?.has_access_token);
+            if (!token && !hasSavedWaToken) {
                 showToast('Meta Graph API Access Token is required.', 'error');
                 return;
             }
@@ -1064,7 +2047,9 @@
             }
         } else if (channelType === 'telegram') {
             const botToken = document.getElementById('tgBotToken')?.value.trim();
-            if (!botToken && !existingConfig) {
+            tgWebhookUrl = document.getElementById('tgWebhookUrl')?.value.trim() || '';
+            const hasSavedTgToken = Boolean(existingConfig?.credentials?.has_bot_token);
+            if (!botToken && !hasSavedTgToken) {
                 showToast('Telegram Bot Token is required.', 'error');
                 return;
             }
@@ -1073,20 +2058,26 @@
             }
         }
 
+        isSavingChannelConfig = true;
         if (saveBtn) {
             saveBtn.disabled = true;
             saveBtn.textContent = 'Saving...';
         }
 
         try {
+            const requestBody = {
+                channel_type: channelType,
+                bot_id: botId,
+                credentials: credentials
+            };
+            if (channelType === 'telegram' && tgWebhookUrl) {
+                requestBody.webhook_url = tgWebhookUrl;
+            }
+
             const response = await fetch('/api/channels/config.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    channel_type: channelType,
-                    bot_id: botId,
-                    credentials: credentials
-                })
+                body: JSON.stringify(requestBody)
             });
 
             const data = await response.json();
@@ -1103,6 +2094,7 @@
             console.error('Save channel config error:', err);
             showToast(err.message || 'Failed to save configuration.', 'error');
         } finally {
+            isSavingChannelConfig = false;
             if (saveBtn) {
                 saveBtn.disabled = false;
                 saveBtn.textContent = 'Save Configuration';
@@ -1131,7 +2123,14 @@
         }
 
         try {
-            const response = await fetch('/api/channels/config.php', {
+            const url = channelType === 'instagram'
+                ? '/api/channels/instagram/status.php'
+                : (channelType === 'messenger'
+                    ? '/api/channels/messenger/status.php'
+                    : (channelType === 'email_gmail'
+                        ? '/api/channels/email/gmail/status.php'
+                        : (channelType === 'email_microsoft' ? '/api/channels/email/microsoft/status.php' : '/api/channels/config.php')));
+            const response = await fetch(url, {
                 method: 'DELETE',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ channel_type: channelType })

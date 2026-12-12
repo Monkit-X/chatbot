@@ -8,6 +8,10 @@ use App\Config\Config;
 use App\Database\Database;
 use App\Security\CryptoService;
 use App\Security\RateLimiter;
+use App\Services\Channels\Adapters\WhatsAppAdapter;
+use App\Services\Channels\ChannelIntegrationService;
+use App\Services\Channels\ChannelQueueService;
+use App\Services\Channels\ChannelWebhookEventService;
 use App\Services\WhatsAppService;
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -73,20 +77,11 @@ if ($method === 'POST') {
 
     // Validate Meta X-Hub-Signature-256 HMAC
     $pdo = Database::getConnection();
-    $phoneId = $parsed['phone_number_id'] ?? '';
-    $stmtWh = $pdo->prepare(
-        'SELECT webhook_secret, credentials FROM channel_integrations
-         WHERE channel_type = "whatsapp" AND status = "active"
-           AND JSON_UNQUOTE(JSON_EXTRACT(credentials, "$.phone_number_id")) = ?
-         LIMIT 1'
-    );
-    $stmtWh->execute([$phoneId]);
-    $integrationWh = $stmtWh->fetch();
+    $phoneId = (string) ($parsed['phone_number_id'] ?? '');
+    $integration = ChannelIntegrationService::findActiveByExternalAccount($pdo, 'whatsapp', $phoneId);
 
-    $creds = $integrationWh ? (json_decode((string) $integrationWh['credentials'], true) ?: []) : [];
-    $creds = CryptoService::decryptFields($creds, ['access_token', 'verify_token', 'app_secret']);
-    $webhookSecret = $integrationWh ? (string) (CryptoService::decryptValue($integrationWh['webhook_secret'] ?? null) ?? '') : '';
-
+    $creds = $integration['credentials_decrypted'] ?? [];
+    $webhookSecret = (string) ($integration['webhook_secret_decrypted'] ?? '');
     $appSecret = $webhookSecret !== ''
         ? $webhookSecret
         : (!empty($creds['app_secret']) ? (string) $creds['app_secret'] : (string) Config::get('WHATSAPP_APP_SECRET', ''));
@@ -108,19 +103,100 @@ if ($method === 'POST') {
             exit;
         }
 
-        $signature = substr($sigHeader, 7);
-        $expected = hash_hmac('sha256', $raw, $appSecret);
-        if (!hash_equals($expected, $signature)) {
+        $adapter = new WhatsAppAdapter();
+        if (!$adapter->verifyWebhookSignature(['x-hub-signature-256' => $sigHeader], $raw, $integration ?? [])) {
             http_response_code(403);
             echo json_encode(['error' => 'Invalid webhook signature']);
             exit;
         }
     }
 
-    try {
-        $result = WhatsAppService::handleMessage($parsed);
+    if (!$integration) {
         http_response_code(200);
-        echo json_encode($result);
+        echo json_encode([
+            'success' => false,
+            'error' => 'No active chatbot mapped to this WhatsApp phone number ID.'
+        ]);
+        exit;
+    }
+
+    try {
+        $adapter = new WhatsAppAdapter();
+        $normalizedMessages = $adapter->parseInbound($payload);
+        if (empty($normalizedMessages)) {
+            http_response_code(200);
+            echo json_encode(['status' => 'acknowledged']);
+            exit;
+        }
+
+        $orgId = (int) $integration['organization_id'];
+        $integrationId = (int) $integration['id'];
+        $botId = (int) $integration['bot_id'];
+
+        $queuedJobs = [];
+        $duplicates = 0;
+
+        foreach ($normalizedMessages as $msg) {
+            $eventRecord = ChannelWebhookEventService::recordOrIgnore(
+                $pdo,
+                $orgId,
+                $integrationId,
+                'whatsapp',
+                $msg->providerEventId,
+                $msg->eventType,
+                $raw
+            );
+
+            if (!empty($eventRecord['duplicate'])) {
+                $duplicates++;
+                continue;
+            }
+
+            $eventRowId = (int) $eventRecord['event_row_id'];
+            $jobPayload = [
+                'channel_type' => 'whatsapp',
+                'organization_id' => $orgId,
+                'bot_id' => $botId,
+                'channel_integration_id' => $integrationId,
+                'webhook_event_id' => $eventRowId,
+                'message' => $msg->toArray(),
+            ];
+            $dedupKey = 'wa:' . $orgId . ':' . $msg->providerEventId;
+
+            $enqueue = ChannelQueueService::enqueue(
+                $pdo,
+                'whatsapp',
+                'inbound_message',
+                $jobPayload,
+                $dedupKey,
+                $orgId,
+                $integrationId,
+                $eventRowId
+            );
+
+            ChannelWebhookEventService::markQueued($pdo, $eventRowId, $orgId, $integrationId);
+            if (!empty($enqueue['job_id'])) {
+                ChannelQueueService::triggerWorkerAsync((int) $enqueue['job_id']);
+            }
+            $queuedJobs[] = $enqueue['job_uuid'];
+        }
+
+        http_response_code(200);
+        if (empty($queuedJobs) && $duplicates > 0) {
+            echo json_encode([
+                'success' => true,
+                'status' => 'duplicate_ignored',
+                'queued' => false
+            ]);
+        } else {
+            echo json_encode([
+                'success' => true,
+                'status' => 'queued',
+                'queued' => true,
+                'job_uuid' => $queuedJobs[0] ?? null,
+                'job_count' => count($queuedJobs)
+            ]);
+        }
     } catch (Throwable $e) {
         error_log('WhatsApp Webhook handler error: ' . $e->getMessage());
         http_response_code(200);

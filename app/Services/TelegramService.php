@@ -6,21 +6,24 @@ namespace App\Services;
 
 use App\Database\Database;
 use App\Security\CryptoService;
-use App\Services\ContactService;
-use App\Services\SubscriptionEntitlementService;
-use App\Services\WebhookService;
-use OllamaService;
+use App\Services\Channels\ChannelIntegrationService;
+use App\Services\Channels\ChannelPipelineService;
+use App\Services\Channels\InboundChannelMessage;
 use PDO;
-use RAGService;
-use Throwable;
-
-require_once __DIR__ . '/OllamaService.php';
-require_once __DIR__ . '/RAGService.php';
-require_once __DIR__ . '/ContactService.php';
-require_once __DIR__ . '/WebhookService.php';
 
 class TelegramService
 {
+    /** @var callable|null */
+    private static $httpTransport = null;
+
+    /**
+     * Inject a mock HTTP transport for automated tests (`function(string $method, string $url, array $meta = []): array{code:int, body:string, error?:string}`).
+     */
+    public static function setHttpTransport(?callable $transport): void
+    {
+        self::$httpTransport = $transport;
+    }
+
     /**
      * Parse incoming Telegram webhook update.
      */
@@ -117,31 +120,121 @@ class TelegramService
     }
 
     /**
-     * Register webhook URL with Telegram API.
+     * Register webhook URL with Telegram API (boolean wrapper).
      */
     public static function setWebhook(string $botToken, string $webhookUrl): bool
     {
-        if (str_starts_with($botToken, 'mock_') || str_starts_with($botToken, 'test_')) {
-            return true;
+        $res = self::setWebhookDetailed($botToken, $webhookUrl);
+        return !empty($res['ok']);
+    }
+
+    /**
+     * Register webhook URL with Telegram Bot API and return structured status + scrubbed description.
+     *
+     * @return array{ok:bool, http_code:int, error_code:?int, description:string, webhook_url:string, mocked:bool}
+     */
+    public static function setWebhookDetailed(string $botToken, string $webhookUrl, ?string $secretToken = null): array
+    {
+        $cleanToken = trim($botToken);
+        $cleanWebhookUrl = trim($webhookUrl);
+        $scrub = static function (string $text) use ($cleanToken): string {
+            if ($cleanToken === '') {
+                return $text;
+            }
+            return str_replace([$cleanToken, urlencode($cleanToken)], '[REDACTED]', $text);
+        };
+
+        if ($cleanToken === '' || $cleanWebhookUrl === '') {
+            return [
+                'ok' => false,
+                'http_code' => 422,
+                'error_code' => 422,
+                'description' => 'Telegram Bot Token and webhook URL are required.',
+                'webhook_url' => $cleanWebhookUrl,
+                'mocked' => false,
+            ];
         }
 
-        $url = "https://api.telegram.org/bot{$botToken}/setWebhook?url=" . urlencode($webhookUrl);
+        $query = ['url' => $cleanWebhookUrl];
+        if ($secretToken !== null && $secretToken !== '' && preg_match('/^[A-Za-z0-9_-]{1,256}$/', $secretToken)) {
+            $query['secret_token'] = $secretToken;
+        }
+        $url = "https://api.telegram.org/bot{$cleanToken}/setWebhook?" . http_build_query($query);
 
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 10
-        ]);
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($httpCode >= 200 && $httpCode < 300 && $response) {
-            $data = json_decode((string) $response, true);
-            return !empty($data['ok']);
+        if (self::$httpTransport === null && (str_starts_with($cleanToken, 'mock_') || str_starts_with($cleanToken, 'test_'))) {
+            error_log("Telegram setWebhook succeeded: webhook_url={$cleanWebhookUrl} mocked=true");
+            return [
+                'ok' => true,
+                'http_code' => 200,
+                'error_code' => null,
+                'description' => 'Webhook registered (mock)',
+                'webhook_url' => $cleanWebhookUrl,
+                'mocked' => true,
+            ];
         }
 
-        return false;
+        if (self::$httpTransport !== null) {
+            $transportRes = (self::$httpTransport)('GET', $url, [
+                'webhook_url' => $cleanWebhookUrl,
+                'has_secret_token' => isset($query['secret_token']),
+            ]);
+            $httpCode = (int) ($transportRes['code'] ?? 0);
+            $response = (string) ($transportRes['body'] ?? '');
+            $curlErr = (string) ($transportRes['error'] ?? '');
+            $mocked = true;
+        } else {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 15,
+            ]);
+            $rawResp = curl_exec($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = $rawResp === false ? (string) curl_error($ch) : '';
+            $response = $rawResp === false ? '' : (string) $rawResp;
+            curl_close($ch);
+            $mocked = false;
+        }
+
+        $data = $response !== '' ? json_decode($response, true) : null;
+        $ok = ($httpCode >= 200 && $httpCode < 300) && is_array($data) && !empty($data['ok']);
+        $errorCode = is_array($data) && isset($data['error_code']) ? (int) $data['error_code'] : ($ok ? null : ($httpCode > 0 ? $httpCode : null));
+
+        if ($ok) {
+            $desc = $scrub((string) ($data['description'] ?? 'Webhook was set'));
+            error_log("Telegram setWebhook succeeded: webhook_url={$cleanWebhookUrl} mocked=" . ($mocked ? 'true' : 'false') . " desc={$desc}");
+            return [
+                'ok' => true,
+                'http_code' => $httpCode,
+                'error_code' => null,
+                'description' => $desc,
+                'webhook_url' => $cleanWebhookUrl,
+                'mocked' => $mocked,
+            ];
+        }
+
+        $rawDesc = '';
+        if (is_array($data) && !empty($data['description'])) {
+            $rawDesc = (string) $data['description'];
+        } elseif ($curlErr !== '') {
+            $rawDesc = 'Transport error: ' . $curlErr;
+        } elseif ($httpCode > 0) {
+            $rawDesc = "Telegram API returned HTTP {$httpCode}.";
+        } else {
+            $rawDesc = 'Failed to reach Telegram Bot API.';
+        }
+
+        $safeDesc = $scrub($rawDesc);
+        error_log("Telegram setWebhook failed: webhook_url={$cleanWebhookUrl} http={$httpCode} err_code=" . ($errorCode ?? 'none') . " desc={$safeDesc}");
+
+        return [
+            'ok' => false,
+            'http_code' => $httpCode,
+            'error_code' => $errorCode,
+            'description' => $safeDesc,
+            'webhook_url' => $cleanWebhookUrl,
+            'mocked' => $mocked,
+        ];
     }
 
     /**
@@ -178,36 +271,30 @@ class TelegramService
     }
 
     /**
-     * Handle incoming Telegram message with full AI RAG pipeline and reply.
+     * Resolve active Telegram integration row by bot token or webhook secret token using constant-time comparison.
+     *
+     * @return array<string, mixed>|null
      */
-    public static function handleUpdate(array $parsedMessage, ?string $botToken = null): array
+    public static function resolveIntegrationByToken(PDO $pdo, string $rawToken): ?array
     {
-        $pdo = Database::getConnection();
-
-        // 1. Resolve bot mapped to this Telegram bot token or secret token (supporting encrypted secrets)
-        if ($botToken === null || trim($botToken) === '') {
-            return [
-                'success' => false,
-                'error' => 'Authentication token required.'
-            ];
+        $cleanToken = trim($rawToken);
+        if ($cleanToken === '') {
+            return null;
         }
 
-        $cleanToken = trim($botToken);
         $stmt = $pdo->query(
-            'SELECT ci.bot_id, ci.organization_id, ci.credentials, ci.webhook_secret, b.name AS bot_name, b.system_prompt, b.model, b.language, b.kb_only_mode, b.welcome_message
+            'SELECT ci.*, b.name AS bot_name, b.system_prompt, b.model, b.language, b.kb_only_mode, b.welcome_message
              FROM channel_integrations ci
-             INNER JOIN bots b ON b.id = ci.bot_id
+             INNER JOIN bots b ON b.id = ci.bot_id AND b.organization_id = ci.organization_id
              WHERE ci.channel_type = "telegram"
                AND ci.status = "active"'
         );
         $candidates = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $integration = null;
-        $decryptedCreds = [];
         foreach ($candidates as $row) {
-            $rowCreds = json_decode((string) $row['credentials'], true) ?: [];
-            $rowCreds = CryptoService::decryptFields($rowCreds, ['bot_token', 'secret_token', 'verify_token']);
-            $rowWebhookSecret = (string) (CryptoService::decryptValue($row['webhook_secret'] ?? null) ?? '');
+            $hydrated = ChannelIntegrationService::hydrateCredentials($row, 'telegram');
+            $rowCreds = $hydrated['credentials_decrypted'];
+            $rowWebhookSecret = (string) ($hydrated['webhook_secret_decrypted'] ?? '');
 
             $storedBotToken = (string) ($rowCreds['bot_token'] ?? '');
             $storedSecretToken = (string) ($rowCreds['secret_token'] ?? '');
@@ -217,12 +304,28 @@ class TelegramService
                 || ($storedBotToken !== '' && hash_equals($storedBotToken, $cleanToken));
 
             if ($matches) {
-                $integration = $row;
-                $decryptedCreds = $rowCreds;
-                break;
+                return $hydrated;
             }
         }
 
+        return null;
+    }
+
+    /**
+     * Handle incoming Telegram message via unified ChannelPipelineService.
+     */
+    public static function handleUpdate(array $parsedMessage, ?string $botToken = null): array
+    {
+        $pdo = Database::getConnection();
+
+        if ($botToken === null || trim($botToken) === '') {
+            return [
+                'success' => false,
+                'error' => 'Authentication token required.'
+            ];
+        }
+
+        $integration = self::resolveIntegrationByToken($pdo, $botToken);
         if (!$integration) {
             return [
                 'success' => false,
@@ -230,195 +333,39 @@ class TelegramService
             ];
         }
 
-        $botId = (int) $integration['bot_id'];
-        $organizationId = (int) $integration['organization_id'];
-
-        $quotaCheck = SubscriptionEntitlementService::canSendMessage($pdo, $organizationId);
-        if (empty($quotaCheck['allowed'])) {
-            return [
-                'success' => false,
-                'blocked' => true,
-                'code' => $quotaCheck['code'] ?? 'QUOTA_EXCEEDED',
-                'error' => $quotaCheck['reason'] ?? 'Subscription inactive or monthly message quota reached.'
-            ];
+        $updateId = (int) ($parsedMessage['update_id'] ?? 0);
+        $msgId = (int) ($parsedMessage['message_id'] ?? 0);
+        $chatId = (string) ($parsedMessage['chat_id'] ?? '');
+        $username = trim((string) ($parsedMessage['username'] ?? ''));
+        $senderName = trim((string) ($parsedMessage['sender_name'] ?? ''));
+        if ($senderName === '') {
+            $senderName = $username !== '' ? $username : 'Telegram User';
         }
 
-        $creds = $decryptedCreds;
-        $activeToken = (string) ($creds['bot_token'] ?? $cleanToken);
-        $systemPrompt = (string) ($integration['system_prompt'] ?? 'You are a helpful customer assistant.');
-        $botModel = (string) ($integration['model'] ?? 'qwen3:1.7b');
-
-        // 2. Contact deduplication & lookup
-        $senderName = !empty($parsedMessage['sender_name']) ? $parsedMessage['sender_name'] : ($parsedMessage['username'] ?: 'Telegram User');
-        $contactId = ContactService::findOrCreateContact(
-            $pdo,
-            $organizationId,
-            $senderName,
-            null,
-            null,
-            'telegram',
-            [
-                'telegram_chat_id' => $parsedMessage['chat_id'],
-                'telegram_username' => $parsedMessage['username'] ?? null
-            ]
+        $inbound = new InboundChannelMessage(
+            channelType: 'telegram',
+            providerEventId: $updateId > 0 ? ('tg_upd_' . $updateId) : ('tg_msg_' . $chatId . '_' . $msgId),
+            externalAccountId: (string) ($integration['external_account_id'] ?? ''),
+            senderId: $chatId,
+            senderName: $senderName,
+            senderEmail: null,
+            senderPhone: null,
+            text: trim((string) ($parsedMessage['text'] ?? '')),
+            threadId: null,
+            externalMessageId: $msgId > 0 ? (string) $msgId : null,
+            subject: null,
+            timestamp: time(),
+            isEcho: false,
+            isAutomatedLoop: false,
+            eventType: 'message',
+            metadata: [
+                'telegram_chat_id' => $chatId,
+                'telegram_username' => $username !== '' ? $username : null,
+                'update_id' => $updateId,
+            ],
+            rawPayload: $parsedMessage
         );
 
-        // 3. Conversation lookup or creation
-        $sessionId = 'tg_' . $parsedMessage['chat_id'];
-        $cStmt = $pdo->prepare('SELECT id, status FROM conversations WHERE bot_id = ? AND session_id = ? AND deleted_at IS NULL LIMIT 1');
-        $cStmt->execute([$botId, $sessionId]);
-        $convo = $cStmt->fetch(PDO::FETCH_ASSOC);
-
-        if ($convo) {
-            $conversationId = (int) $convo['id'];
-            $convoStatus = (string) $convo['status'];
-            $updC = $pdo->prepare('UPDATE conversations SET contact_id = COALESCE(contact_id, ?), is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
-            $updC->execute([$contactId, $conversationId]);
-        } else {
-            $title = $senderName . ' (Telegram)';
-            $insC = $pdo->prepare(
-                'INSERT INTO conversations (bot_id, channel, session_id, external_chat_id, contact_id, title, status, is_read)
-                 VALUES (?, "telegram", ?, ?, ?, ?, "open", 0)'
-            );
-            $insC->execute([$botId, $sessionId, $parsedMessage['chat_id'], $contactId, $title]);
-            $conversationId = (int) $pdo->lastInsertId();
-            $convoStatus = 'open';
-
-            WebhookService::dispatch('conversation.created', [
-                'conversation_id' => $conversationId,
-                'channel' => 'telegram',
-                'bot_id' => $botId,
-                'contact_id' => $contactId,
-                'created_at' => gmdate('Y-m-d\TH:i:s\Z')
-            ], $organizationId);
-        }
-
-        // 4. Record user message
-        $mStmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content, is_human) VALUES (?, "user", ?, 0)');
-        $mStmt->execute([$conversationId, $parsedMessage['text']]);
-        $userMsgId = (int) $pdo->lastInsertId();
-        $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$conversationId]);
-
-        WebhookService::dispatch('message.received', [
-            'message_id' => $userMsgId,
-            'conversation_id' => $conversationId,
-            'channel' => 'telegram',
-            'content' => $parsedMessage['text'],
-            'sender' => $parsedMessage['chat_id'],
-            'created_at' => gmdate('Y-m-d\TH:i:s\Z')
-        ], $organizationId);
-
-        // 5. PHASE 5 HUMAN HANDOVER RULE:
-        // If conversation is in 'human' status, AI is strictly blocked!
-        if ($convoStatus === 'human') {
-            return [
-                'success' => true,
-                'bot_id' => $botId,
-                'conversation_id' => $conversationId,
-                'contact_id' => $contactId,
-                'mode' => 'human',
-                'ai_response_generated' => false,
-                'waiting_for_agent' => true
-            ];
-        }
-
-        // 6. Load memory, fetch RAG context & generate centralized AI response
-        $kbOnlyMode = isset($integration['kb_only_mode'])
-            ? ((int) $integration['kb_only_mode'] === 1)
-            : SystemSettingsService::getBoolean('kb_only_mode', true);
-
-        $smalltalk = PromptBuilder::matchPureSmalltalk($parsedMessage['text'], $integration);
-        if ($smalltalk !== null) {
-            $replyText = $smalltalk['reply'];
-        } else {
-            $memory = ConversationMemoryService::loadForTurn(
-                $pdo,
-                $organizationId,
-                $botId,
-                (int) $conversationId,
-                $userMsgId,
-                $parsedMessage['text']
-            );
-            $ragContext = '';
-            $retrievedDocs = [];
-            $ragDiag = ['had_error' => false, 'has_indexed_docs' => false, 'has_pending_docs' => false];
-            $ragMeta = ['cache_hit' => false, 'cache_layer' => 'none', 'overlap_chars_removed' => 0];
-            try {
-                $rag = new RAGService();
-                $ragDiag = $rag->retrieveWithDiagnostics($parsedMessage['text'], $botId, null, $organizationId, $memory['recent_history']);
-                $retrievedDocs = $ragDiag['documents'] ?? [];
-                $ragContext = $rag->buildContext($retrievedDocs);
-                $ragMeta = $rag->getLastMeta();
-            } catch (Throwable $e) {
-                error_log('Telegram RAG Context error: ' . $e->getMessage());
-                $ragDiag['had_error'] = true;
-            }
-
-            if ($kbOnlyMode && !$ragDiag['had_error'] && $ragContext === '' && $ragDiag['has_indexed_docs']) {
-                $replyText = "I couldn't find this information in the provided Knowledge Base.";
-            } else {
-                $built = PromptBuilder::build([
-                    'bot' => $integration,
-                    'user_message' => $parsedMessage['text'],
-                    'history' => $memory['recent_history'],
-                    'summary' => $memory['summary'],
-                    'rag_context' => $ragContext,
-                    'rag_docs' => $retrievedDocs,
-                    'kb_only_mode' => $kbOnlyMode,
-                    'channel' => 'telegram',
-                ]);
-                $overlapSaved = (int) ceil(((int) ($ragMeta['overlap_chars_removed'] ?? 0)) / 3.5);
-                $cacheHit = !empty($ragMeta['cache_hit']) || !empty($memory['cache_hit']);
-                $cacheLayer = !empty($ragMeta['cache_hit'])
-                    ? (string) ($ragMeta['cache_layer'] ?? 'redis_rag')
-                    : (!empty($memory['cache_hit']) ? (string) ($memory['cache_layer'] ?? 'redis_summary') : 'miss');
-
-                $ollama = new OllamaService($botModel);
-                $replyText = $ollama->chat($built['messages'], null, $built['options'], array_merge($built['components'], [
-                    'organization_id' => $organizationId,
-                    'bot_id' => $botId,
-                    'conversation_id' => (int) $conversationId,
-                    'request_source' => 'telegram',
-                    'cache_hit' => $cacheHit ? 1 : 0,
-                    'cache_layer' => $cacheLayer,
-                    'estimated_tokens_saved' => max(0, $overlapSaved + ((int) ($memory['filtered_out_count'] ?? 0) * 16)),
-                    'component_tokens_estimated' => 1,
-                ]));
-            }
-        }
-
-        // 7. Save assistant reply in messages
-        $aStmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content, is_human) VALUES (?, "assistant", ?, 0)');
-        $aStmt->execute([$conversationId, $replyText]);
-        $aiMsgId = (int) $pdo->lastInsertId();
-
-        // 8. Send reply via Telegram Bot API
-        $sent = false;
-        if ($activeToken !== '') {
-            $sent = self::sendMessage(
-                $activeToken,
-                $parsedMessage['chat_id'],
-                $replyText
-            );
-        }
-
-        WebhookService::dispatch('message.sent', [
-            'message_id' => $aiMsgId,
-            'conversation_id' => $conversationId,
-            'channel' => 'telegram',
-            'content' => $replyText,
-            'recipient' => $parsedMessage['chat_id'],
-            'created_at' => gmdate('Y-m-d\TH:i:s\Z')
-        ], $organizationId);
-
-        return [
-            'success' => true,
-            'bot_id' => $botId,
-            'conversation_id' => $conversationId,
-            'contact_id' => $contactId,
-            'chat_id' => $parsedMessage['chat_id'],
-            'reply' => $replyText,
-            'sent' => $sent
-        ];
+        return ChannelPipelineService::processInboundMessage($pdo, $inbound, $integration);
     }
 }

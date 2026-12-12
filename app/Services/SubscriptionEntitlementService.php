@@ -45,7 +45,9 @@ class SubscriptionEntitlementService
                 'lead_capture' => false,
                 'human_handover' => false,
                 'support_tickets' => false,
-                'chat_translation' => false
+                'chat_translation' => false,
+                'external_channels' => false,
+                'instagram_direct' => false
             ];
         }
 
@@ -175,6 +177,19 @@ class SubscriptionEntitlementService
         if (isset($plan['allow_advanced_analytics'])) {
             $flags['advanced_analytics'] = (bool) $plan['allow_advanced_analytics'];
         }
+
+        // External channel access (Free: Website only | Starter: 1 external | Pro: all | Enterprise: custom)
+        $maxExt = isset($plan['max_external_channels'])
+            ? (int) $plan['max_external_channels']
+            : match ($slug) {
+                'starter' => 1,
+                'growth', 'pro', 'enterprise' => -1,
+                default => 0,
+            };
+        $flags['external_channels'] = ($maxExt !== 0);
+        $flags['instagram_direct'] = ($maxExt !== 0);
+        $flags['facebook_messenger'] = ($maxExt !== 0);
+        $flags['email_ai'] = ($maxExt !== 0);
 
         return $flags;
     }
@@ -999,8 +1014,184 @@ class SubscriptionEntitlementService
                     'max_file_size_formatted' => $storageCheck['max_file_size_formatted'] ?? ($storageCheck['limit_mb'] . ' MB')
                 ]
             ],
-            'features' => $flags
+            'features' => $flags,
+            'external_channels' => self::getExternalChannelEntitlement($pdo, $organizationId)
         ];
+    }
+
+    /**
+     * Evaluate whether an organization is entitled to connect or use an external channel.
+     * Rules: Free = Website only (0) | Starter = 1 external channel | Pro = All (-1) | Enterprise = Custom.
+     *
+     * @return array<string, mixed>
+     */
+    public static function getExternalChannelEntitlement(
+        PDO $pdo,
+        int $organizationId,
+        string $channelType = '',
+        ?int $updatingIntegrationId = null
+    ): array {
+        $sub = self::getSubscription($pdo, $organizationId);
+        $planId = (int) ($sub['plan_id'] ?? 0);
+        $planSlug = strtolower((string) ($sub['plan_slug'] ?? 'free'));
+        $planName = (string) ($sub['plan_name'] ?? 'Free');
+        $cleanChannel = strtolower(trim($channelType));
+
+        if (!self::isSubscriptionOperational($sub) || $planId <= 0) {
+            return [
+                'allowed' => false,
+                'code' => 'SUBSCRIPTION_INACTIVE',
+                'reason' => 'Your subscription is inactive. Please select or renew a plan to connect external channels.',
+                'plan_slug' => $planSlug,
+                'plan_name' => $planName,
+                'max_external_channels' => 0,
+                'active_external_channels' => [],
+                'active_count' => 0,
+                'allowed_channels' => [],
+                'upgrade_required' => true,
+            ];
+        }
+
+        $maxExternal = match ($planSlug) {
+            'starter' => 1,
+            'growth', 'pro', 'enterprise' => -1,
+            default => 0,
+        };
+        $allowedChannels = null;
+
+        try {
+            $pStmt = $pdo->prepare('SELECT max_external_channels, allowed_channels FROM plans WHERE id = ? LIMIT 1');
+            $pStmt->execute([$planId]);
+            $pRow = $pStmt->fetch(PDO::FETCH_ASSOC);
+            if ($pRow) {
+                $maxExternal = (int) $pRow['max_external_channels'];
+                if (!empty($pRow['allowed_channels'])) {
+                    $decoded = json_decode((string) $pRow['allowed_channels'], true);
+                    if (is_array($decoded)) {
+                        $allowedChannels = array_values(array_map(static fn($v) => strtolower(trim((string) $v)), $decoded));
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Safe fallback to slug defaults if columns unavailable
+        }
+
+        // Enterprise custom channel allowlist in plans.allowed_channels or features JSON
+        $isEmailProvider = in_array($cleanChannel, ['email_gmail', 'email_microsoft'], true);
+        $channelAllowed = ($allowedChannels === null || $cleanChannel === '')
+            || in_array($cleanChannel, $allowedChannels, true)
+            || ($isEmailProvider && in_array('email', $allowedChannels, true));
+        if (!$channelAllowed) {
+            return [
+                'allowed' => false,
+                'code' => 'CHANNEL_NOT_INCLUDED_IN_PLAN',
+                'reason' => "Channel '{$cleanChannel}' is not enabled on your custom {$planName} plan.",
+                'plan_slug' => $planSlug,
+                'plan_name' => $planName,
+                'max_external_channels' => $maxExternal,
+                'active_external_channels' => [],
+                'active_count' => 0,
+                'allowed_channels' => $allowedChannels,
+                'upgrade_required' => true,
+            ];
+        }
+
+        $ciStmt = $pdo->prepare(
+            'SELECT id, channel_type
+             FROM channel_integrations
+             WHERE organization_id = ?
+               AND status = "active"
+               AND channel_type != "website"'
+        );
+        $ciStmt->execute([$organizationId]);
+        $activeRows = $ciStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $activeChannelTypes = [];
+        $otherActiveTypes = [];
+        foreach ($activeRows as $row) {
+            $t = strtolower(trim((string) $row['channel_type']));
+            $id = (int) $row['id'];
+            if (!in_array($t, $activeChannelTypes, true)) {
+                $activeChannelTypes[] = $t;
+            }
+            $isSameUpdating = ($updatingIntegrationId !== null && $updatingIntegrationId > 0 && $id === $updatingIntegrationId)
+                || ($cleanChannel !== '' && $t === $cleanChannel);
+            if (!$isSameUpdating && !in_array($t, $otherActiveTypes, true)) {
+                $otherActiveTypes[] = $t;
+            }
+        }
+
+        if ($maxExternal === 0) {
+            return [
+                'allowed' => false,
+                'code' => 'CHANNEL_ENTITLEMENT_DENIED',
+                'reason' => "External channels are unavailable on the {$planName} plan (Website Chat only). Upgrade to Starter or Pro to connect channels like Instagram Direct.",
+                'plan_slug' => $planSlug,
+                'plan_name' => $planName,
+                'max_external_channels' => 0,
+                'active_external_channels' => $activeChannelTypes,
+                'active_count' => count($activeChannelTypes),
+                'allowed_channels' => $allowedChannels,
+                'upgrade_required' => true,
+            ];
+        }
+
+        if ($maxExternal > 0 && count($otherActiveTypes) >= $maxExternal) {
+            $activeList = implode(', ', array_map('ucfirst', $otherActiveTypes));
+            return [
+                'allowed' => false,
+                'code' => 'EXTERNAL_CHANNEL_LIMIT_REACHED',
+                'reason' => "Your {$planName} plan includes {$maxExternal} active external channel (currently connected: {$activeList}). Disconnect it or upgrade to Pro for all channels.",
+                'plan_slug' => $planSlug,
+                'plan_name' => $planName,
+                'max_external_channels' => $maxExternal,
+                'active_external_channels' => $activeChannelTypes,
+                'active_count' => count($activeChannelTypes),
+                'allowed_channels' => $allowedChannels,
+                'upgrade_required' => true,
+            ];
+        }
+
+        return [
+            'allowed' => true,
+            'code' => 'OK',
+            'reason' => null,
+            'plan_slug' => $planSlug,
+            'plan_name' => $planName,
+            'max_external_channels' => $maxExternal,
+            'active_external_channels' => $activeChannelTypes,
+            'active_count' => count($activeChannelTypes),
+            'allowed_channels' => $allowedChannels,
+            'upgrade_required' => false,
+        ];
+    }
+
+    /**
+     * Terminate with HTTP 403 JSON when an organization is not entitled to connect/use an external channel.
+     */
+    public static function enforceExternalChannelLimit(
+        PDO $pdo,
+        int $organizationId,
+        string $channelType,
+        ?int $updatingIntegrationId = null
+    ): void {
+        $check = self::getExternalChannelEntitlement($pdo, $organizationId, $channelType, $updatingIntegrationId);
+        if (empty($check['allowed'])) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'success' => false,
+                'error' => $check['reason'],
+                'code' => $check['code'],
+                'plan_slug' => $check['plan_slug'],
+                'plan_name' => $check['plan_name'],
+                'max_external_channels' => $check['max_external_channels'],
+                'active_external_channels' => $check['active_external_channels'],
+                'upgrade_required' => true,
+                'upgrade_url' => '/dashboard/billing/',
+            ]);
+            exit;
+        }
     }
 }
 
