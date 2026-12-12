@@ -327,12 +327,19 @@ try {
     }
 
     if ($ragDiag['had_error'] && $kbOnlyMode && $ragContext === '') {
+        RAGService::logGroundingDecision($botOrgId, $botId, 'rag_error', [], 0, 'widget_chat');
         $reply = 'I encountered a temporary Knowledge Base search error. Please try again in a moment.';
     } elseif ($kbOnlyMode && !$ragDiag['has_indexed_docs'] && $ragDiag['has_pending_docs']) {
+        RAGService::logGroundingDecision($botOrgId, $botId, 'pending_docs', [], 0, 'widget_chat');
         $reply = 'Your Knowledge Base documents are still being processed and indexed. Please try again in a few moments.';
+    } elseif (!empty($ragDiag['clarification_prompt'])) {
+        RAGService::logGroundingDecision($botOrgId, $botId, 'clarify', [], 0, 'widget_chat');
+        $reply = (string) $ragDiag['clarification_prompt'];
     } elseif ($kbOnlyMode && $ragContext === '') {
+        RAGService::logGroundingDecision($botOrgId, $botId, 'abstain', $retrievedDocs ?? [], 0, 'widget_chat');
         $reply = "I couldn't find this information in the provided Knowledge Base.";
     } else {
+        RAGService::logGroundingDecision($botOrgId, $botId, 'grounded', $retrievedDocs ?? [], strlen($ragContext), 'widget_chat');
         $ragMeta = isset($rag) ? $rag->getLastMeta() : ['cache_hit' => false, 'cache_layer' => 'none', 'overlap_chars_removed' => 0];
         $built = \App\Services\PromptBuilder::build([
             'bot' => $bot,
@@ -341,6 +348,7 @@ try {
             'summary' => $memory['summary'] ?? '',
             'rag_context' => $ragContext,
             'rag_docs' => $retrievedDocs ?? [],
+            'rag_constraints' => $ragDiag['constraints'] ?? [],
             'kb_only_mode' => $kbOnlyMode,
             'channel' => 'widget_chat',
         ]);

@@ -134,6 +134,9 @@ try {
         $documentId
     ]);
 
+    require_once __DIR__ . '/../../../app/Services/RAGService.php';
+    RAGService::invalidateBotCache($botId);
+
     echo json_encode([
         'success' => true,
         'message' =>

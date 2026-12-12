@@ -5,6 +5,7 @@ require_once __DIR__ . '/DocumentExtractor.php';
 require_once __DIR__ . '/TextChunker.php';
 require_once __DIR__ . '/EmbeddingService.php';
 require_once __DIR__ . '/QdrantService.php';
+require_once __DIR__ . '/RAG/ChunkEntityExtractor.php';
 
 use App\Database\Database;
 use App\Services\DocumentExtractor;
@@ -177,10 +178,17 @@ class DocumentIngestionService
             'INSERT INTO document_chunks (organization_id, bot_id, document_id, chunk_index, document_title, page_number, section_title, chunk_text)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         );
-        $orgIdVal = ($organizationId !== null && $organizationId > 0) ? $organizationId : 1;
+        $resolvedOrgId = ($organizationId !== null && $organizationId > 0) ? $organizationId : 0;
+        if ($resolvedOrgId <= 0) {
+            $botOrgStmt = $pdo->prepare('SELECT organization_id FROM bots WHERE id = ? LIMIT 1');
+            $botOrgStmt->execute([$botId]);
+            $resolvedOrgId = (int) ($botOrgStmt->fetchColumn() ?: 0);
+        }
+        $orgIdVal = $resolvedOrgId > 0 ? $resolvedOrgId : 1;
 
         foreach ($chunkItems as $index => $item) {
             $pointId = $this->generatePointId($botId, $documentId, $index);
+            $entities = \App\Services\RAG\ChunkEntityExtractor::extractFromChunk($item['text'], $docTitle, $item['section']);
 
             $payload = [
                 'bot_id' => $botId,
@@ -190,10 +198,11 @@ class DocumentIngestionService
                 'page_number' => $item['page_number'],
                 'section' => $item['section'],
                 'text' => $item['text'],
+                'organization_id' => $orgIdVal,
+                'locations' => $entities['locations'],
+                'projects' => $entities['projects'],
+                'item_types' => $entities['item_types'],
             ];
-            if ($organizationId !== null && $organizationId > 0) {
-                $payload['organization_id'] = $organizationId;
-            }
 
             $points[] = [
                 'id' => $pointId,
@@ -225,6 +234,8 @@ class DocumentIngestionService
                  WHERE id = ?'
             );
             $upd->execute([$contentHash, $verifiedCount, $verifiedCount, $documentId]);
+            require_once __DIR__ . '/RAGService.php';
+            RAGService::invalidateBotCache($botId);
             return $verifiedCount;
         }
 

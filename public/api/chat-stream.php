@@ -530,6 +530,7 @@ try {
     $retrievalMs = round((microtime(true) - $tRagStart) * 1000);
 
     if ($ragDiag['had_error'] && $kbOnlyMode && $ragContext === '') {
+        RAGService::logGroundingDecision($botOrgId, $botId, 'rag_error', [], 0, 'widget_stream');
         $errReply = 'I encountered a temporary Knowledge Base search error. Please try again in a moment.';
 
         $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
@@ -555,6 +556,7 @@ try {
     }
 
     if ($kbOnlyMode && !$ragDiag['has_indexed_docs'] && $ragDiag['has_pending_docs']) {
+        RAGService::logGroundingDecision($botOrgId, $botId, 'pending_docs', [], 0, 'widget_stream');
         $pendingReply = 'Your Knowledge Base documents are still being processed and indexed. Please try again in a few moments.';
 
         $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
@@ -579,8 +581,12 @@ try {
         exit;
     }
 
-    if ($kbOnlyMode && $ragContext === '') {
-        $abstentionReply = "I couldn't find this information in the provided Knowledge Base.";
+    if (!empty($ragDiag['clarification_prompt']) || ($kbOnlyMode && $ragContext === '')) {
+        $isClarification = !empty($ragDiag['clarification_prompt']);
+        RAGService::logGroundingDecision($botOrgId, $botId, $isClarification ? 'clarify' : 'abstain', $retrievedDocs ?? [], 0, 'widget_stream');
+        $abstentionReply = $isClarification
+            ? (string) $ragDiag['clarification_prompt']
+            : "I couldn't find this information in the provided Knowledge Base.";
 
         $stmt = $pdo->prepare('INSERT INTO messages (conversation_id, role, content) VALUES (?, "assistant", ?)');
         $stmt->execute([$conversationId, $abstentionReply]);
@@ -624,6 +630,7 @@ try {
      * BUILD OPTIMIZED LLM MESSAGES & TELEMETRY
      * ==========================================
      */
+    RAGService::logGroundingDecision($botOrgId, $botId, 'grounded', $retrievedDocs ?? [], strlen($ragContext), 'widget_stream');
     $ragMeta = isset($rag) ? $rag->getLastMeta() : ['cache_hit' => false, 'cache_layer' => 'none', 'overlap_chars_removed' => 0];
     $built = \App\Services\PromptBuilder::build([
         'bot' => $bot,
@@ -632,6 +639,7 @@ try {
         'summary' => $memory['summary'] ?? '',
         'rag_context' => $ragContext,
         'rag_docs' => $retrievedDocs ?? [],
+        'rag_constraints' => $ragDiag['constraints'] ?? [],
         'visitor' => $input['visitor'] ?? [],
         'kb_only_mode' => $kbOnlyMode,
         'channel' => 'widget_stream',

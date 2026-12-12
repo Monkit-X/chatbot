@@ -333,9 +333,14 @@ class ChannelPipelineService
                 $ragDiag['had_error'] = true;
             }
 
-            if ($kbOnlyMode && !$ragDiag['had_error'] && $ragContext === '' && $ragDiag['has_indexed_docs']) {
+            if (!empty($ragDiag['clarification_prompt'])) {
+                \RAGService::logGroundingDecision($organizationId, $botId, 'clarify', $retrievedDocs, 0, $channel);
+                $replyText = (string) $ragDiag['clarification_prompt'];
+            } elseif ($kbOnlyMode && !$ragDiag['had_error'] && $ragContext === '' && $ragDiag['has_indexed_docs']) {
+                \RAGService::logGroundingDecision($organizationId, $botId, 'abstain', $retrievedDocs, 0, $channel);
                 $replyText = "I couldn't find this information in the provided Knowledge Base.";
             } else {
+                \RAGService::logGroundingDecision($organizationId, $botId, $ragContext !== '' ? 'grounded' : 'no_kb', $retrievedDocs, strlen($ragContext), $channel);
                 $built = PromptBuilder::build([
                     'bot' => $integration,
                     'user_message' => $message->text,
@@ -343,6 +348,7 @@ class ChannelPipelineService
                     'summary' => $memory['summary'],
                     'rag_context' => $ragContext,
                     'rag_docs' => $retrievedDocs,
+                    'rag_constraints' => $ragDiag['constraints'] ?? [],
                     'kb_only_mode' => $kbOnlyMode,
                     'channel' => $channel,
                 ]);

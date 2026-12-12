@@ -120,6 +120,7 @@ class PromptBuilder
         $userMessage = trim((string) ($params['user_message'] ?? ''));
         $ragContext = trim((string) ($params['rag_context'] ?? ''));
         $ragDocs = is_array($params['rag_docs'] ?? null) ? $params['rag_docs'] : [];
+        $ragConstraints = is_array($params['rag_constraints'] ?? null) ? $params['rag_constraints'] : [];
         $history = is_array($params['history'] ?? null) ? $params['history'] : [];
         $summary = trim((string) ($params['summary'] ?? ''));
         $visitor = is_array($params['visitor'] ?? null) ? $params['visitor'] : [];
@@ -161,14 +162,19 @@ class PromptBuilder
             }
         }
 
+        $hasVerifiedLocation = !empty($ragConstraints['has_hard_location']) && !empty($ragConstraints['locations']) && $ragContext !== '';
         if ($ragContext !== '') {
-            if ($kbOnlyMode) {
-                $rulesHeader = "STRICT KB RULES: Answer ONLY using facts, numbers, prices, and policies in the KNOWLEDGE BASE CONTEXT below. Do NOT guess or use outside knowledge. Cite [Source: title] when helpful. Only if the context has zero relevant facts, reply: \"I couldn't find this information in the provided Knowledge Base.\"";
+            if ($hasVerifiedLocation) {
+                $rulesHeader = "STRICT KB RULES: Answer ONLY using facts, numbers, prices, and listings in the KNOWLEDGE BASE CONTEXT below. Do NOT guess or use outside knowledge. Even if only one matching project or land plot is listed for the requested location, present that option directly including its exact project/product name and all listed details instead of refusing.";
+            } elseif ($kbOnlyMode) {
+                $rulesHeader = "STRICT KB RULES: Answer ONLY using facts, numbers, prices, dates, and policies in the KNOWLEDGE BASE CONTEXT below. Do NOT guess or use outside knowledge. Cite [Source: title] when helpful. Prefer newer updates if dates conflict. Only if the context has zero relevant facts, reply: \"I couldn't find this information in the provided Knowledge Base.\"";
             } else {
-                $rulesHeader = 'KNOWLEDGE BASE CONTEXT (PRIMARY SOURCE): Prioritize these exact facts, numbers, and policies; state clearly if unavailable.';
+                $rulesHeader = 'KNOWLEDGE BASE CONTEXT (PRIMARY SOURCE): Prioritize these exact facts, numbers, dates, and policies over general knowledge; prefer newer updates if dates conflict; state clearly if unavailable.';
             }
         } else {
-            $rulesHeader = 'No KB match found; do NOT invent company policies, prices, or facts.';
+            $rulesHeader = $kbOnlyMode
+                ? 'No KB match found. Reply strictly: "I couldn\'t find this information in the provided Knowledge Base."'
+                : 'No KB match found; do NOT invent company policies, prices, or facts.';
         }
 
         $coreSystemText = implode("\n\n", $sysParts) . "\n\n" . $rulesHeader;
@@ -181,7 +187,10 @@ class PromptBuilder
         // ChatML base overhead (~16 tokens) + per-message role tags (~4 tokens each)
         $coreSystemTokens = self::estimateTokens($coreSystemText);
         $userTokens = self::estimateTokens($userMessage);
-        $ragHeaderPrefix = $ragContext !== '' ? "\n\nKNOWLEDGE BASE CONTEXT:\n" : '';
+        $verifiedLocBanner = $hasVerifiedLocation
+            ? ' (verified for requested location: ' . implode(' / ', array_slice($ragConstraints['expanded_locations'] ?? $ragConstraints['locations'], 0, 2)) . ')'
+            : '';
+        $ragHeaderPrefix = $ragContext !== '' ? "\n\nKNOWLEDGE BASE CONTEXT{$verifiedLocBanner}:\n" : '';
         $ragTokens = $ragContext !== '' ? self::estimateTokens($ragHeaderPrefix . $ragContext) : 0;
         $summaryBlock = $summary !== '' ? "\n\nEarlier summary: {$summary}" : '';
         $summaryTokens = $summary !== '' ? self::estimateTokens($summaryBlock) : 0;
@@ -238,7 +247,7 @@ class PromptBuilder
         // Build final system message combining base identity + rules + optional summary + RAG
         $finalSystem = $coreSystemText . $includedSummaryBlock;
         if ($effectiveRagContext !== '') {
-            $finalSystem .= "\n\nKNOWLEDGE BASE CONTEXT:\n" . $effectiveRagContext;
+            $finalSystem .= $ragHeaderPrefix . $effectiveRagContext;
         }
 
         $messages = [

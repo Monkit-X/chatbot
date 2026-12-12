@@ -655,14 +655,40 @@ class DocumentExtractor
             throw new Exception('HTML file is empty.');
         }
 
+        $text = $this->extractTextFromHtmlString($raw, false);
+        if ($text === '') {
+            throw new Exception('HTML document contains no readable text.');
+        }
+
+        return [
+            'text' => $text,
+            'page_count' => 1,
+            'total_chars' => mb_strlen($text, 'UTF-8'),
+            'extraction_method' => 'html_dom',
+            'metadata' => [],
+        ];
+    }
+
+    /**
+     * Extract structured Markdown-friendly readable text (headings, lists, FAQs, tables) from raw HTML.
+     */
+    public function extractTextFromHtmlString(string $raw, bool $stripChromeTags = false): string
+    {
+        if (trim($raw) === '') {
+            return '';
+        }
+
         $dom = new DOMDocument();
         $prev = libxml_use_internal_errors(true);
         $dom->loadHTML('<?xml encoding="utf-8" ?>' . $raw, LIBXML_NOWARNING | LIBXML_NOERROR);
         libxml_clear_errors();
         libxml_use_internal_errors($prev);
 
-        // Remove noise tags
-        foreach (['script', 'style', 'noscript', 'svg'] as $tag) {
+        $noiseTags = ['script', 'style', 'noscript', 'svg', 'iframe'];
+        if ($stripChromeTags) {
+            $noiseTags = array_merge($noiseTags, ['nav', 'footer', 'aside', 'form']);
+        }
+        foreach ($noiseTags as $tag) {
             $nodes = [];
             foreach ($dom->getElementsByTagName($tag) as $el) {
                 $nodes[] = $el;
@@ -683,18 +709,7 @@ class DocumentExtractor
             $parts[] = $this->walkHtmlNode($body);
         }
 
-        $text = $this->cleanText(implode("\n\n", array_filter($parts)));
-        if ($text === '') {
-            throw new Exception('HTML document contains no readable text.');
-        }
-
-        return [
-            'text' => $text,
-            'page_count' => 1,
-            'total_chars' => mb_strlen($text, 'UTF-8'),
-            'extraction_method' => 'html_dom',
-            'metadata' => [],
-        ];
+        return $this->cleanText(implode("\n\n", array_filter($parts)));
     }
 
     private function walkHtmlNode(DOMNode $node): string
@@ -735,6 +750,12 @@ class DocumentExtractor
         if (preg_match('/^h([1-6])$/', $tag, $m)) {
             return "\n\n" . str_repeat('#', (int) $m[1]) . " {$trimmed}\n\n";
         }
+        if ($tag === 'dt') {
+            return "\n\n### {$trimmed}\n";
+        }
+        if ($tag === 'dd') {
+            return "\n{$trimmed}\n\n";
+        }
         if ($tag === 'li') {
             return "\n- {$trimmed}";
         }
@@ -742,7 +763,7 @@ class DocumentExtractor
             return "\n\n{$trimmed}\n\n";
         }
 
-        return $inner;
+        return ' ' . $inner . ' ';
     }
 
     private function extractJson(string $filePath): array

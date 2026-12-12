@@ -307,47 +307,42 @@ class WebScraperService
             $title = ($parts['host'] ?? 'Web Page') . ($parts['path'] ?? '');
         }
 
-        // Remove non-content / repetitive navigation and boilerplate tags
+        // Remove repetitive navigation/chrome tags and extract headings, lists, FAQs, and Markdown tables cleanly
         $stripped = preg_replace([
-            '/<script\b[^>]*>(.*?)<\/script>/is',
-            '/<style\b[^>]*>(.*?)<\/style>/is',
-            '/<nav\b[^>]*>(.*?)<\/nav>/is',
-            '/<footer\b[^>]*>(.*?)<\/footer>/is',
             '/<header\b[^>]*>(.*?)<\/header>/is',
-            '/<aside\b[^>]*>(.*?)<\/aside>/is',
-            '/<noscript\b[^>]*>(.*?)<\/noscript>/is',
-            '/<svg\b[^>]*>(.*?)<\/svg>/is',
-            '/<iframe\b[^>]*>(.*?)<\/iframe>/is',
-            '/<form\b[^>]*>(.*?)<\/form>/is',
-        ], ' ', $html);
+        ], ' ', $html) ?? $html;
 
-        $converted = preg_replace([
-            '/<(h[1-6]|p|div|tr|li|blockquote)[^>]*>/i',
-            '/<\/(h[1-6]|p|div|tr|li|blockquote)>/i',
-            '/<br\s*\/?>/i'
-        ], ["\n", "\n", "\n"], $stripped);
+        $extractor = new \App\Services\DocumentExtractor();
+        $structured = $extractor->extractTextFromHtmlString($stripped, true);
 
-        $text = html_entity_decode(strip_tags($converted), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        // Fallback to flat extraction only if DOM produced nothing (e.g. heavily malformed HTML)
+        $text = $structured !== ''
+            ? $structured
+            : html_entity_decode(strip_tags($stripped), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-        // Collapse duplicate navigation-like repeated short lines and excessive blank lines
+        // Collapse duplicate navigation-like repeated short lines while keeping table rows/headers intact
         $lines = explode("\n", $text);
         $cleanLines = [];
         $seenShort = [];
         foreach ($lines as $line) {
-            $line = trim(preg_replace('/[ \t]+/', ' ', $line));
-            if ($line === '') {
+            $trimmedLine = trim(preg_replace('/[ \t]+/', ' ', $line) ?? '');
+            if ($trimmedLine === '') {
+                if (!empty($cleanLines) && end($cleanLines) !== '') {
+                    $cleanLines[] = '';
+                }
                 continue;
             }
-            if (mb_strlen($line) <= 40) {
-                $key = mb_strtolower($line);
+            $isMarkdownMeta = str_starts_with($trimmedLine, '|') || str_starts_with($trimmedLine, '#');
+            if (!$isMarkdownMeta && mb_strlen($trimmedLine) <= 40) {
+                $key = mb_strtolower($trimmedLine);
                 if (($seenShort[$key] ?? 0) >= 2) {
                     continue;
                 }
                 $seenShort[$key] = ($seenShort[$key] ?? 0) + 1;
             }
-            $cleanLines[] = $line;
+            $cleanLines[] = $trimmedLine;
         }
-        $cleanedText = implode("\n", $cleanLines);
+        $cleanedText = trim(implode("\n", $cleanLines));
 
         if (mb_strlen($cleanedText) < 50) {
             throw new Exception("Unable to extract sufficient readable content from this webpage (only found " . mb_strlen($cleanedText) . " characters).");

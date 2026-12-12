@@ -38,6 +38,10 @@ class TextChunker
                     $currentPage = (int) $lastPage;
                 }
             }
+            $prevSection = $currentSection;
+            $chunkStartsWithHeading = (bool) preg_match('/^\s*(?:#{1,6}\s+|\[Page\s+\d+\])/m', ltrim($chunkText));
+            $firstLineHeading = (bool) preg_match('/^\s*#{1,6}\s+/', ltrim($chunkText));
+
             if (preg_match_all('/^(?:#{1,6}\s+|##\s*Sheet:\s*)(.+)$/m', $chunkText, $sm)) {
                 $lastSec = end($sm[1]);
                 if ($lastSec !== false && trim($lastSec) !== '') {
@@ -45,10 +49,19 @@ class TextChunker
                 }
             }
 
+            // Preserve section/page parent context on overflow chunks so semantic + lexical search never loses parent scope
+            $enrichedText = $chunkText;
+            if ($idx > 0 && !$firstLineHeading && $prevSection !== null && $prevSection !== '') {
+                if (stripos($chunkText, $prevSection) === false) {
+                    $ctxPrefix = '[Section: ' . $prevSection . ($currentPage !== null ? ' | Page ' . $currentPage : '') . ']';
+                    $enrichedText = $ctxPrefix . "\n" . $chunkText;
+                }
+            }
+
             $result[] = [
-                'text' => $chunkText,
+                'text' => $enrichedText,
                 'page_number' => $currentPage,
-                'section' => $currentSection,
+                'section' => $currentSection ?? $prevSection,
                 'chunk_index' => $idx,
             ];
         }
@@ -177,15 +190,83 @@ class TextChunker
     }
 
     /**
-     * Split very large text while trying to
-     * preserve sentence boundaries.
+     * Split very large text while preserving Markdown table headers and line/sentence boundaries.
      */
     private function splitLargeText(
         string $text
     ): array {
+        $trimmed = trim($text);
+        $lines = preg_split("/\r\n|\n|\r/", $trimmed) ?: [$trimmed];
+
+        // Markdown pipe table handling: split by complete rows and repeat table header in every chunk
+        if (
+            count($lines) >= 3 &&
+            str_starts_with(trim($lines[0]), '|') &&
+            preg_match('/^\|\s*[-:|\s]+\|$/', trim($lines[1]))
+        ) {
+            $tableHeader = trim($lines[0]) . "\n" . trim($lines[1]);
+            $chunks = [];
+            $current = $tableHeader;
+            for ($i = 2; $i < count($lines); $i++) {
+                $rowLine = trim($lines[$i]);
+                if ($rowLine === '') {
+                    continue;
+                }
+                $candidate = $current . "\n" . $rowLine;
+                if (mb_strlen($candidate) <= $this->chunkSize) {
+                    $current = $candidate;
+                } else {
+                    if ($current !== $tableHeader) {
+                        $chunks[] = $current;
+                    }
+                    $current = $tableHeader . "\n" . $rowLine;
+                }
+            }
+            if ($current !== '' && $current !== $tableHeader) {
+                $chunks[] = $current;
+            }
+            if (!empty($chunks)) {
+                return $chunks;
+            }
+        }
+
+        // Line/list-aware splitting before sentence fallback (preserves bullet/list items cleanly)
+        if (count($lines) >= 3) {
+            $lineChunks = [];
+            $current = '';
+            $allLinesFit = true;
+            foreach ($lines as $line) {
+                $line = trim($line);
+                if ($line === '') {
+                    continue;
+                }
+                if (mb_strlen($line) > $this->chunkSize) {
+                    $allLinesFit = false;
+                    break;
+                }
+                $candidate = $current === '' ? $line : ($current . "\n" . $line);
+                if (mb_strlen($candidate) <= $this->chunkSize) {
+                    $current = $candidate;
+                } else {
+                    $lineChunks[] = $current;
+                    $overlap = $this->getOverlap($current);
+                    $next = $overlap !== '' ? ($overlap . "\n" . $line) : $line;
+                    $current = mb_strlen($next) <= $this->chunkSize ? $next : $line;
+                }
+            }
+            if ($allLinesFit) {
+                if ($current !== '') {
+                    $lineChunks[] = $current;
+                }
+                if (!empty($lineChunks)) {
+                    return $lineChunks;
+                }
+            }
+        }
+
         $sentences = preg_split(
             '/(?<=[.!?।])\s+/u',
-            trim($text)
+            $trimmed
         );
 
         $chunks = [];
@@ -254,7 +335,7 @@ class TextChunker
     }
 
     /**
-     * Get overlap from the end of the previous chunk.
+     * Get word-boundary-safe overlap from the end of the previous chunk.
      */
     private function getOverlap(
         string $text
@@ -269,10 +350,17 @@ class TextChunker
             return $text;
         }
 
-        return mb_substr(
+        $raw = mb_substr(
             $text,
             $length - $this->overlap
         );
+
+        // Snap forward past a partial leading word so chunks never start mid-word (e.g. "rugram")
+        if (preg_match('/^\S+\s+(.+)$/s', $raw, $m)) {
+            return trim($m[1]);
+        }
+
+        return trim($raw);
     }
 
     /**

@@ -79,11 +79,15 @@ class QdrantService
         }
     }
 
+    /**
+     * @param array{locations?: array<int, string>, projects?: array<int, string>} $filters
+     */
     public function search(
         array $vector,
         int $botId,
         int $limit = 5,
-        ?int $organizationId = null
+        ?int $organizationId = null,
+        array $filters = []
     ): array {
         if (count($vector) !== $this->dimension) {
             throw new InvalidArgumentException(
@@ -99,6 +103,52 @@ class QdrantService
                 ]
             ]
         ];
+
+        // Enforce tenant isolation at vector query time when organizationId is supplied.
+        // Legacy points indexed before organization_id backfill (is_empty) fall back to
+        // strict MySQL bots.organization_id ownership checks in RAGService.
+        if ($organizationId !== null && $organizationId > 0) {
+            $must[] = [
+                'should' => [
+                    [
+                        'key' => 'organization_id',
+                        'match' => [
+                            'value' => $organizationId
+                        ]
+                    ],
+                    [
+                        'is_empty' => [
+                            'key' => 'organization_id'
+                        ]
+                    ]
+                ]
+            ];
+        }
+
+        // Structural entity/location filtering when explicit location constraints are supplied.
+        if (!empty($filters['locations']) && is_array($filters['locations'])) {
+            $locVals = array_values(array_unique(array_filter(array_map('strval', $filters['locations']))));
+            if (!empty($locVals)) {
+                $must[] = [
+                    'key' => 'locations',
+                    'match' => [
+                        'any' => $locVals
+                    ]
+                ];
+            }
+        }
+
+        if (!empty($filters['projects']) && is_array($filters['projects'])) {
+            $projVals = array_values(array_unique(array_filter(array_map('strval', $filters['projects']))));
+            if (!empty($projVals)) {
+                $must[] = [
+                    'key' => 'projects',
+                    'match' => [
+                        'any' => $projVals
+                    ]
+                ];
+            }
+        }
 
         $body = [
             'query' => $vector,
