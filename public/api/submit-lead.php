@@ -7,7 +7,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../vendor/autoload.php';
 
 use App\Database\Database;
-use App\Services\ContactService;
+use App\Services\LeadCaptureService;
 use App\Services\SystemSettingsService;
 use App\Security\RateLimiter;
 use App\Security\WidgetSecurity;
@@ -116,66 +116,37 @@ try {
     $db = Database::getConnection();
 
     /*
-     * Resolve public API key -> bot & organization.
+     * Resolve & authorize public API key -> bot & organization via shared LeadCaptureService.
      */
-    $stmt = $db->prepare(
-        'SELECT k.bot_id, b.organization_id
-         FROM api_keys k
-         INNER JOIN bots b ON b.id = k.bot_id
-         WHERE k.public_key = :public_key
-           AND k.status = "active"
-         LIMIT 1'
-    );
-
-    $stmt->execute([
-        ':public_key' => $apiKey
-    ]);
-
-    $apiKeyRow = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    if (!$apiKeyRow) {
-        http_response_code(401);
+    $target = LeadCaptureService::resolveTargetBot($db, $apiKey, null, true);
+    if (empty($target['ok'])) {
+        http_response_code((int) $target['status']);
         echo json_encode([
             'success' => false,
-            'error' => 'Invalid API key'
+            'error' => $target['error']
         ]);
         exit;
     }
 
-    $botId = (int)$apiKeyRow['bot_id'];
-    $organizationId = (int)$apiKeyRow['organization_id'];
+    $botId = (int) $target['bot_id'];
+    $organizationId = (int) $target['organization_id'];
 
-    WidgetSecurity::enforceCorsAndOrigin($db, $botId, 'POST, OPTIONS', WidgetSecurity::DEFAULT_ALLOWED_HEADERS);
-
-    /*
-     * Verify the conversation belongs to this bot.
-     */
-    $conversationId = null;
-
-    if ($sessionId !== '') {
-        $stmt = $db->prepare(
-            'SELECT id
-             FROM conversations
-             WHERE bot_id = :bot_id
-               AND session_id = :session_id
-             ORDER BY id DESC
-             LIMIT 1'
-        );
-
-        $stmt->execute([
-            ':bot_id' => $botId,
-            ':session_id' => $sessionId
-        ]);
-
-        $conversation = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if ($conversation) {
-            $conversationId = (int)$conversation['id'];
+    $submissionToken = mb_substr(trim((string) ($input['submission_token'] ?? ($input['idempotency_key'] ?? ''))), 0, 128);
+    if ($submissionToken !== '') {
+        $fp = hash('sha256', json_encode(['bot_id' => $botId, 'session_id' => $sessionId, 'email' => $email, 'phone' => $phone, 'source' => $source]) ?: '');
+        if (!LeadCaptureService::claimSubmissionDedupLock($db, $botId, 0, $submissionToken, $fp)) {
+            http_response_code(409);
+            echo json_encode([
+                'success' => false,
+                'duplicate' => true,
+                'error' => 'Duplicate submission detected.'
+            ]);
+            exit;
         }
     }
 
     /*
-     * Store additional lead information in metadata JSON.
+     * Store additional lead information in metadata JSON through shared LeadCaptureService.
      */
     $metadata = [
         'message' => $message,
@@ -188,72 +159,25 @@ try {
         ),
     ];
 
-    $contactId = ContactService::findOrCreateContact(
-        $db,
-        $organizationId,
-        $name !== '' ? $name : null,
-        $email !== '' ? $email : null,
-        $phone !== '' ? $phone : null,
-        $source !== '' ? $source : 'widget',
-        $metadata
-    );
-
-    $stmt = $db->prepare(
-        'INSERT INTO leads
-            (bot_id, contact_id, conversation_id, name, email, phone, metadata)
-         VALUES
-            (:bot_id, :contact_id, :conversation_id, :name, :email, :phone, :metadata)'
-    );
-
-    $stmt->execute([
-        ':bot_id' => $botId,
-        ':contact_id' => $contactId,
-        ':conversation_id' => $conversationId,
-        ':name' => $name !== '' ? $name : null,
-        ':email' => $email !== '' ? $email : null,
-        ':phone' => $phone !== '' ? $phone : null,
-        ':metadata' => json_encode(
-            $metadata,
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-        ),
+    $captured = LeadCaptureService::captureLead($db, [
+        'organization_id' => $organizationId,
+        'bot_id' => $botId,
+        'session_id' => $sessionId,
+        'name' => $name,
+        'email' => $email,
+        'phone' => $phone,
+        'source' => $source !== '' ? $source : 'widget',
+        'client_ip' => $clientIp,
+        'user_agent' => $metadata['user_agent'],
+        'contact_metadata' => $metadata,
+        'lead_metadata' => $metadata,
     ]);
-
-    $leadId = (int)$db->lastInsertId();
-
-    // Dispatch webhook event for lead.created
-    \App\Services\WebhookService::dispatch('lead.created', [
-        'lead_id' => $leadId,
-        'contact_id' => $contactId,
-        'conversation_id' => $conversationId,
-        'bot_id' => $botId,
-        'name' => $name,
-        'email' => $email,
-        'phone' => $phone,
-        'source' => $source,
-        'score' => 0,
-        'created_at' => gmdate('Y-m-d\TH:i:s\Z')
-    ], $organizationId);
-
-    // Trigger automation rules for lead.created
-    \App\Services\AutomationEngine::handleEvent('lead.created', [
-        'lead_id' => $leadId,
-        'contact_id' => $contactId,
-        'conversation_id' => $conversationId,
-        'bot_id' => $botId,
-        'name' => $name,
-        'email' => $email,
-        'phone' => $phone,
-        'source' => $source,
-        'score' => 0,
-        'status' => 'NEW',
-        'created_at' => gmdate('Y-m-d\TH:i:s\Z')
-    ], $organizationId);
 
     echo json_encode([
         'success' => true,
-        'lead_id' => $leadId,
-        'contact_id' => $contactId,
-        'conversation_id' => $conversationId,
+        'lead_id' => $captured['lead_id'],
+        'contact_id' => $captured['contact_id'],
+        'conversation_id' => $captured['conversation_id'],
         'message' => 'Lead submitted successfully'
     ]);
 

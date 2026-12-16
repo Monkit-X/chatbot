@@ -271,13 +271,15 @@ class TelegramService
     }
 
     /**
-     * Resolve active Telegram integration row by bot token or webhook secret token using constant-time comparison.
+     * Resolve active Telegram integration strictly by webhook secret token
+     * (`credentials.secret_token` or `channel_integrations.webhook_secret`) using constant-time comparison.
+     * Never accepts `bot_token` for inbound HTTP webhook authentication.
      *
      * @return array<string, mixed>|null
      */
-    public static function resolveIntegrationByToken(PDO $pdo, string $rawToken): ?array
+    public static function resolveIntegrationBySecretToken(PDO $pdo, string $rawSecretToken): ?array
     {
-        $cleanToken = trim($rawToken);
+        $cleanToken = trim($rawSecretToken);
         if ($cleanToken === '') {
             return null;
         }
@@ -295,15 +297,48 @@ class TelegramService
             $hydrated = ChannelIntegrationService::hydrateCredentials($row, 'telegram');
             $rowCreds = $hydrated['credentials_decrypted'];
             $rowWebhookSecret = (string) ($hydrated['webhook_secret_decrypted'] ?? '');
-
-            $storedBotToken = (string) ($rowCreds['bot_token'] ?? '');
             $storedSecretToken = (string) ($rowCreds['secret_token'] ?? '');
 
             $matches = ($storedSecretToken !== '' && hash_equals($storedSecretToken, $cleanToken))
-                || ($rowWebhookSecret !== '' && hash_equals($rowWebhookSecret, $cleanToken))
-                || ($storedBotToken !== '' && hash_equals($storedBotToken, $cleanToken));
+                || ($rowWebhookSecret !== '' && hash_equals($rowWebhookSecret, $cleanToken));
 
             if ($matches) {
+                return $hydrated;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve active Telegram integration row by webhook secret token or legacy internal bot token helper.
+     * Note: HTTP webhooks MUST call `resolveIntegrationBySecretToken()` directly.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function resolveIntegrationByToken(PDO $pdo, string $rawToken): ?array
+    {
+        $bySecret = self::resolveIntegrationBySecretToken($pdo, $rawToken);
+        if ($bySecret !== null) {
+            return $bySecret;
+        }
+
+        $cleanToken = trim($rawToken);
+        if ($cleanToken === '') {
+            return null;
+        }
+
+        $stmt = $pdo->query(
+            'SELECT ci.*, b.name AS bot_name, b.system_prompt, b.model, b.language, b.kb_only_mode, b.welcome_message
+             FROM channel_integrations ci
+             INNER JOIN bots b ON b.id = ci.bot_id AND b.organization_id = ci.organization_id
+             WHERE ci.channel_type = "telegram"
+               AND ci.status = "active"'
+        );
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $hydrated = ChannelIntegrationService::hydrateCredentials($row, 'telegram');
+            $storedBotToken = (string) ($hydrated['credentials_decrypted']['bot_token'] ?? '');
+            if ($storedBotToken !== '' && hash_equals($storedBotToken, $cleanToken)) {
                 return $hydrated;
             }
         }

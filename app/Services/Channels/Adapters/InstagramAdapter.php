@@ -33,42 +33,91 @@ class InstagramAdapter implements ChannelAdapterInterface
     }
 
     /**
-     * Validate Meta `X-Hub-Signature-256` HMAC-SHA256 using constant-time comparison.
-     * Fail-closed: rejects missing/malformed headers or unconfigured app secret.
+     * Resolve authoritative App Secret for Instagram webhook HMAC-SHA256 verification.
+     *
+     * Precedence (strict, no silent fallback to verify_token/webhook_secret):
+     *   1. META_APP_SECRET (authoritative global Meta App Secret)
+     *   2. INSTAGRAM_APP_SECRET (if set separately without conflicting with META_APP_SECRET)
+     *   3. Explicit per-integration credentials['app_secret'] ONLY when env secrets are unset
+     *
+     * Fails closed (`ambiguous => true`) if both META_APP_SECRET and INSTAGRAM_APP_SECRET
+     * are set to different values.
+     *
+     * @param array<string, mixed> $integration
+     * @return array{secret: ?string, source: string, ambiguous: bool}
      */
-    public function verifyWebhookSignature(array $headers, string $rawBody, array $integration): bool
+    public static function resolveAppSecret(array $integration = []): array
     {
+        $metaSecret = trim((string) Config::get('META_APP_SECRET', ''));
+        $igSecret = trim((string) Config::get('INSTAGRAM_APP_SECRET', ''));
+
+        if ($metaSecret !== '' && $igSecret !== '' && !hash_equals($metaSecret, $igSecret)) {
+            return [
+                'secret' => null,
+                'source' => 'ambiguous_env_conflict',
+                'ambiguous' => true,
+            ];
+        }
+
+        if ($metaSecret !== '') {
+            return [
+                'secret' => $metaSecret,
+                'source' => 'META_APP_SECRET',
+                'ambiguous' => false,
+            ];
+        }
+
+        if ($igSecret !== '') {
+            return [
+                'secret' => $igSecret,
+                'source' => 'INSTAGRAM_APP_SECRET',
+                'ambiguous' => false,
+            ];
+        }
+
         $creds = is_array($integration['credentials_decrypted'] ?? null)
             ? $integration['credentials_decrypted']
             : [];
-        $webhookSecret = trim((string) ($integration['webhook_secret_decrypted'] ?? ''));
-        $credsSecret = trim((string) ($creds['app_secret'] ?? ''));
-        $envSecret = trim((string) Config::get('META_APP_SECRET', ''));
+        $credSecret = trim((string) ($creds['app_secret'] ?? ''));
+        if ($credSecret !== '') {
+            return [
+                'secret' => $credSecret,
+                'source' => 'credentials.app_secret',
+                'ambiguous' => false,
+            ];
+        }
 
-        $sigHeader = (string) ($headers['x-hub-signature-256'] ?? '');
-        if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=')) {
+        return [
+            'secret' => null,
+            'source' => 'none',
+            'ambiguous' => false,
+        ];
+    }
+
+    /**
+     * Validate Meta `X-Hub-Signature-256` HMAC-SHA256 using constant-time comparison.
+     * Fail-closed: rejects empty bodies, missing/malformed headers, invalid signatures,
+     * conflicting env secrets, or unconfigured App Secret. Never accepts verify_token/webhook_secret.
+     */
+    public function verifyWebhookSignature(array $headers, string $rawBody, array $integration): bool
+    {
+        if (trim($rawBody) === '') {
             return false;
         }
 
-        // Support global META_APP_SECRET as well as explicitly stored per-integration/rotated secrets,
-        // failing closed when no candidate secret exists or none matches in constant time.
-        $candidates = array_values(array_unique(array_filter(
-            [$credsSecret, $envSecret, $webhookSecret],
-            static fn(string $s): bool => $s !== ''
-        )));
-        if (empty($candidates)) {
+        $sigHeader = trim((string) ($headers['x-hub-signature-256'] ?? ''));
+        if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=') || strlen($sigHeader) <= 7) {
+            return false;
+        }
+
+        $resolved = self::resolveAppSecret($integration);
+        if (!empty($resolved['ambiguous']) || empty($resolved['secret'])) {
             return false;
         }
 
         $providedSig = substr($sigHeader, 7);
-        foreach ($candidates as $candidateSecret) {
-            $expectedSig = hash_hmac('sha256', $rawBody, $candidateSecret);
-            if (hash_equals($expectedSig, $providedSig)) {
-                return true;
-            }
-        }
-
-        return false;
+        $expectedSig = hash_hmac('sha256', $rawBody, (string) $resolved['secret']);
+        return hash_equals($expectedSig, $providedSig);
     }
 
     public function parseInbound(array $payload, array $headers = []): array

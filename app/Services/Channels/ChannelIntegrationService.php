@@ -224,41 +224,50 @@ class ChannelIntegrationService
             : null;
         $tokenExpiresAt = $options['token_expires_at'] ?? null;
         $refreshAfterAt = $options['refresh_after_at'] ?? null;
+        $preserveHealth = !empty($options['preserve_health']);
+        $clearWebhookSecret = !empty($options['clear_webhook_secret']);
 
         if ($existingId > 0) {
+            $webhookSecretSql = $clearWebhookSecret ? 'NULL' : 'COALESCE(?, webhook_secret)';
+            $healthSql = $preserveHealth ? '' : 'health_status = "healthy", last_error = NULL, ';
             $upd = $pdo->prepare(
-                'UPDATE channel_integrations
+                "UPDATE channel_integrations
                  SET bot_id = ?,
                      external_account_id = COALESCE(?, external_account_id),
                      external_account_name = COALESCE(?, external_account_name),
                      status = ?,
                      auth_type = ?,
                      credentials = ?,
-                     webhook_secret = COALESCE(?, webhook_secret),
+                     webhook_secret = {$webhookSecretSql},
                      config = COALESCE(?, config),
                      scopes = COALESCE(?, scopes),
                      token_expires_at = COALESCE(?, token_expires_at),
                      refresh_after_at = COALESCE(?, refresh_after_at),
-                     health_status = "healthy",
-                     last_error = NULL,
-                     updated_at = NOW()
-                 WHERE id = ? AND organization_id = ?'
+                     {$healthSql}
+                     updated_at = UTC_TIMESTAMP()
+                 WHERE id = ? AND organization_id = ?"
             );
-            $upd->execute([
+            $updParams = [
                 $botId,
                 $externalAccountId,
                 $externalAccountName,
                 $status,
                 $authType,
                 $credsJson,
-                $webhookSecretEnc,
+            ];
+            if (!$clearWebhookSecret) {
+                $updParams[] = $webhookSecretEnc;
+            }
+            array_push(
+                $updParams,
                 $configJson,
                 $scopesJson,
                 $tokenExpiresAt,
                 $refreshAfterAt,
                 $existingId,
-                $organizationId,
-            ]);
+                $organizationId
+            );
+            $upd->execute($updParams);
             return $existingId;
         }
 
@@ -326,7 +335,7 @@ class ChannelIntegrationService
         }
         $pdo->prepare(
             'UPDATE channel_integrations
-             SET last_event_at = NOW(), health_status = "healthy", last_error = NULL
+             SET last_event_at = UTC_TIMESTAMP(), health_status = "healthy", last_error = NULL
              WHERE id = ?'
         )->execute([$integrationId]);
     }
@@ -338,7 +347,7 @@ class ChannelIntegrationService
         }
         $pdo->prepare(
             'UPDATE channel_integrations
-             SET health_status = ?, last_error = ?, last_health_check_at = NOW()
+             SET health_status = ?, last_error = ?, last_health_check_at = UTC_TIMESTAMP()
              WHERE id = ?'
         )->execute([
             mb_substr(trim($healthStatus) ?: 'error', 0, 32),

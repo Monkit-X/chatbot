@@ -42,7 +42,10 @@ try {
     $creds = CryptoService::decryptFields($creds, ['access_token', 'verify_token', 'app_secret']);
     $token = (string) ($creds['access_token'] ?? '');
     $isTokenMasked = !empty($token);
-    $verifyTokenPlain = (string) (CryptoService::decryptValue($integration['webhook_secret'] ?? null) ?? ($creds['verify_token'] ?? ''));
+    $verifyTokenPlain = trim((string) ($creds['verify_token'] ?? ''));
+    if ($verifyTokenPlain === '') {
+        $verifyTokenPlain = (string) (CryptoService::decryptValue($integration['webhook_secret'] ?? null) ?? '');
+    }
 
     $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8080';
     $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';

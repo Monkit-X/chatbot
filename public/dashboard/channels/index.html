@@ -739,15 +739,28 @@
 
             <!-- DYNAMIC LEAD CAPTURE FORMS SECTION -->
             <section id="formsConfigSection" class="channels-section" hidden>
+                <div class="agent-selector-bar" style="margin-bottom: 18px;">
+                    <div class="agent-selector-group">
+                        <label for="formsAgentSelect">Select Agent:</label>
+                        <select id="formsAgentSelect" class="channels-select" aria-label="Select AI Agent for Lead Form">
+                            <option value="">Loading agents...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="formsLoadErrorBanner" style="display:none; margin-bottom:16px; padding:12px 16px; border-radius:10px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; font-size:13px;"></div>
+
                 <div class="channels-card" style="margin-bottom: 24px; padding: 20px; border-radius: 12px; background: #ffffff; border: 1px solid #e5e7eb;">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
                         <div>
                             <h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: 700; color: #111827;">Dynamic Lead Capture Forms</h3>
-                            <p style="margin: 0; font-size: 13px; color: #6b7280;">Design custom interactive forms to capture leads directly from website chat and widget triggers.</p>
+                            <p style="margin: 0; font-size: 13px; color: #6b7280;">Design custom interactive forms connected to your selected AI Agent's live website widget.</p>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <span id="formVersionBadge" class="status-pill status-active" style="padding: 4px 10px; font-size: 12px; font-weight: 600;">v1 (Published)</span>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span id="formVersionBadge" class="status-pill status-active" style="padding: 4px 10px; font-size: 12px; font-weight: 600;">v1 (Draft)</span>
                             <button type="button" id="btnViewFormVersions" class="secondary-button" style="padding: 7px 14px; font-size: 13px;">Version History</button>
+                            <button type="button" id="btnDeleteForm" class="danger-button" style="display:none; padding: 7px 14px; font-size: 13px;">Delete Form</button>
+                            <button type="button" id="btnSaveFormDraft" class="secondary-button" style="padding: 7px 14px; font-size: 13px;">Save Draft</button>
                             <button type="button" id="btnPublishForm" class="primary-button" style="padding: 7px 18px; font-size: 13px;">Publish Changes</button>
                         </div>
                     </div>
@@ -837,6 +850,24 @@
                 <button type="button" id="confirmRegenerateKeyBtn" class="danger-button">
                     Yes, Regenerate Key
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LEAD FORM VERSION HISTORY MODAL -->
+    <div id="formVersionsModal" class="channel-modal" hidden>
+        <div class="channel-modal-backdrop" id="formVersionsBackdrop"></div>
+        <div class="channel-modal-dialog" style="max-width: 600px;">
+            <div class="channel-modal-header" style="display:flex; justify-content:space-between; align-items:center;">
+                <h3 style="margin:0;">Form Version History</h3>
+                <button type="button" id="closeFormVersionsBtn" class="channel-modal-close" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="channel-modal-body" style="max-height: 60vh; overflow-y: auto;">
+                <p id="formVersionsSubtitle" style="margin:0 0 12px 0; font-size:13px; color:#6b7280;"></p>
+                <div id="formVersionsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+            </div>
+            <div class="channel-modal-actions">
+                <button type="button" id="closeFormVersionsFooterBtn" class="secondary-button">Close</button>
             </div>
         </div>
     </div>

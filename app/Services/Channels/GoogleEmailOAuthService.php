@@ -466,7 +466,7 @@ class GoogleEmailOAuthService
                  refresh_after_at = ?,
                  health_status = "healthy",
                  last_error = NULL,
-                 updated_at = NOW()
+                 updated_at = UTC_TIMESTAMP()
              WHERE id = ? AND organization_id = ?'
         )->execute([$json, $expAt, $refAt, $integrationId, $orgId]);
     }

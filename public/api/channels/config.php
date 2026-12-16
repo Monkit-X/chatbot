@@ -105,6 +105,11 @@ try {
         SaaSAuth::requireBotAccess($botId);
 
         $existingForCheck = ChannelIntegrationService::findForOrganization($pdo, $organizationId, $channelType, null, $integrationId > 0 ? $integrationId : null);
+        if ($integrationId > 0 && !$existingForCheck) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Channel integration access denied.']);
+            exit;
+        }
         SubscriptionEntitlementService::enforceExternalChannelLimit(
             $pdo,
             $organizationId,
@@ -154,23 +159,58 @@ try {
         $tgWebhookUrl = '';
         $tgBotToken = '';
         $tgEffectiveSecret = '';
+        $preserveHealth = false;
+        $clearWebhookSecret = false;
         if ($channelType === 'whatsapp') {
-            $phoneId = trim((string) ($credentials['phone_number_id'] ?? ''));
-            $token = trim((string) ($credentials['access_token'] ?? ''));
-            $verifyToken = trim((string) ($credentials['verify_token'] ?? ''));
+            $existingCreds = ($existingForCheck && is_array($existingForCheck['credentials_decrypted'] ?? null))
+                ? $existingForCheck['credentials_decrypted']
+                : [];
+            $existingPhoneId = trim((string) ($existingCreds['phone_number_id'] ?? ($existingForCheck['external_account_id'] ?? '')));
+            $existingToken = trim((string) ($existingCreds['access_token'] ?? ''));
+            $existingVerifyToken = trim((string) ($existingCreds['verify_token'] ?? ($existingForCheck['webhook_secret_decrypted'] ?? '')));
 
-            if ($phoneId === '' || $token === '') {
+            $hasPhoneKey = array_key_exists('phone_number_id', $credentials);
+            $submittedPhoneId = $hasPhoneKey ? trim((string) $credentials['phone_number_id']) : '';
+            if ($hasPhoneKey && $submittedPhoneId === '') {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'error' => 'Phone Number ID is required for WhatsApp.']);
+                exit;
+            }
+            $phoneId = $submittedPhoneId !== '' ? $submittedPhoneId : $existingPhoneId;
+
+            $submittedToken = trim((string) ($credentials['access_token'] ?? ''));
+            $effectiveToken = $submittedToken !== '' ? $submittedToken : $existingToken;
+
+            if ($phoneId === '' || $effectiveToken === '') {
                 http_response_code(422);
                 echo json_encode(['success' => false, 'error' => 'Phone Number ID and Access Token are required for WhatsApp.']);
                 exit;
             }
 
-            if ($verifyToken === '') {
+            $submittedVerifyToken = trim((string) ($credentials['verify_token'] ?? ''));
+            if ($submittedVerifyToken !== '') {
+                $verifyToken = $submittedVerifyToken;
+            } elseif ($existingForCheck !== null && $existingVerifyToken !== '') {
+                // Preserve existing verify_token on edits when no non-empty replacement is supplied
+                $verifyToken = $existingVerifyToken;
+            } else {
+                // Auto-generate verify_token strictly on initial creation (or if none existed yet)
                 $verifyToken = bin2hex(random_bytes(16));
-                $credentials['verify_token'] = $verifyToken;
             }
+
+            $filteredSubmitted = array_filter($credentials, static function ($v): bool {
+                return $v !== null && $v !== '';
+            });
+            $credentials = array_merge($existingCreds, $filteredSubmitted);
+            $credentials['phone_number_id'] = $phoneId;
+            $credentials['access_token'] = $effectiveToken;
+            $credentials['verify_token'] = $verifyToken;
+
             $externalAccountId = $phoneId;
-            $rawWebhookSecret = $verifyToken;
+            // Keep GET verify_token separated from webhook_secret (webhook_secret must never validate Meta POST HMAC)
+            $rawWebhookSecret = null;
+            $clearWebhookSecret = true;
+            $preserveHealth = ($existingForCheck !== null && $submittedToken === '');
         } elseif ($channelType === 'telegram') {
             $hasBotTokenKey = array_key_exists('bot_token', $credentials);
             $botToken = $hasBotTokenKey ? trim((string) $credentials['bot_token']) : '';
@@ -205,9 +245,19 @@ try {
 
             if ($requestedWebhookUrl !== '') {
                 $scheme = strtolower((string) parse_url($requestedWebhookUrl, PHP_URL_SCHEME));
+                $queryStr = (string) (parse_url($requestedWebhookUrl, PHP_URL_QUERY) ?? '');
+                parse_str($queryStr, $queryVars);
                 if (!filter_var($requestedWebhookUrl, FILTER_VALIDATE_URL) || !in_array($scheme, ['http', 'https'], true)) {
                     http_response_code(422);
                     echo json_encode(['success' => false, 'error' => 'Invalid Telegram webhook URL.']);
+                    exit;
+                }
+                if (isset($queryVars['token']) || isset($queryVars['bot_token']) || str_contains($requestedWebhookUrl, $botToken)) {
+                    http_response_code(422);
+                    echo json_encode([
+                        'success' => false,
+                        'error' => 'Telegram webhook URL must not contain token query parameters; authentication uses X-Telegram-Bot-Api-Secret-Token.',
+                    ]);
                     exit;
                 }
                 $tgWebhookUrl = $requestedWebhookUrl;
@@ -223,12 +273,22 @@ try {
                 }
             }
 
-            if ($preserveExistingSecret && ($existingForCheck['webhook_secret_decrypted'] ?? '') !== '') {
-                $rawWebhookSecret = null; // Preserve existing webhook_secret via COALESCE in saveIntegration()
-                $tgEffectiveSecret = trim((string) ($credentials['secret_token'] ?? ($existingForCheck['webhook_secret_decrypted'] ?? '')));
+            $existingTgSecret = trim((string) ($existingForCheck['webhook_secret_decrypted'] ?? ($existingCreds['secret_token'] ?? '')));
+            $submittedSecretToken = trim((string) ($credentials['secret_token'] ?? ($credentials['verify_token'] ?? '')));
+            if ($submittedSecretToken !== '') {
+                if (!preg_match('/^[A-Za-z0-9_-]{1,256}$/', $submittedSecretToken)) {
+                    http_response_code(422);
+                    echo json_encode(['success' => false, 'error' => 'Invalid Telegram webhook secret token format.']);
+                    exit;
+                }
+                $rawWebhookSecret = $submittedSecretToken;
+                $tgEffectiveSecret = $submittedSecretToken;
+            } elseif ($existingTgSecret !== '' && preg_match('/^[A-Za-z0-9_-]{1,256}$/', $existingTgSecret)) {
+                $rawWebhookSecret = $preserveExistingSecret ? null : $existingTgSecret;
+                $tgEffectiveSecret = $existingTgSecret;
             } else {
-                $rawWebhookSecret = (string) ($credentials['verify_token'] ?? bin2hex(random_bytes(16)));
-                $tgEffectiveSecret = trim((string) ($credentials['secret_token'] ?? $rawWebhookSecret));
+                $rawWebhookSecret = bin2hex(random_bytes(24));
+                $tgEffectiveSecret = $rawWebhookSecret;
             }
         } else {
             $rawWebhookSecret = (string) ($credentials['verify_token'] ?? bin2hex(random_bytes(16)));
@@ -247,6 +307,8 @@ try {
                     'external_account_id' => $externalAccountId,
                     'auth_type' => 'token',
                     'status' => 'active',
+                    'preserve_health' => $preserveHealth,
+                    'clear_webhook_secret' => $clearWebhookSecret,
                     'single_per_channel_compat' => $integrationId <= 0,
                 ]
             );

@@ -41,8 +41,8 @@ class OAuthStateService
             throw new InvalidArgumentException('Channel type is required.');
         }
 
-        // Purge expired states opportunistically
-        $pdo->exec('DELETE FROM channel_oauth_states WHERE expires_at < NOW()');
+        // Purge expired states opportunistically using UTC consistently
+        $pdo->exec('DELETE FROM channel_oauth_states WHERE expires_at < UTC_TIMESTAMP()');
 
         $rawState = bin2hex(random_bytes(32));
         $stateHash = hash('sha256', $rawState);
@@ -104,7 +104,7 @@ class OAuthStateService
 
         $upd = $pdo->prepare(
             'UPDATE channel_oauth_states
-             SET consumed_at = NOW()
+             SET consumed_at = UTC_TIMESTAMP()
              WHERE state_token_hash = ?
                AND organization_id = ?
                AND channel_type = ?

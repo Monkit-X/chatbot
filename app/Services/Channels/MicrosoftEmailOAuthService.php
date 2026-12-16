@@ -543,7 +543,7 @@ class MicrosoftEmailOAuthService
                  refresh_after_at = ?,
                  health_status = "healthy",
                  last_error = NULL,
-                 updated_at = NOW()
+                 updated_at = UTC_TIMESTAMP()
              WHERE id = ? AND organization_id = ?'
         )->execute([
             json_encode($encryptedCreds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),

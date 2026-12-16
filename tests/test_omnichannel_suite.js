@@ -147,6 +147,7 @@ async function runTests() {
     });
     assert('WhatsApp Configured Successfully', configWaRes.statusCode === 200 && configWaRes.json?.success === true);
 
+    const tgSecretToken = 'tg_sec_omni_' + Date.now();
     const configTgRes = await request('/api/channels/config.php', {
         method: 'POST',
         headers: authHeaders,
@@ -154,7 +155,8 @@ async function runTests() {
             channel_type: 'telegram',
             bot_id: botId,
             credentials: {
-                bot_token: 'mock_123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ'
+                bot_token: 'mock_123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ',
+                secret_token: tgSecretToken
             }
         }
     });
@@ -167,7 +169,7 @@ async function runTests() {
     const configs = getConfigsRes.json?.configurations || {};
     assert('WhatsApp Configuration saved in DB', configs.whatsapp && configs.whatsapp.bot_id === botId);
     assert('WhatsApp Access Token is masked', configs.whatsapp?.credentials?.access_token === undefined && !!configs.whatsapp?.credentials?.access_token_masked);
-    assert('Telegram Bot Token is masked', configs.telegram?.credentials?.bot_token === undefined && !!configs.telegram?.credentials?.bot_token_masked);
+    assert('Telegram Bot Token and secret token are masked', configs.telegram?.credentials?.bot_token === undefined && configs.telegram?.credentials?.secret_token === undefined && !!configs.telegram?.credentials?.bot_token_masked);
 
     // Verify GET /api/channels/ shows status 'active'
     const updatedOverview = await request('/api/channels/', { headers: authHeaders });
@@ -186,12 +188,28 @@ async function runTests() {
     const waHubInvalid = await request('/api/channels/whatsapp/webhook.php?hub.mode=subscribe&hub.verify_token=wrong_token&hub.challenge=challenge_token_8899');
     assert('WhatsApp Hub Verification rejects invalid token with 403', waHubInvalid.statusCode === 403);
 
-    // Telegram Webhook empty update
-    const tgEmpty = await request('/api/channels/telegram/webhook.php', {
+    // Telegram Webhook pre-parse secret-token enforcement & authenticated empty update handling (SEC-05)
+    const tgUnauth = await request('/api/channels/telegram/webhook.php', {
         method: 'POST',
         body: { update_id: 12345 }
     });
-    assert('Telegram Webhook handles non-message updates gracefully (200)', tgEmpty.statusCode === 200 && (tgEmpty.json?.ok === true || tgEmpty.json?.status === 'ignored'));
+    const tgWrongSecret = await request('/api/channels/telegram/webhook.php', {
+        method: 'POST',
+        headers: { 'X-Telegram-Bot-Api-Secret-Token': 'wrong_tg_secret' },
+        body: { update_id: 12345 }
+    });
+    const tgAuthEmpty = await request('/api/channels/telegram/webhook.php', {
+        method: 'POST',
+        headers: { 'X-Telegram-Bot-Api-Secret-Token': tgSecretToken },
+        body: { update_id: 12345 }
+    });
+    assert(
+        'Telegram Webhook rejects missing/invalid secrets (401/403) and handles authenticated non-message updates (200)',
+        tgUnauth.statusCode === 401
+        && tgWrongSecret.statusCode === 403
+        && tgAuthEmpty.statusCode === 200
+        && (tgAuthEmpty.json?.ok === true || tgAuthEmpty.json?.status === 'ignored')
+    );
 
     // 6. Channel Disconnect
     console.log('\n[6/6] Testing Channel Disconnection...');

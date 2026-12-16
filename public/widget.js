@@ -40,6 +40,11 @@
         apiBase
     ).toString();
 
+    const FORMS_SUBMIT_API_URL = new URL(
+        "/api/forms/submit.php",
+        apiBase
+    ).toString();
+
     const CONFIG_API_URL = new URL(
         "/api/widget/config.php",
         apiBase
@@ -894,6 +899,8 @@
                         ></textarea>
                     </div>
 
+                    <div class="ai-chatbot-lead-fields-dynamic" style="display:none;"></div>
+
                     <button type="submit" class="ai-chatbot-lead-submit">Submit Request</button>
                     <button type="button" class="ai-chatbot-lead-back">← Back to Chat</button>
                     <div class="ai-chatbot-lead-status" role="status" aria-live="polite"></div>
@@ -932,6 +939,7 @@
     const leadEmail = chatWindow.querySelector("#ai-chatbot-lead-email");
     const leadMessage = chatWindow.querySelector("#ai-chatbot-lead-message");
     const leadMsgWrap = chatWindow.querySelector(".ai-chatbot-lead-msg-wrap");
+    const leadDynamicBox = chatWindow.querySelector(".ai-chatbot-lead-fields-dynamic");
     const leadSubmit = chatWindow.querySelector(".ai-chatbot-lead-submit");
     const leadBack = chatWindow.querySelector(".ai-chatbot-lead-back");
     const leadStatus = chatWindow.querySelector(".ai-chatbot-lead-status");
@@ -940,6 +948,8 @@
     let greetingMessageShown = false;
     let unreadCount = 0;
     let formMode = "lead"; // "lead" | "prechat" | "callback"
+    let isSubmittingLead = false;
+    let currentSubmissionToken = "";
     let proactiveTimer = null;
     let visitorData = null;
     const VISITOR_STORAGE_KEY = "ai_chatbot_visitor_" + botApiKey;
@@ -1638,8 +1648,88 @@
      * ==========================================
      */
 
+    function newSubmissionToken() {
+        try {
+            if (window.crypto && typeof window.crypto.randomUUID === "function") {
+                return window.crypto.randomUUID();
+            }
+        } catch (_) {}
+        return "sub_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+    }
+
+    function hasPublishedDynamicLeadForm() {
+        return Boolean(
+            widgetConfig &&
+            widgetConfig.lead_form &&
+            Array.isArray(widgetConfig.lead_form.fields) &&
+            widgetConfig.lead_form.fields.length > 0
+        );
+    }
+
+    function renderDynamicLeadFields(fields) {
+        if (!leadDynamicBox) return;
+        leadDynamicBox.innerHTML = fields.map((f, idx) => {
+            const fname = String(f.name || ("field_" + idx));
+            const fid = "ai-chatbot-dyn-" + fname.replace(/[^a-zA-Z0-9_-]/g, "_");
+            const req = Boolean(f.required);
+            const star = req ? ' <span style="color:#dc2626;">*</span>' : "";
+            const ftype = String(f.type || "text").toLowerCase();
+            const labelHtml = `<label class="ai-chatbot-lead-label" for="${escapeHtml(fid)}">${escapeHtml(f.label || fname)}${star}</label>`;
+
+            if (ftype === "dropdown") {
+                const opts = (Array.isArray(f.options) ? f.options : [])
+                    .map(o => `<option value="${escapeHtml(String(o))}">${escapeHtml(String(o))}</option>`)
+                    .join("");
+                return `
+                    <div class="ai-chatbot-lead-field">
+                        ${labelHtml}
+                        <select id="${escapeHtml(fid)}" class="ai-chatbot-lead-input ai-chatbot-dyn-control" data-field-name="${escapeHtml(fname)}" data-field-type="dropdown" ${req ? "required" : ""}>
+                            <option value="">${escapeHtml(f.placeholder || "Select an option")}</option>
+                            ${opts}
+                        </select>
+                    </div>
+                `;
+            }
+
+            if (ftype === "radio") {
+                const radios = (Array.isArray(f.options) ? f.options : [])
+                    .map((o, rIdx) => `
+                        <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:inherit;margin-bottom:4px;cursor:pointer;">
+                            <input type="radio" class="ai-chatbot-dyn-control" name="dyn_radio_${escapeHtml(fname)}" data-field-name="${escapeHtml(fname)}" data-field-type="radio" value="${escapeHtml(String(o))}" ${req && rIdx === 0 ? "required" : ""} />
+                            <span>${escapeHtml(String(o))}</span>
+                        </label>
+                    `)
+                    .join("");
+                return `
+                    <div class="ai-chatbot-lead-field">
+                        <div class="ai-chatbot-lead-label">${escapeHtml(f.label || fname)}${star}</div>
+                        <div>${radios}</div>
+                    </div>
+                `;
+            }
+
+            if (ftype === "consent" || ftype === "checkbox") {
+                return `
+                    <div class="ai-chatbot-lead-field" style="display:flex;align-items:flex-start;gap:8px;">
+                        <input id="${escapeHtml(fid)}" type="checkbox" class="ai-chatbot-dyn-control" data-field-name="${escapeHtml(fname)}" data-field-type="${escapeHtml(ftype)}" style="margin-top:3px;" ${req ? "required" : ""} />
+                        <label class="ai-chatbot-lead-label" for="${escapeHtml(fid)}" style="margin:0;font-weight:500;cursor:pointer;">${escapeHtml(f.label || fname)}${star}</label>
+                    </div>
+                `;
+            }
+
+            const inputType = ftype === "email" ? "email" : (ftype === "phone" ? "tel" : "text");
+            return `
+                <div class="ai-chatbot-lead-field">
+                    ${labelHtml}
+                    <input id="${escapeHtml(fid)}" class="ai-chatbot-lead-input ai-chatbot-dyn-control" type="${inputType}" data-field-name="${escapeHtml(fname)}" data-field-type="${escapeHtml(ftype)}" placeholder="${escapeHtml(f.placeholder || "")}" maxlength="2000" ${req ? "required" : ""} />
+                </div>
+            `;
+        }).join("");
+    }
+
     function showLeadView(mode) {
         formMode = mode || "lead";
+        currentSubmissionToken = newSubmissionToken();
         messagesContainer.style.display = "none";
         if (quickRepliesBox) quickRepliesBox.style.display = "none";
         if (handoverBar) handoverBar.style.display = "none";
@@ -1652,53 +1742,81 @@
         const phoneWrap = leadPhone ? leadPhone.closest(".ai-chatbot-lead-field") : null;
         const emailWrap = leadEmail ? leadEmail.closest(".ai-chatbot-lead-field") : null;
 
-        if (formMode === "prechat") {
-            if (leadHeading) leadHeading.textContent = "Welcome! Introduce yourself";
-            if (leadDesc) leadDesc.textContent = "Share your contact info so our AI & team can assist you better.";
-            if (nameWrap) nameWrap.style.display = fields.includes("name") ? "flex" : "none";
-            if (phoneWrap) phoneWrap.style.display = fields.includes("phone") ? "flex" : "none";
-            if (emailWrap) emailWrap.style.display = fields.includes("email") ? "flex" : "none";
-            if (leadMsgWrap) leadMsgWrap.style.display = "none";
-            if (leadName) leadName.required = fields.includes("name") && widgetConfig.prechat_mode === "required";
-            if (leadPhone) leadPhone.required = fields.includes("phone") && widgetConfig.prechat_mode === "required";
-            if (leadEmail) leadEmail.required = fields.includes("email") && widgetConfig.prechat_mode === "required";
-            if (leadMessage) leadMessage.required = false;
-            if (leadSubmit) leadSubmit.textContent = "Start Chat";
-            if (leadBack) {
-                leadBack.style.display = widgetConfig.prechat_mode === "required" ? "none" : "block";
-                leadBack.textContent = "Skip for now →";
-            }
-        } else if (formMode === "callback") {
-            if (leadHeading) leadHeading.textContent = "Request a Callback";
-            if (leadDesc) leadDesc.textContent = "Leave your phone number and our team will call you back shortly.";
-            if (nameWrap) nameWrap.style.display = "flex";
-            if (phoneWrap) phoneWrap.style.display = "flex";
+        if (formMode === "lead" && hasPublishedDynamicLeadForm()) {
+            const dynForm = widgetConfig.lead_form;
+            if (nameWrap) nameWrap.style.display = "none";
+            if (phoneWrap) phoneWrap.style.display = "none";
             if (emailWrap) emailWrap.style.display = "none";
-            if (leadMsgWrap) leadMsgWrap.style.display = "flex";
-            if (leadName) leadName.required = true;
-            if (leadPhone) leadPhone.required = true;
+            if (leadMsgWrap) leadMsgWrap.style.display = "none";
+            if (leadName) leadName.required = false;
+            if (leadPhone) leadPhone.required = false;
             if (leadEmail) leadEmail.required = false;
             if (leadMessage) leadMessage.required = false;
-            if (leadSubmit) leadSubmit.textContent = "Request Callback";
+
+            if (leadHeading) leadHeading.textContent = dynForm.title || "Contact Us";
+            if (leadDesc) leadDesc.textContent = dynForm.description || "";
+            if (leadSubmit) leadSubmit.textContent = dynForm.submit_button_text || "Submit";
             if (leadBack) {
                 leadBack.style.display = "block";
                 leadBack.textContent = "← Back to Chat";
             }
+            if (leadDynamicBox) {
+                renderDynamicLeadFields(dynForm.fields);
+                leadDynamicBox.style.display = "block";
+            }
         } else {
-            if (leadHeading) leadHeading.textContent = "Get in Touch";
-            if (leadDesc) leadDesc.textContent = "Share your details and requirement. Our team will get back to you.";
-            if (nameWrap) nameWrap.style.display = "flex";
-            if (phoneWrap) phoneWrap.style.display = "flex";
-            if (emailWrap) emailWrap.style.display = "flex";
-            if (leadMsgWrap) leadMsgWrap.style.display = "flex";
-            if (leadName) leadName.required = true;
-            if (leadPhone) leadPhone.required = true;
-            if (leadEmail) leadEmail.required = true;
-            if (leadMessage) leadMessage.required = true;
-            if (leadSubmit) leadSubmit.textContent = "Submit Request";
-            if (leadBack) {
-                leadBack.style.display = "block";
-                leadBack.textContent = "← Back to Chat";
+            if (leadDynamicBox) {
+                leadDynamicBox.style.display = "none";
+                leadDynamicBox.innerHTML = "";
+            }
+            if (formMode === "prechat") {
+                if (leadHeading) leadHeading.textContent = "Welcome! Introduce yourself";
+                if (leadDesc) leadDesc.textContent = "Share your contact info so our AI & team can assist you better.";
+                if (nameWrap) nameWrap.style.display = fields.includes("name") ? "flex" : "none";
+                if (phoneWrap) phoneWrap.style.display = fields.includes("phone") ? "flex" : "none";
+                if (emailWrap) emailWrap.style.display = fields.includes("email") ? "flex" : "none";
+                if (leadMsgWrap) leadMsgWrap.style.display = "none";
+                if (leadName) leadName.required = fields.includes("name") && widgetConfig.prechat_mode === "required";
+                if (leadPhone) leadPhone.required = fields.includes("phone") && widgetConfig.prechat_mode === "required";
+                if (leadEmail) leadEmail.required = fields.includes("email") && widgetConfig.prechat_mode === "required";
+                if (leadMessage) leadMessage.required = false;
+                if (leadSubmit) leadSubmit.textContent = "Start Chat";
+                if (leadBack) {
+                    leadBack.style.display = widgetConfig.prechat_mode === "required" ? "none" : "block";
+                    leadBack.textContent = "Skip for now →";
+                }
+            } else if (formMode === "callback") {
+                if (leadHeading) leadHeading.textContent = "Request a Callback";
+                if (leadDesc) leadDesc.textContent = "Leave your phone number and our team will call you back shortly.";
+                if (nameWrap) nameWrap.style.display = "flex";
+                if (phoneWrap) phoneWrap.style.display = "flex";
+                if (emailWrap) emailWrap.style.display = "none";
+                if (leadMsgWrap) leadMsgWrap.style.display = "flex";
+                if (leadName) leadName.required = true;
+                if (leadPhone) leadPhone.required = true;
+                if (leadEmail) leadEmail.required = false;
+                if (leadMessage) leadMessage.required = false;
+                if (leadSubmit) leadSubmit.textContent = "Request Callback";
+                if (leadBack) {
+                    leadBack.style.display = "block";
+                    leadBack.textContent = "← Back to Chat";
+                }
+            } else {
+                if (leadHeading) leadHeading.textContent = "Get in Touch";
+                if (leadDesc) leadDesc.textContent = "Share your details and requirement. Our team will get back to you.";
+                if (nameWrap) nameWrap.style.display = "flex";
+                if (phoneWrap) phoneWrap.style.display = "flex";
+                if (emailWrap) emailWrap.style.display = "flex";
+                if (leadMsgWrap) leadMsgWrap.style.display = "flex";
+                if (leadName) leadName.required = true;
+                if (leadPhone) leadPhone.required = true;
+                if (leadEmail) leadEmail.required = true;
+                if (leadMessage) leadMessage.required = true;
+                if (leadSubmit) leadSubmit.textContent = "Submit Request";
+                if (leadBack) {
+                    leadBack.style.display = "block";
+                    leadBack.textContent = "← Back to Chat";
+                }
             }
         }
 
@@ -1706,7 +1824,9 @@
         leadStatus.className = "ai-chatbot-lead-status";
         leadStatus.textContent = "";
 
-        if (leadName && (!nameWrap || nameWrap.style.display !== "none")) leadName.focus();
+        if (formMode !== "lead" || !hasPublishedDynamicLeadForm()) {
+            if (leadName && (!nameWrap || nameWrap.style.display !== "none")) leadName.focus();
+        }
     }
 
     function showChatView() {
@@ -2222,6 +2342,113 @@
 
     async function submitLead(event) {
         event.preventDefault();
+        if (isSubmittingLead) {
+            return;
+        }
+
+        if (!currentSubmissionToken) {
+            currentSubmissionToken = newSubmissionToken();
+        }
+
+        const isDynamicForm = (formMode === "lead" && hasPublishedDynamicLeadForm() && leadDynamicBox);
+        const origSubmitLabel = leadSubmit ? leadSubmit.textContent : "Submit Request";
+
+        if (isDynamicForm) {
+            const dynForm = widgetConfig.lead_form;
+            const dynFields = Array.isArray(dynForm.fields) ? dynForm.fields : [];
+            const dynData = {};
+            let extName = "";
+            let extEmail = "";
+            let extPhone = "";
+
+            for (const f of dynFields) {
+                const fname = String(f.name || "");
+                const ftype = String(f.type || "text").toLowerCase();
+                let val = "";
+
+                if (ftype === "radio") {
+                    const checked = leadDynamicBox.querySelector(`input[type="radio"][data-field-name="${CSS.escape(fname)}"]:checked`);
+                    val = checked ? checked.value : "";
+                } else if (ftype === "consent" || ftype === "checkbox") {
+                    const cb = leadDynamicBox.querySelector(`input[type="checkbox"][data-field-name="${CSS.escape(fname)}"]`);
+                    val = cb ? cb.checked : false;
+                } else {
+                    const ctrl = leadDynamicBox.querySelector(`[data-field-name="${CSS.escape(fname)}"]`);
+                    val = ctrl ? String(ctrl.value || "").trim() : "";
+                }
+
+                if (f.required) {
+                    if ((ftype === "consent" || ftype === "checkbox") && val !== true) {
+                        showLeadStatus(`Please confirm "${f.label || fname}".`, "error");
+                        return;
+                    }
+                    if (ftype !== "consent" && ftype !== "checkbox" && val === "") {
+                        showLeadStatus(`"${f.label || fname}" is required.`, "error");
+                        return;
+                    }
+                }
+
+                if (ftype === "email" && typeof val === "string" && val !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+                    showLeadStatus(`Please enter a valid email address for "${f.label || fname}".`, "error");
+                    return;
+                }
+
+                dynData[fname] = val;
+                if (fname === "name" || fname === "full_name") extName = String(val || "");
+                if (ftype === "email") extEmail = String(val || "");
+                if (ftype === "phone") extPhone = String(val || "");
+            }
+
+            isSubmittingLead = true;
+            leadSubmit.disabled = true;
+            leadSubmit.textContent = "Submitting...";
+            showLeadStatus("", "");
+
+            try {
+                const response = await fetch(FORMS_SUBMIT_API_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        api_key: botApiKey,
+                        form_id: dynForm.id,
+                        form_version: dynForm.version,
+                        session_id: sessionId,
+                        submission_token: currentSubmissionToken,
+                        data: dynData,
+                        page_url: window.location.href
+                    })
+                });
+
+                let data = null;
+                try {
+                    data = await response.json();
+                } catch {
+                    data = null;
+                }
+
+                if (!response.ok || !data || !data.success) {
+                    const fieldErrs = data && data.validation_errors ? Object.values(data.validation_errors)[0] : null;
+                    throw new Error(fieldErrs || (data && data.error) || "Unable to submit your form.");
+                }
+
+                if (extName || extPhone || extEmail) {
+                    visitorData = { name: extName, phone: extPhone, email: extEmail };
+                    try { sessionStorage.setItem(VISITOR_STORAGE_KEY, JSON.stringify(visitorData)); } catch (_) {}
+                }
+
+                showLeadStatus(data.message || dynForm.success_message || "Thank you! Your information has been submitted.", "success");
+                leadForm.reset();
+                currentSubmissionToken = newSubmissionToken();
+            } catch (error) {
+                console.error("AI Chatbot Dynamic Form:", error);
+                showLeadStatus(error.message || "Unable to submit your form. Please try again.", "error");
+            } finally {
+                isSubmittingLead = false;
+                leadSubmit.disabled = false;
+                leadSubmit.textContent = dynForm.submit_button_text || origSubmitLabel;
+            }
+            return;
+        }
 
         const name = leadName.value.trim();
         const phone = leadPhone.value.trim();
@@ -2239,6 +2466,7 @@
             return;
         }
 
+        isSubmittingLead = true;
         leadSubmit.disabled = true;
         leadSubmit.textContent = "Submitting...";
         showLeadStatus("", "");
@@ -2252,6 +2480,7 @@
                 body: JSON.stringify({
                     api_key: botApiKey,
                     session_id: sessionId,
+                    submission_token: currentSubmissionToken,
                     name: name,
                     phone: phone,
                     email: email,
@@ -2274,6 +2503,7 @@
 
             visitorData = { name, phone, email };
             try { sessionStorage.setItem(VISITOR_STORAGE_KEY, JSON.stringify(visitorData)); } catch (_) {}
+            currentSubmissionToken = newSubmissionToken();
 
             if (formMode === "prechat") {
                 leadForm.reset();
@@ -2288,8 +2518,9 @@
             console.error("AI Chatbot Lead:", error);
             showLeadStatus(error.message || "Unable to submit your request. Please try again.", "error");
         } finally {
+            isSubmittingLead = false;
             leadSubmit.disabled = false;
-            leadSubmit.textContent = "Submit Request";
+            leadSubmit.textContent = formMode === "prechat" ? "Start Chat" : (formMode === "callback" ? "Request Callback" : "Submit Request");
         }
     }
 

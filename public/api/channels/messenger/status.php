@@ -193,7 +193,7 @@ try {
                 $config['webhook_subscribed'] = !empty($pageCheck['subscribed']);
                 $config['page_webhook_fields'] = $pageCheck['subscribed_fields'];
                 $config['page_webhook_error'] = $pageCheck['error'];
-                $pdo->prepare('UPDATE channel_integrations SET config = ?, updated_at = NOW() WHERE id = ? AND organization_id = ?')
+                $pdo->prepare('UPDATE channel_integrations SET config = ?, updated_at = UTC_TIMESTAMP() WHERE id = ? AND organization_id = ?')
                     ->execute([json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}', (int) $integration['id'], $organizationId]);
 
                 $newStatus = !empty($pageCheck['subscribed']) ? 'healthy' : 'degraded';
@@ -223,7 +223,7 @@ try {
         if ($action === 'switch_bot') {
             $newBotId = (int) ($input['bot_id'] ?? 0);
             SaaSAuth::requireBotAccess($newBotId);
-            $pdo->prepare('UPDATE channel_integrations SET bot_id = ?, updated_at = NOW() WHERE id = ? AND organization_id = ?')
+            $pdo->prepare('UPDATE channel_integrations SET bot_id = ?, updated_at = UTC_TIMESTAMP() WHERE id = ? AND organization_id = ?')
                 ->execute([$newBotId, (int) $integration['id'], $organizationId]);
             echo json_encode(['success' => true, 'message' => 'Facebook Messenger linked AI agent updated.', 'bot_id' => $newBotId]);
             exit;

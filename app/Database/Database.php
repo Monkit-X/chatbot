@@ -39,6 +39,7 @@ class Database
                     PDO::ATTR_PERSISTENT => true
                 ]
             );
+            self::$connection->exec("SET time_zone = '+00:00'");
         }
 
         return self::$connection;

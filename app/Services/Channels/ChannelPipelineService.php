@@ -187,7 +187,7 @@ class ChannelPipelineService
                          ELSE GREATEST(window_expires_at, ?)
                      END,
                      is_read = 0,
-                     updated_at = CURRENT_TIMESTAMP
+                     updated_at = UTC_TIMESTAMP()
                  WHERE id = ?'
             )->execute([
                 $contactId,
@@ -270,7 +270,7 @@ class ChannelPipelineService
             $msgMetaJson,
         ]);
         $userMsgId = (int) $pdo->lastInsertId();
-        $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$conversationId]);
+        $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = UTC_TIMESTAMP() WHERE id = ?')->execute([$conversationId]);
 
         WebhookService::dispatch('message.received', [
             'message_id' => $userMsgId,
@@ -840,7 +840,7 @@ class ChannelPipelineService
                      external_thread_id = COALESCE(external_thread_id, ?),
                      subject = COALESCE(NULLIF(subject, ""), ?),
                      is_read = 0,
-                     updated_at = CURRENT_TIMESTAMP
+                     updated_at = UTC_TIMESTAMP()
                  WHERE id = ?'
             )->execute([
                 $contactId,

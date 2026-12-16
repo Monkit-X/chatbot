@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 use App\Auth\SaaSAuth;
 use App\Database\Database;
 
+ini_set('display_errors', '0');
 header('Content-Type: application/json; charset=utf-8');
 
 try {
@@ -14,10 +15,80 @@ try {
     SaaSAuth::requireOperationalSubscription();
     $organizationId = SaaSAuth::organizationId();
     $pdo = Database::getConnection();
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-    $botId = filter_var($_GET['bot_id'] ?? null, FILTER_VALIDATE_INT);
-    if (!$botId || $botId < 1) {
-        // Fallback to first active bot of organization
+    if ($method === 'DELETE') {
+        if (!SaaSAuth::hasPermission('leads.update') && !SaaSAuth::hasPermission('channels.manage') && !SaaSAuth::hasPermission('agents.update')) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Permission denied']);
+            exit;
+        }
+
+        $rawInput = file_get_contents('php://input');
+        $input = json_decode((string) $rawInput, true);
+        if (!is_array($input)) {
+            $input = [];
+        }
+        SaaSAuth::requireCsrfToken($input['_csrf_token'] ?? ($input['csrf_token'] ?? ($_GET['csrf_token'] ?? null)));
+
+        $reqBotId = filter_var($input['bot_id'] ?? ($_GET['bot_id'] ?? null), FILTER_VALIDATE_INT);
+        $reqFormId = filter_var($input['form_id'] ?? ($_GET['form_id'] ?? null), FILTER_VALIDATE_INT);
+        if ((!$reqBotId || $reqBotId < 1) && (!$reqFormId || $reqFormId < 1)) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'error' => 'Valid bot_id or form_id is required']);
+            exit;
+        }
+
+        if ($reqFormId && $reqFormId > 0) {
+            $fStmt = $pdo->prepare('SELECT id, bot_id FROM lead_forms WHERE id = ? AND organization_id = ? LIMIT 1');
+            $fStmt->execute([$reqFormId, $organizationId]);
+        } else {
+            SaaSAuth::requireBotAccess((int) $reqBotId);
+            $fStmt = $pdo->prepare('SELECT id, bot_id FROM lead_forms WHERE bot_id = ? AND organization_id = ? LIMIT 1');
+            $fStmt->execute([(int) $reqBotId, $organizationId]);
+        }
+        $existingForm = $fStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$existingForm) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Lead capture form not found']);
+            exit;
+        }
+        SaaSAuth::requireBotAccess((int) $existingForm['bot_id']);
+
+        $pdo->prepare('DELETE FROM lead_forms WHERE id = ? AND organization_id = ?')
+            ->execute([(int) $existingForm['id'], $organizationId]);
+
+        echo json_encode([
+            'success' => true,
+            'deleted' => true,
+            'form_id' => (int) $existingForm['id'],
+            'bot_id' => (int) $existingForm['bot_id'],
+            'message' => 'Lead capture form deleted successfully.'
+        ]);
+        exit;
+    }
+
+    if ($method !== 'GET') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
+
+    if (!SaaSAuth::hasPermission('leads.view') && !SaaSAuth::hasPermission('channels.view') && !SaaSAuth::hasPermission('agents.view')) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Permission denied']);
+        exit;
+    }
+
+    if (array_key_exists('bot_id', $_GET) && trim((string) $_GET['bot_id']) !== '') {
+        $botId = filter_var($_GET['bot_id'], FILTER_VALIDATE_INT);
+        if (!$botId || $botId < 1) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'error' => 'Valid bot_id is required']);
+            exit;
+        }
+    } else {
+        // Fallback to first active bot of organization when omitted
         $bStmt = $pdo->prepare('SELECT id FROM bots WHERE organization_id = ? AND status = "active" ORDER BY id ASC LIMIT 1');
         $bStmt->execute([$organizationId]);
         $botId = (int) $bStmt->fetchColumn();
@@ -98,6 +169,7 @@ try {
 
         $form = [
             'id' => null,
+            'exists' => false,
             'bot_id' => $botId,
             'title' => 'Get in Touch',
             'description' => 'Leave your details and an AI specialist will connect with you.',
@@ -109,6 +181,7 @@ try {
         ];
     } else {
         $form['id'] = (int) $form['id'];
+        $form['exists'] = true;
         $form['bot_id'] = (int) $form['bot_id'];
         $form['version'] = (int) $form['version'];
         $form['fields'] = is_string($form['fields']) ? (json_decode($form['fields'], true) ?: []) : $form['fields'];
@@ -120,7 +193,8 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Forms index error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to load lead capture form.']);
 }
 

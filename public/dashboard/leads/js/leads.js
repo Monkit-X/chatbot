@@ -2107,7 +2107,12 @@
 
     function formatDateTime(str) {
         if (!str) return '—';
-        const date = new Date(str.replace(' ', 'T'));
+        const raw = String(str).trim();
+        let iso = raw.includes('T') ? raw : raw.replace(' ', 'T');
+        if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)) {
+            iso += 'Z';
+        }
+        const date = new Date(iso);
         if (Number.isNaN(date.getTime())) return escapeHtml(str);
 
         return date.toLocaleString('en-IN', {

@@ -34,8 +34,8 @@ if ($method === 'GET') {
             $secretPlain = (string) (CryptoService::decryptValue($row['webhook_secret'] ?? null) ?? '');
             $credsVerify = (string) ($creds['verify_token'] ?? '');
 
-            if (($secretPlain !== '' && hash_equals($secretPlain, $verifyToken)) ||
-                ($credsVerify !== '' && hash_equals($credsVerify, $verifyToken))) {
+            if (($credsVerify !== '' && hash_equals($credsVerify, $verifyToken)) ||
+                ($credsVerify === '' && $secretPlain !== '' && hash_equals($secretPlain, $verifyToken))) {
                 $challenge = WhatsAppService::verifyWebhook($_GET, $verifyToken);
                 if ($challenge !== null) {
                     header('Content-Type: text/plain');
@@ -56,60 +56,68 @@ if ($method === 'GET') {
 if ($method === 'POST') {
     RateLimiter::enforce('wa_webhook:' . RateLimiter::getClientIp(), 120, 60, false);
 
-    $raw = file_get_contents('php://input');
+    header('Content-Type: application/json; charset=utf-8');
+
+    // Step 1: Read raw body and reject empty payloads immediately
+    $raw = (string) file_get_contents('php://input');
+    if (trim($raw) === '') {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Empty webhook payload']);
+        exit;
+    }
+
+    // Step 2: Read signature header & validate basic prefix before resolving secret/parsing
+    $sigHeader = trim((string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''));
+    if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=') || strlen($sigHeader) <= 7) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'error' => 'Missing or malformed X-Hub-Signature-256 header']);
+        exit;
+    }
+
+    // Step 3: Resolve authoritative App Secret (META_APP_SECRET -> WHATSAPP_APP_SECRET; never verify_token)
+    // and verify raw-body HMAC-SHA256 strictly BEFORE parsing any JSON payload.
+    $secretInfo = WhatsAppAdapter::resolveAppSecret([]);
+    if (!empty($secretInfo['ambiguous']) || empty($secretInfo['secret'])) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Invalid webhook signature or App Secret not configured']);
+        exit;
+    }
+
+    $adapter = new WhatsAppAdapter();
+    if (!$adapter->verifyWebhookSignature(['x-hub-signature-256' => $sigHeader], $raw, [])) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Invalid webhook signature']);
+        exit;
+    }
+
+    // Step 4: Only after verified HMAC, parse & validate JSON payload
     $payload = json_decode($raw, true);
-
-    header('Content-Type: application/json');
-
     if (!is_array($payload)) {
-        http_response_code(200);
-        echo json_encode(['status' => 'ignored']);
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Invalid JSON payload']);
         exit;
     }
 
-    $parsed = WhatsAppService::parseIncoming($payload);
-    if (!$parsed || empty($parsed['text'])) {
-        // Status updates (delivered, read, etc.)
+    if (isset($payload['object']) && $payload['object'] !== 'whatsapp_business_account') {
         http_response_code(200);
-        echo json_encode(['status' => 'acknowledged']);
+        echo json_encode(['success' => true, 'status' => 'ignored']);
         exit;
     }
 
-    // Validate Meta X-Hub-Signature-256 HMAC
+    $normalizedMessages = $adapter->parseInbound($payload);
+    if (empty($normalizedMessages)) {
+        // Status updates (delivered, read, non-text notifications)
+        http_response_code(200);
+        echo json_encode(['success' => true, 'status' => 'acknowledged']);
+        exit;
+    }
+
+    // Step 5: Resolve active WhatsApp integration strictly via verified payload account ID
     $pdo = Database::getConnection();
-    $phoneId = (string) ($parsed['phone_number_id'] ?? '');
-    $integration = ChannelIntegrationService::findActiveByExternalAccount($pdo, 'whatsapp', $phoneId);
-
-    $creds = $integration['credentials_decrypted'] ?? [];
-    $webhookSecret = (string) ($integration['webhook_secret_decrypted'] ?? '');
-    $appSecret = $webhookSecret !== ''
-        ? $webhookSecret
-        : (!empty($creds['app_secret']) ? (string) $creds['app_secret'] : (string) Config::get('WHATSAPP_APP_SECRET', ''));
-
-    $sigHeader = (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
-    $isProd = Config::isProduction();
-    $requireSig = $isProd || Config::getBool('WHATSAPP_REQUIRE_SIGNATURE', false);
-
-    if ($appSecret !== '' || $sigHeader !== '' || $requireSig) {
-        if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=')) {
-            http_response_code(401);
-            echo json_encode(['error' => 'Missing or malformed X-Hub-Signature-256 header']);
-            exit;
-        }
-
-        if ($appSecret === '') {
-            http_response_code(403);
-            echo json_encode(['error' => 'Invalid webhook signature or secret not configured']);
-            exit;
-        }
-
-        $adapter = new WhatsAppAdapter();
-        if (!$adapter->verifyWebhookSignature(['x-hub-signature-256' => $sigHeader], $raw, $integration ?? [])) {
-            http_response_code(403);
-            echo json_encode(['error' => 'Invalid webhook signature']);
-            exit;
-        }
-    }
+    $phoneId = (string) ($normalizedMessages[0]->externalAccountId ?? '');
+    $integration = $phoneId !== ''
+        ? ChannelIntegrationService::findActiveByExternalAccount($pdo, 'whatsapp', $phoneId)
+        : null;
 
     if (!$integration) {
         http_response_code(200);
@@ -121,14 +129,6 @@ if ($method === 'POST') {
     }
 
     try {
-        $adapter = new WhatsAppAdapter();
-        $normalizedMessages = $adapter->parseInbound($payload);
-        if (empty($normalizedMessages)) {
-            http_response_code(200);
-            echo json_encode(['status' => 'acknowledged']);
-            exit;
-        }
-
         $orgId = (int) $integration['organization_id'];
         $integrationId = (int) $integration['id'];
         $botId = (int) $integration['bot_id'];

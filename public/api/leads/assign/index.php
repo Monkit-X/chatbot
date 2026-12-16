@@ -86,6 +86,7 @@ try {
                 ON om.user_id = u.id
             WHERE u.id = :user_id
               AND om.organization_id = :organization_id
+              AND om.member_status = 'active'
               AND u.status = 'active'
             LIMIT 1
         ");
@@ -136,10 +137,11 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Lead assignment error: ' . $e->getMessage());
     http_response_code(500);
 
     echo json_encode([
         'success' => false,
-        'message' => $e->getMessage()
+        'message' => 'Failed to update lead assignment.'
     ]);
 }

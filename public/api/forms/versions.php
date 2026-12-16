@@ -7,11 +7,18 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 use App\Auth\SaaSAuth;
 use App\Database\Database;
 
+ini_set('display_errors', '0');
 header('Content-Type: application/json; charset=utf-8');
 
 try {
     SaaSAuth::requireLogin();
     SaaSAuth::requireOperationalSubscription();
+    if (!SaaSAuth::hasPermission('leads.view') && !SaaSAuth::hasPermission('channels.view') && !SaaSAuth::hasPermission('agents.view')) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Permission denied']);
+        exit;
+    }
+
     $organizationId = SaaSAuth::organizationId();
     $pdo = Database::getConnection();
 
@@ -22,6 +29,10 @@ try {
         http_response_code(422);
         echo json_encode(['success' => false, 'error' => 'form_id or bot_id is required']);
         exit;
+    }
+
+    if ($botId && $botId > 0) {
+        SaaSAuth::requireBotAccess((int) $botId);
     }
 
     if ($formId) {
@@ -38,6 +49,8 @@ try {
         echo json_encode(['success' => false, 'error' => 'Form not found']);
         exit;
     }
+
+    SaaSAuth::requireBotAccess((int) $form['bot_id']);
 
     $actualFormId = (int) $form['id'];
 
@@ -70,7 +83,8 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Form versions error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Failed to load form version history.']);
 }
 

@@ -113,7 +113,7 @@ class ChannelWebhookEventService
         }
         $pdo->prepare(
             'UPDATE channel_webhook_events
-             SET status = "processed", processed_at = NOW(), error_message = NULL
+             SET status = "processed", processed_at = UTC_TIMESTAMP(), error_message = NULL
              WHERE id = ?'
         )->execute([$eventRowId]);
     }
@@ -125,7 +125,7 @@ class ChannelWebhookEventService
         }
         $pdo->prepare(
             'UPDATE channel_webhook_events
-             SET status = "ignored", processed_at = NOW(), error_message = ?
+             SET status = "ignored", processed_at = UTC_TIMESTAMP(), error_message = ?
              WHERE id = ?'
         )->execute([$reason !== null ? mb_substr($reason, 0, 1000) : null, $eventRowId]);
     }

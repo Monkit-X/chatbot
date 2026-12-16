@@ -65,28 +65,59 @@ if ($method === 'POST') {
     RateLimiter::enforce('ig_webhook:' . RateLimiter::getClientIp(), 120, 60, false);
 
     $raw = (string) file_get_contents('php://input');
-    $sigHeader = (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
+    $sigHeader = trim((string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''));
 
     header('Content-Type: application/json; charset=utf-8');
 
-    // Enforce X-Hub-Signature-256 fail-closed BEFORE processing any payload
-    if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=')) {
+    if (trim($raw) === '') {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Empty webhook payload']);
+        exit;
+    }
+
+    // Step 1: Validate X-Hub-Signature-256 header presence/format fail-closed BEFORE parsing payload
+    if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=') || strlen($sigHeader) <= 7) {
         http_response_code(401);
         echo json_encode(['success' => false, 'error' => 'Missing or malformed X-Hub-Signature-256 header']);
         exit;
     }
 
+    // Step 2: Resolve global App Secret (fail closed on conflict; verify raw body BEFORE json_decode)
+    $adapter = new InstagramAdapter();
+    $secretInfo = InstagramAdapter::resolveAppSecret([]);
+    if (!empty($secretInfo['ambiguous'])) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Webhook App Secret configuration conflict']);
+        exit;
+    }
+
+    $hasGlobalEnvSecret = !empty($secretInfo['secret']);
+    if ($hasGlobalEnvSecret) {
+        if (!$adapter->verifyWebhookSignature(['x-hub-signature-256' => $sigHeader], $raw, [])) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Invalid webhook signature']);
+            exit;
+        }
+    }
+
+    // Step 3: Parse JSON payload only AFTER global HMAC verification (or reject non-instagram when env secret absent)
     $payload = json_decode($raw, true);
-    if (!is_array($payload) || ($payload['object'] ?? '') !== 'instagram') {
-        // Still validate signature against global META_APP_SECRET when present before acknowledging
-        $globalSecret = (string) Config::get('META_APP_SECRET', '');
-        if ($globalSecret !== '') {
-            $expected = hash_hmac('sha256', $raw, $globalSecret);
-            if (!hash_equals($expected, substr($sigHeader, 7))) {
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'Invalid webhook signature']);
-                exit;
-            }
+    if (!is_array($payload)) {
+        if (!$hasGlobalEnvSecret) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Invalid webhook signature or App Secret not configured']);
+            exit;
+        }
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Invalid JSON payload']);
+        exit;
+    }
+
+    if (($payload['object'] ?? '') !== 'instagram') {
+        if (!$hasGlobalEnvSecret) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'error' => 'Invalid webhook signature or App Secret not configured']);
+            exit;
         }
         http_response_code(200);
         echo json_encode(['success' => true, 'status' => 'ignored']);
@@ -94,7 +125,6 @@ if ($method === 'POST') {
     }
 
     $pdo = Database::getConnection();
-    $adapter = new InstagramAdapter();
     $parsedEvents = $adapter->parseInbound($payload);
 
     // Extract entry external account ID to resolve matching integration even for delivery/read notifications
@@ -109,7 +139,7 @@ if ($method === 'POST') {
         ? ChannelIntegrationService::findActiveByExternalAccount($pdo, 'instagram', $firstAccountId)
         : null;
 
-    if (!$adapter->verifyWebhookSignature(['x-hub-signature-256' => $sigHeader], $raw, $integration ?? [])) {
+    if (!$hasGlobalEnvSecret && !$adapter->verifyWebhookSignature(['x-hub-signature-256' => $sigHeader], $raw, $integration ?? [])) {
         http_response_code(403);
         echo json_encode(['success' => false, 'error' => 'Invalid webhook signature']);
         exit;

@@ -1474,18 +1474,25 @@
                 if (waUrl) waUrl.value = `${window.location.origin}/api/channels/whatsapp/webhook.php`;
 
                 if (currentConfig) {
+                    const hasSavedWaToken = Boolean(currentConfig.credentials?.has_access_token);
+                    const hasSavedWaVerify = Boolean(currentConfig.credentials?.has_verify_token || currentConfig.has_webhook_secret);
                     botSelect.value = currentConfig.bot_id;
                     document.getElementById('waPhoneId').value = currentConfig.credentials?.phone_number_id || '';
                     document.getElementById('waAccessToken').value = '';
-                    document.getElementById('waAccessToken').placeholder = currentConfig.credentials?.access_token_masked || 'Configured (enter new token to update)';
+                    document.getElementById('waAccessToken').placeholder = hasSavedWaToken
+                        ? (currentConfig.credentials?.access_token_masked || 'Configured (enter new token to update)')
+                        : 'System User or Permanent Access Token';
                     document.getElementById('waVerifyToken').value = '';
-                    document.getElementById('waVerifyToken').placeholder = currentConfig.credentials?.verify_token_masked || currentConfig.webhook_secret_masked || 'Configured (enter new verify token to rotate)';
+                    document.getElementById('waVerifyToken').placeholder = hasSavedWaVerify
+                        ? (currentConfig.credentials?.verify_token_masked || currentConfig.webhook_secret_masked || 'Configured (enter new verify token to rotate)')
+                        : 'Custom verification token (leave blank to auto-generate)';
                     if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
                 } else {
                     document.getElementById('waPhoneId').value = '';
                     document.getElementById('waAccessToken').value = '';
                     document.getElementById('waAccessToken').placeholder = 'System User or Permanent Access Token';
                     document.getElementById('waVerifyToken').value = 'monkitx_' + Math.random().toString(36).substring(2, 10);
+                    document.getElementById('waVerifyToken').placeholder = 'Custom verification token';
                     if (disconnectBtn) disconnectBtn.style.display = 'none';
                 }
             } else if (channelId === 'telegram') {
@@ -2041,9 +2048,11 @@
             }
 
             credentials.phone_number_id = phoneId;
-            credentials.verify_token = verifyToken;
             if (token) {
                 credentials.access_token = token;
+            }
+            if (verifyToken) {
+                credentials.verify_token = verifyToken;
             }
         } else if (channelType === 'telegram') {
             const botToken = document.getElementById('tgBotToken')?.value.trim();
@@ -2070,6 +2079,9 @@
                 bot_id: botId,
                 credentials: credentials
             };
+            if (existingConfig?.id) {
+                requestBody.integration_id = parseInt(existingConfig.id, 10);
+            }
             if (channelType === 'telegram' && tgWebhookUrl) {
                 requestBody.webhook_url = tgWebhookUrl;
             }
@@ -2080,10 +2092,16 @@
                 body: JSON.stringify(requestBody)
             });
 
-            const data = await response.json();
+            const rawText = await response.text();
+            let data = {};
+            try {
+                data = rawText ? JSON.parse(rawText) : {};
+            } catch (_) {
+                data = {};
+            }
 
             if (!response.ok || !data.success) {
-                throw new Error(data.error || 'Failed to save channel integration.');
+                throw new Error(data.error || `Failed to save channel integration (HTTP ${response.status}).`);
             }
 
             showToast(data.message || 'Channel configured successfully!', 'success');
@@ -2240,16 +2258,31 @@
 
     let formFields = [];
     let formBotId = 0;
+    let formId = null;
+    let formExists = false;
     let formVersion = 1;
+    let formSaving = false;
+    const FORMS_AGENT_STORAGE_KEY = 'monkitx_forms_selected_bot_id';
 
     function initFormEvents() {
+        const agentSel = document.getElementById('formsAgentSelect');
+        if (agentSel) {
+            agentSel.addEventListener('change', (e) => {
+                const selectedId = parseInt(e.target.value || '0', 10);
+                if (selectedId > 0) {
+                    try { sessionStorage.setItem(FORMS_AGENT_STORAGE_KEY, String(selectedId)); } catch (_) {}
+                    loadFormsConfig(selectedId);
+                }
+            });
+        }
+
         const btnAdd = document.getElementById('btnAddFormField');
         if (btnAdd) {
             btnAdd.addEventListener('click', () => {
-                const newId = 'field_' + Date.now();
+                const uniq = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
                 formFields.push({
-                    id: newId,
-                    name: 'custom_' + (formFields.length + 1),
+                    id: 'field_' + uniq,
+                    name: 'custom_' + uniq,
                     label: 'New Question ' + (formFields.length + 1),
                     type: 'text',
                     required: false,
@@ -2262,10 +2295,35 @@
             });
         }
 
+        const btnSaveDraft = document.getElementById('btnSaveFormDraft');
+        if (btnSaveDraft) {
+            btnSaveDraft.addEventListener('click', () => handleSaveOrPublishForm('draft'));
+        }
+
         const btnPublish = document.getElementById('btnPublishForm');
         if (btnPublish) {
-            btnPublish.addEventListener('click', handlePublishForm);
+            btnPublish.addEventListener('click', () => handleSaveOrPublishForm('published'));
         }
+
+        const btnDelete = document.getElementById('btnDeleteForm');
+        if (btnDelete) {
+            btnDelete.addEventListener('click', handleDeleteForm);
+        }
+
+        const btnVersions = document.getElementById('btnViewFormVersions');
+        if (btnVersions) {
+            btnVersions.addEventListener('click', openFormVersionsModal);
+        }
+
+        ['closeFormVersionsBtn', 'closeFormVersionsFooterBtn', 'formVersionsBackdrop'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('click', () => {
+                    const m = document.getElementById('formVersionsModal');
+                    if (m) m.hidden = true;
+                });
+            }
+        });
 
         ['formTitleInput', 'formDescInput', 'formSubmitBtnTextInput', 'formSuccessMsgInput'].forEach(id => {
             const el = document.getElementById(id);
@@ -2275,33 +2333,94 @@
         });
     }
 
-    async function loadFormsConfig() {
+    async function loadFormsAgentsDropdown(desiredBotId = null) {
+        const agentSel = document.getElementById('formsAgentSelect');
+        if (!agentSel) return desiredBotId;
         try {
-            const res = await fetch('/api/forms/index.php');
+            const res = await fetch('/api/agents/');
             const data = await res.json();
-            if (res.ok && data.success && data.form) {
-                const f = data.form;
-                formBotId = f.bot_id || 0;
-                formVersion = f.version || 1;
-                formFields = Array.isArray(f.fields) ? f.fields : [];
-
-                const titleInput = document.getElementById('formTitleInput');
-                const descInput = document.getElementById('formDescInput');
-                const btnTextInput = document.getElementById('formSubmitBtnTextInput');
-                const successInput = document.getElementById('formSuccessMsgInput');
-                const badge = document.getElementById('formVersionBadge');
-
-                if (titleInput) titleInput.value = f.title || 'Contact Us';
-                if (descInput) descInput.value = f.description || '';
-                if (btnTextInput) btnTextInput.value = f.submit_button_text || 'Submit';
-                if (successInput) successInput.value = f.success_message || '';
-                if (badge) badge.textContent = `v${formVersion} (${f.status === 'published' ? 'Published' : 'Draft'})`;
-
-                renderFormFields();
-                renderLiveFormPreview();
+            const bots = data.agents || data.bots || data.data || [];
+            if (!res.ok || !Array.isArray(bots) || bots.length === 0) {
+                agentSel.innerHTML = '<option value="">No AI agents found</option>';
+                return desiredBotId;
             }
+            let storedId = 0;
+            try { storedId = parseInt(sessionStorage.getItem(FORMS_AGENT_STORAGE_KEY) || '0', 10); } catch (_) {}
+            const validIds = new Set(bots.map(b => Number(b.id)));
+            const chosen = (desiredBotId && validIds.has(Number(desiredBotId)))
+                ? Number(desiredBotId)
+                : (storedId && validIds.has(storedId) ? storedId : (bots.find(b => b.status === 'active')?.id || bots[0].id));
+
+            agentSel.innerHTML = bots.map(b =>
+                `<option value="${Number(b.id)}" ${Number(b.id) === Number(chosen) ? 'selected' : ''}>${escapeHtml(b.name)} (${b.status === 'active' ? 'Active' : escapeHtml(b.status || 'Inactive')})</option>`
+            ).join('');
+            return Number(chosen);
+        } catch (err) {
+            console.error('Failed to load agents for forms:', err);
+            return desiredBotId;
+        }
+    }
+
+    async function loadFormsConfig(requestedBotId = null) {
+        const errBanner = document.getElementById('formsLoadErrorBanner');
+        const deleteBtn = document.getElementById('btnDeleteForm');
+        if (errBanner) {
+            errBanner.style.display = 'none';
+            errBanner.textContent = '';
+        }
+
+        try {
+            const resolvedBotId = await loadFormsAgentsDropdown(requestedBotId);
+            const url = resolvedBotId && resolvedBotId > 0
+                ? `/api/forms/index.php?bot_id=${encodeURIComponent(resolvedBotId)}`
+                : '/api/forms/index.php';
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.form) {
+                throw new Error(data.error || `Failed to load lead capture form (HTTP ${res.status}).`);
+            }
+
+            const f = data.form;
+            formId = f.id || null;
+            formExists = Boolean(f.exists);
+            formBotId = Number(f.bot_id || resolvedBotId || 0);
+            formVersion = Number(f.version || 1);
+            formFields = Array.isArray(f.fields) ? f.fields : [];
+
+            if (formBotId > 0) {
+                try { sessionStorage.setItem(FORMS_AGENT_STORAGE_KEY, String(formBotId)); } catch (_) {}
+                const agentSel = document.getElementById('formsAgentSelect');
+                if (agentSel) agentSel.value = String(formBotId);
+            }
+
+            const titleInput = document.getElementById('formTitleInput');
+            const descInput = document.getElementById('formDescInput');
+            const btnTextInput = document.getElementById('formSubmitBtnTextInput');
+            const successInput = document.getElementById('formSuccessMsgInput');
+            const badge = document.getElementById('formVersionBadge');
+
+            if (titleInput) titleInput.value = f.title || 'Contact Us';
+            if (descInput) descInput.value = f.description || '';
+            if (btnTextInput) btnTextInput.value = f.submit_button_text || 'Submit';
+            if (successInput) successInput.value = f.success_message || '';
+            if (badge) {
+                const statusLabel = f.status === 'published' ? 'Published' : (f.status === 'archived' ? 'Archived' : 'Draft');
+                badge.textContent = `v${formVersion} (${statusLabel})`;
+                badge.className = `status-pill ${f.status === 'published' ? 'status-active' : 'status-setup'}`;
+            }
+            if (deleteBtn) {
+                deleteBtn.style.display = formExists ? 'inline-block' : 'none';
+            }
+
+            renderFormFields();
+            renderLiveFormPreview();
         } catch (err) {
             console.error('Failed to load forms config:', err);
+            if (errBanner) {
+                errBanner.textContent = err.message || 'Unable to load lead capture form configuration.';
+                errBanner.style.display = 'block';
+            }
+            showToast(err.message || 'Failed to load lead capture form.', 'error');
         }
     }
 
@@ -2481,23 +2600,40 @@
         }).join('');
     }
 
-    async function handlePublishForm() {
-        const btn = document.getElementById('btnPublishForm');
+    async function handleSaveOrPublishForm(targetStatus = 'published') {
+        if (formSaving) return;
+        const btnPublish = document.getElementById('btnPublishForm');
+        const btnDraft = document.getElementById('btnSaveFormDraft');
+        const activeBotId = parseInt(document.getElementById('formsAgentSelect')?.value || String(formBotId || 0), 10);
+
+        if (!activeBotId) {
+            showToast('Please select an AI agent first.', 'error');
+            return;
+        }
+
+        formSaving = true;
         try {
-            if (btn) {
-                btn.disabled = true;
-                btn.textContent = 'Publishing...';
+            if (btnPublish) {
+                btnPublish.disabled = true;
+                if (targetStatus === 'published') btnPublish.textContent = 'Publishing...';
+            }
+            if (btnDraft) {
+                btnDraft.disabled = true;
+                if (targetStatus === 'draft') btnDraft.textContent = 'Saving...';
             }
 
             const payload = {
-                bot_id: formBotId,
+                bot_id: activeBotId,
                 title: document.getElementById('formTitleInput')?.value || 'Contact Us',
                 description: document.getElementById('formDescInput')?.value || '',
                 submit_button_text: document.getElementById('formSubmitBtnTextInput')?.value || 'Submit',
                 success_message: document.getElementById('formSuccessMsgInput')?.value || 'Thank you! We will get in touch shortly.',
-                status: 'published',
+                status: targetStatus,
                 fields: formFields
             };
+            if (formExists && formId) {
+                payload.form_id = Number(formId);
+            }
 
             const res = await fetch('/api/forms/save.php', {
                 method: 'POST',
@@ -2507,19 +2643,118 @@
 
             const data = await res.json();
             if (res.ok && data.success) {
-                showToast(`Form published successfully! Version ${data.version} is now live.`, 'success');
+                formId = data.form_id || formId;
+                formExists = true;
+                formBotId = Number(data.bot_id || activeBotId);
+                formVersion = Number(data.version || formVersion);
+                const deleteBtn = document.getElementById('btnDeleteForm');
+                if (deleteBtn) deleteBtn.style.display = 'inline-block';
                 const badge = document.getElementById('formVersionBadge');
-                if (badge) badge.textContent = `v${data.version} (Published)`;
+                if (badge) {
+                    const lbl = data.status === 'published' ? 'Published' : 'Draft';
+                    badge.textContent = `v${formVersion} (${lbl})`;
+                    badge.className = `status-pill ${data.status === 'published' ? 'status-active' : 'status-setup'}`;
+                }
+                showToast(
+                    targetStatus === 'published'
+                        ? `Form published! Version ${formVersion} is now live on this agent's widget.`
+                        : 'Lead capture form draft saved.',
+                    'success'
+                );
             } else {
-                showToast(data.error || 'Failed to publish form.', 'error');
+                showToast(data.error || 'Failed to save form.', 'error');
             }
         } catch (err) {
-            showToast('Network error while publishing form.', 'error');
+            showToast('Network error while saving form.', 'error');
         } finally {
-            if (btn) {
-                btn.disabled = false;
-                btn.textContent = 'Publish Changes';
+            formSaving = false;
+            if (btnPublish) {
+                btnPublish.disabled = false;
+                btnPublish.textContent = 'Publish Changes';
             }
+            if (btnDraft) {
+                btnDraft.disabled = false;
+                btnDraft.textContent = 'Save Draft';
+            }
+        }
+    }
+
+    async function handleDeleteForm() {
+        const activeBotId = parseInt(document.getElementById('formsAgentSelect')?.value || String(formBotId || 0), 10);
+        if (!activeBotId || !formExists) return;
+        if (!window.confirm('Delete this custom Lead Capture Form for the selected agent? Historical leads remain preserved in CRM, and the widget will revert to the default contact form.')) {
+            return;
+        }
+        try {
+            const res = await fetch('/api/forms/index.php', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bot_id: activeBotId, form_id: formId })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to delete form.');
+            }
+            showToast('Lead capture form deleted.', 'success');
+            await loadFormsConfig(activeBotId);
+        } catch (err) {
+            showToast(err.message || 'Failed to delete form.', 'error');
+        }
+    }
+
+    async function openFormVersionsModal() {
+        const modal = document.getElementById('formVersionsModal');
+        const listEl = document.getElementById('formVersionsList');
+        const subEl = document.getElementById('formVersionsSubtitle');
+        if (!modal || !listEl) return;
+
+        const activeBotId = parseInt(document.getElementById('formsAgentSelect')?.value || String(formBotId || 0), 10);
+        modal.hidden = false;
+        if (subEl) subEl.textContent = 'Loading version history...';
+        listEl.innerHTML = '';
+
+        if (!formExists || !activeBotId) {
+            if (subEl) subEl.textContent = 'No published versions yet for this agent. Publish changes to create v1.';
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/forms/versions.php?bot_id=${encodeURIComponent(activeBotId)}`);
+            const data = await res.json();
+            if (res.status === 404) {
+                if (subEl) subEl.textContent = 'No published versions recorded yet.';
+                return;
+            }
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to fetch version history.');
+            }
+
+            const versions = Array.isArray(data.versions) ? data.versions : [];
+            if (subEl) {
+                subEl.textContent = `${data.form?.title || 'Lead Form'} — Current: v${data.form?.current_version || 1} (${data.form?.status || 'draft'})`;
+            }
+            if (versions.length === 0) {
+                listEl.innerHTML = '<div style="padding:12px; background:#f9fafb; border-radius:8px; color:#6b7280; font-size:13px;">No published snapshots found yet. Click "Publish Changes" to record a version.</div>';
+                return;
+            }
+
+            listEl.innerHTML = versions.map(v => {
+                const fields = Array.isArray(v.fields_schema) ? v.fields_schema : [];
+                const fieldSummary = fields.map(f => escapeHtml(f.label || f.name)).join(', ');
+                return `
+                    <div style="border:1px solid #e5e7eb; border-radius:8px; padding:12px; background:#f9fafb;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <strong style="font-size:13px; color:#111827;">Version v${Number(v.version)}</strong>
+                            <span style="font-size:11px; color:#6b7280;">${formatDateTime(v.created_at)}</span>
+                        </div>
+                        <div style="font-size:12px; color:#374151; margin-bottom:4px;"><strong>Fields (${fields.length}):</strong> ${fieldSummary || 'None'}</div>
+                        <div style="font-size:12px; color:#6b7280;">Button: "${escapeHtml(v.submit_button_text || '')}"</div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            if (subEl) subEl.textContent = '';
+            listEl.innerHTML = `<div style="padding:12px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; color:#991b1b; font-size:13px;">${escapeHtml(err.message || 'Unable to load versions.')}</div>`;
         }
     }
 
@@ -2543,7 +2778,12 @@
 
     function formatDateTime(str) {
         if (!str) return '—';
-        const date = new Date(str.replace(' ', 'T'));
+        const raw = String(str).trim();
+        let iso = raw.includes('T') ? raw : raw.replace(' ', 'T');
+        if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)) {
+            iso += 'Z';
+        }
+        const date = new Date(iso);
         if (Number.isNaN(date.getTime())) return escapeHtml(str);
 
         return date.toLocaleString('en-IN', {

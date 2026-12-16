@@ -252,7 +252,7 @@ class ChannelQueueService
              SET status = "completed",
                  locked_at = NULL,
                  locked_by = NULL,
-                 completed_at = NOW(),
+                 completed_at = UTC_TIMESTAMP(),
                  error_message = NULL
              WHERE id = ?'
         )->execute([$jobId]);
@@ -367,7 +367,7 @@ class ChannelQueueService
                 COUNT(CASE WHEN status = "running" THEN 1 END) AS running,
                 COUNT(CASE WHEN status = "retrying" THEN 1 END) AS retrying,
                 COUNT(CASE WHEN status = "failed" THEN 1 END) AS failed,
-                COUNT(CASE WHEN status = "running" AND locked_at < DATE_SUB(NOW(), INTERVAL ' . self::STUCK_LOCK_MINUTES . ' MINUTE) THEN 1 END) AS stuck
+                COUNT(CASE WHEN status = "running" AND locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ' . self::STUCK_LOCK_MINUTES . ' MINUTE) THEN 1 END) AS stuck
              FROM channel_jobs'
         );
         $counts = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];

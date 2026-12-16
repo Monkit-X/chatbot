@@ -78,7 +78,7 @@ class ChannelEmailMailboxService
                      client_state_hash = COALESCE(?, client_state_hash),
                      status = "active",
                      last_sync_error = NULL,
-                     updated_at = CURRENT_TIMESTAMP
+                     updated_at = UTC_TIMESTAMP()
                  WHERE id = ? AND organization_id = ?'
             )->execute([
                 $botId,

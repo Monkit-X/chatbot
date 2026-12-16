@@ -305,8 +305,9 @@ try {
             ]],
         ]],
     ];
+    $waHmacSecret = trim((string) \App\Config\Config::get('META_APP_SECRET', '')) ?: trim((string) \App\Config\Config::get('WHATSAPP_APP_SECRET', ''));
     $waRaw = json_encode($waKbPayload);
-    $waSig = 'sha256=' . hash_hmac('sha256', $waRaw, $waVerify);
+    $waSig = 'sha256=' . hash_hmac('sha256', $waRaw, $waHmacSecret);
     $waPost = httpReq("{$baseUrl}/api/channels/whatsapp/webhook.php", 'POST', $waKbPayload, ["X-Hub-Signature-256: {$waSig}"]);
     rtCheck('WhatsApp webhook returned fast async queued ACK (<1000ms) while worker daemon active',
         $waPost['code'] === 200 && !empty($waPost['json']['queued']) && $waPost['ms'] < 1000,
@@ -375,15 +376,15 @@ try {
             'messages' => [['id' => 'wamid.human_' . $suffix, 'from' => '1555777' . substr($suffix, 0, 4), 'timestamp' => (string) time(), 'type' => 'text', 'text' => ['body' => 'Are you there?']]],
         ]]]]],
     ];
-    $waSig2 = 'sha256=' . hash_hmac('sha256', json_encode($waMsgDuringHuman), $waVerify);
-    httpReq("{$baseUrl}/api/channels/whatsapp/webhook.php", 'POST', $waMsgDuringHuman, ["X-Hub-Signature-256: {$waSig2}"]);
+    $waSig2 = 'sha256=' . hash_hmac('sha256', json_encode($waMsgDuringHuman), $waHmacSecret);
+    $waHumanPost = httpReq("{$baseUrl}/api/channels/whatsapp/webhook.php", 'POST', $waMsgDuringHuman, ["X-Hub-Signature-256: {$waSig2}"]);
     for ($i = 0; $i < 20; $i++) {
         $st = (string) $pdo->query("SELECT status FROM channel_jobs WHERE organization_id = {$orgA} AND dedup_key = 'wa:{$orgA}:wamid.human_{$suffix}' LIMIT 1")->fetchColumn();
         if ($st === 'completed') break;
         usleep(250000);
     }
     $asstCountHuman = (int) $pdo->query("SELECT COUNT(*) FROM messages WHERE conversation_id = {$waConvo['id']} AND role = 'assistant'")->fetchColumn();
-    rtCheck('AI stayed silent while conversation in human takeover mode (still 1 AI message)', $asstCountHuman === 1);
+    rtCheck('AI stayed silent while conversation in human takeover mode (still 1 AI message)', $waHumanPost['code'] === 200 && $asstCountHuman === 1);
 
     // Return to AI -> send follow-up -> AI responds!
     $retAi = httpReq("{$baseUrl}/api/conversations/status/", 'POST', [
@@ -399,15 +400,15 @@ try {
             'messages' => [['id' => 'wamid.resumed_' . $suffix, 'from' => '1555777' . substr($suffix, 0, 4), 'timestamp' => (string) time(), 'type' => 'text', 'text' => ['body' => 'hi']]],
         ]]]]],
     ];
-    $waSig3 = 'sha256=' . hash_hmac('sha256', json_encode($waMsgResumed), $waVerify);
-    httpReq("{$baseUrl}/api/channels/whatsapp/webhook.php", 'POST', $waMsgResumed, ["X-Hub-Signature-256: {$waSig3}"]);
+    $waSig3 = 'sha256=' . hash_hmac('sha256', json_encode($waMsgResumed), $waHmacSecret);
+    $waResumePost = httpReq("{$baseUrl}/api/channels/whatsapp/webhook.php", 'POST', $waMsgResumed, ["X-Hub-Signature-256: {$waSig3}"]);
     for ($i = 0; $i < 30; $i++) {
         $st = (string) $pdo->query("SELECT status FROM channel_jobs WHERE organization_id = {$orgA} AND dedup_key = 'wa:{$orgA}:wamid.resumed_{$suffix}' LIMIT 1")->fetchColumn();
         if ($st === 'completed') break;
         usleep(250000);
     }
     $asstCountResumed = (int) $pdo->query("SELECT COUNT(*) FROM messages WHERE conversation_id = {$waConvo['id']} AND role = 'assistant'")->fetchColumn();
-    rtCheck('Return to AI resumed automated AI responses on next inbound WhatsApp message', $retAi['code'] === 200 && $asstCountResumed === 2);
+    rtCheck('Return to AI resumed automated AI responses on next inbound WhatsApp message', $retAi['code'] === 200 && $waResumePost['code'] === 200 && $asstCountResumed === 2);
 
     echo "\n[Section 3B] Testing Worker Stop, Stale-Lock Crash Recovery, Restart & Live Redis Outage Fallback...\n";
     // Kill running worker daemon & simulate worker restart + stale job recovery

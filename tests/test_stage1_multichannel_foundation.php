@@ -280,8 +280,13 @@ try {
     $missingSigRes = httpPostJson("{$baseUrl}/api/channels/whatsapp/webhook.php", $waPayload);
     check('WhatsApp webhook rejects missing signature with HTTP 401', $missingSigRes['code'] === 401);
 
-    // Valid signature -> queued fast!
-    $waSig = 'sha256=' . hash_hmac('sha256', $waRaw, $waVerifyA);
+    // Missing/verify-token signatures MUST fail closed -> 403
+    $vtBadSigRes = httpPostJson("{$baseUrl}/api/channels/whatsapp/webhook.php", $waPayload, ['X-Hub-Signature-256: sha256=' . hash_hmac('sha256', $waRaw, $waVerifyA)]);
+    check('WhatsApp webhook rejects verify_token used as POST HMAC with HTTP 403', $vtBadSigRes['code'] === 403);
+
+    // Valid signature using authoritative Meta/WhatsApp App Secret -> queued fast!
+    $waHmacSecret = trim((string) \App\Config\Config::get('META_APP_SECRET', '')) ?: trim((string) \App\Config\Config::get('WHATSAPP_APP_SECRET', ''));
+    $waSig = 'sha256=' . hash_hmac('sha256', $waRaw, $waHmacSecret);
     $okWaRes = httpPostJson("{$baseUrl}/api/channels/whatsapp/webhook.php", $waPayload, ["X-Hub-Signature-256: {$waSig}"]);
     check('WhatsApp webhook ACKs valid event asynchronously (status=queued)', $okWaRes['code'] === 200 && !empty($okWaRes['json']['queued']));
 

@@ -190,6 +190,8 @@ try {
     igCheck('Cross-tenant OAuth start for Org B bot rejected (403)', $crossBotStart['code'] === 403);
 
     // Mocked MetaOAuthService unit verification (code->long-lived exchange, missing scopes, unlinked Page filtering)
+    $origMetaAppId = getenv('META_APP_ID');
+    $origMetaAppSecret = getenv('META_APP_SECRET');
     putenv('META_APP_ID=test_meta_app_id');
     putenv('META_APP_SECRET=test_meta_app_secret');
     $capturedUrls = [];
@@ -247,6 +249,8 @@ try {
     $permBad = MetaOAuthService::verifyGrantedScopes('mock_tok');
     igCheck('Declined Meta permissions detected and flagged', empty($permBad['ok']) && in_array('instagram_manage_messages', $permBad['missing'], true));
     MetaOAuthService::setHttpTransport(null);
+    putenv($origMetaAppId === false ? 'META_APP_ID' : "META_APP_ID={$origMetaAppId}");
+    putenv($origMetaAppSecret === false ? 'META_APP_SECRET' : "META_APP_SECRET={$origMetaAppSecret}");
 
     echo "\n[2/7] Testing Plan Entitlements (Free, Starter, Pro, Enterprise Custom)...\n";
     // Free plan -> Website only (denied Instagram & WhatsApp!)
@@ -378,12 +382,20 @@ try {
             ]],
         ]],
     ];
+    $envAppSecret = MetaOAuthService::getAppSecret();
+    $webhookSigningSecret = $envAppSecret !== '' ? $envAppSecret : $igSecret;
     $igRaw = json_encode($igTextPayload);
-    $igSig = 'sha256=' . hash_hmac('sha256', $igRaw, $igSecret);
+    $igSig = 'sha256=' . hash_hmac('sha256', $igRaw, $webhookSigningSecret);
 
     $noSig = igHttp("{$baseUrl}/api/channels/instagram/webhook.php", 'POST', $igTextPayload);
     $badSig = igHttp("{$baseUrl}/api/channels/instagram/webhook.php", 'POST', $igTextPayload, ['X-Hub-Signature-256: sha256=badbeef']);
-    igCheck('Instagram webhook POST fails closed without signature (401) and on invalid HMAC (403)', $noSig['code'] === 401 && $badSig['code'] === 403);
+    $legacyRejected = true;
+    if ($envAppSecret !== '' && $envAppSecret !== $igSecret) {
+        $legacySig = 'sha256=' . hash_hmac('sha256', $igRaw, $igSecret);
+        $legacyRes = igHttp("{$baseUrl}/api/channels/instagram/webhook.php", 'POST', $igTextPayload, ["X-Hub-Signature-256: {$legacySig}"]);
+        $legacyRejected = ($legacyRes['code'] === 403);
+    }
+    igCheck('Instagram webhook POST fails closed without signature (401) and on invalid HMAC (403)', $noSig['code'] === 401 && $badSig['code'] === 403 && $legacyRejected);
 
     // Echo event guard
     $echoPayload = [
@@ -398,7 +410,7 @@ try {
             ]],
         ]],
     ];
-    $echoSig = 'sha256=' . hash_hmac('sha256', json_encode($echoPayload), $igSecret);
+    $echoSig = 'sha256=' . hash_hmac('sha256', json_encode($echoPayload), $webhookSigningSecret);
     $echoRes = igHttp("{$baseUrl}/api/channels/instagram/webhook.php", 'POST', $echoPayload, ["X-Hub-Signature-256: {$echoSig}"]);
     igCheck('Instagram is_echo webhook ignored safely (echo_ignored, no job/convo created)',
         $echoRes['code'] === 200 && ($echoRes['json']['status'] ?? '') === 'echo_ignored');
@@ -416,7 +428,7 @@ try {
             ]],
         ]],
     ];
-    $mediaSig = 'sha256=' . hash_hmac('sha256', json_encode($mediaPayload), $igSecret);
+    $mediaSig = 'sha256=' . hash_hmac('sha256', json_encode($mediaPayload), $webhookSigningSecret);
     $mediaRes = igHttp("{$baseUrl}/api/channels/instagram/webhook.php", 'POST', $mediaPayload, ["X-Hub-Signature-256: {$mediaSig}"]);
     igCheck('Unsupported non-text Instagram media ignored gracefully (200 unsupported_ignored)',
         $mediaRes['code'] === 200 && ($mediaRes['json']['status'] ?? '') === 'unsupported_ignored');
@@ -468,7 +480,7 @@ try {
             'timestamp' => time() * 1000, 'message' => ['mid' => 'ig_mid_human_' . $suffix, 'text' => 'Still human?'],
         ]]]],
     ];
-    $sigH = 'sha256=' . hash_hmac('sha256', json_encode($igTextHuman), $igSecret);
+    $sigH = 'sha256=' . hash_hmac('sha256', json_encode($igTextHuman), $webhookSigningSecret);
     igHttp("{$baseUrl}/api/channels/instagram/webhook.php", 'POST', $igTextHuman, ["X-Hub-Signature-256: {$sigH}"]);
     $waitForJob('ig:' . $orgA . ':ig_mid_human_' . $suffix);
     $aiCountInHuman = (int) $pdo->query("SELECT COUNT(*) FROM messages WHERE conversation_id = {$igConvo['id']} AND role = 'assistant'")->fetchColumn();
@@ -484,7 +496,7 @@ try {
             'timestamp' => time() * 1000, 'message' => ['mid' => 'ig_mid_ret_' . $suffix, 'text' => 'hi'],
         ]]]],
     ];
-    $sigR = 'sha256=' . hash_hmac('sha256', json_encode($igTextRet), $igSecret);
+    $sigR = 'sha256=' . hash_hmac('sha256', json_encode($igTextRet), $webhookSigningSecret);
     igHttp("{$baseUrl}/api/channels/instagram/webhook.php", 'POST', $igTextRet, ["X-Hub-Signature-256: {$sigR}"]);
     $waitForJob('ig:' . $orgA . ':ig_mid_ret_' . $suffix);
     $aiCountResumed = (int) $pdo->query("SELECT COUNT(*) FROM messages WHERE conversation_id = {$igConvo['id']} AND role = 'assistant'")->fetchColumn();
@@ -554,6 +566,8 @@ try {
         && str_contains($sendEdgeCalls[0]['url'], $expectedEdge)
         && !str_contains($sendEdgeCalls[0]['url'], "{$igAccountId}/messages"));
     MetaOAuthService::setHttpTransport(null);
+    putenv($origMetaAppId === false ? 'META_APP_ID' : "META_APP_ID={$origMetaAppId}");
+    putenv($origMetaAppSecret === false ? 'META_APP_SECRET' : "META_APP_SECRET={$origMetaAppSecret}");
 
     echo "\n[7/7] Testing Safe Disconnect (no false unsubscribe when never subscribed) & Cleanup...\n";
     // First test disconnect safety when page_webhook_subscribed = false -> must NOT claim unsubscribe
@@ -566,6 +580,8 @@ try {
     });
     $discRes = igHttp("{$baseUrl}/api/channels/instagram/status.php", 'DELETE', ['_csrf_token' => $tenantPro['csrf']], [], $tenantPro['cookieFile']);
     MetaOAuthService::setHttpTransport(null);
+    putenv($origMetaAppId === false ? 'META_APP_ID' : "META_APP_ID={$origMetaAppId}");
+    putenv($origMetaAppSecret === false ? 'META_APP_SECRET' : "META_APP_SECRET={$origMetaAppSecret}");
     $remCount = (int) $pdo->query("SELECT COUNT(*) FROM channel_integrations WHERE id = {$intIgA}")->fetchColumn();
     igCheck('DELETE status.php disconnects cleanly without falsely claiming Page unsubscribe when never subscribed',
         $discRes['code'] === 200
@@ -580,6 +596,8 @@ try {
     echo "================================================================\n";
 } finally {
     MetaOAuthService::setHttpTransport(null);
+    putenv($origMetaAppId === false ? 'META_APP_ID' : "META_APP_ID={$origMetaAppId}");
+    putenv($origMetaAppSecret === false ? 'META_APP_SECRET' : "META_APP_SECRET={$origMetaAppSecret}");
     if ($seededBotId > 0 && $seededDocId > 0) {
         try {
             (new \QdrantService())->deleteByDocument($seededBotId, $seededDocId);

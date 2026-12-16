@@ -90,6 +90,33 @@ try {
         $normalized['custom_css'] = '';
     }
 
+    $normalized['lead_form'] = null;
+    if (!empty($normalized['enabled'])) {
+        $lfStmt = $db->prepare(
+            'SELECT id, bot_id, title, description, submit_button_text, success_message, fields, version
+             FROM lead_forms
+             WHERE bot_id = ? AND organization_id = ? AND status = "published"
+             LIMIT 1'
+        );
+        $lfStmt->execute([(int) $row['id'], $orgId]);
+        $lfRow = $lfStmt->fetch(PDO::FETCH_ASSOC);
+        if ($lfRow) {
+            $decodedFields = json_decode((string) $lfRow['fields'], true);
+            if (is_array($decodedFields) && !empty($decodedFields)) {
+                $normalized['lead_form'] = [
+                    'id' => (int) $lfRow['id'],
+                    'bot_id' => (int) $lfRow['bot_id'],
+                    'title' => (string) ($lfRow['title'] ?: 'Contact Us'),
+                    'description' => (string) ($lfRow['description'] ?? ''),
+                    'submit_button_text' => (string) ($lfRow['submit_button_text'] ?: 'Submit'),
+                    'success_message' => (string) ($lfRow['success_message'] ?: 'Thank you! We will get in touch shortly.'),
+                    'version' => (int) $lfRow['version'],
+                    'fields' => $decodedFields,
+                ];
+            }
+        }
+    }
+
     $config = array_merge(['success' => true], $normalized);
     $jsonOut = json_encode($config);
     $etag = '"' . sha1((string) $jsonOut) . '"';

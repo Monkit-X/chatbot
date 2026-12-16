@@ -11,48 +11,52 @@ use App\Services\Channels\ChannelQueueService;
 use App\Services\Channels\ChannelWebhookEventService;
 use App\Services\TelegramService;
 
+ini_set('display_errors', '0');
 header('Content-Type: application/json; charset=utf-8');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     http_response_code(405);
-    echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+    echo json_encode(['ok' => false, 'success' => false, 'error' => 'Method not allowed']);
     exit;
 }
 
 RateLimiter::enforce('tg_webhook:' . RateLimiter::getClientIp(), 120, 60, false);
 
-$raw = file_get_contents('php://input');
-$payload = json_decode($raw, true);
-
-if (!is_array($payload)) {
-    http_response_code(200);
-    echo json_encode(['ok' => true]);
-    exit;
-}
-
-$parsed = TelegramService::parseUpdate($payload);
-if (!$parsed || empty($parsed['text'])) {
-    http_response_code(200);
-    echo json_encode(['ok' => true]);
+// Step 1: Authenticate via X-Telegram-Bot-Api-Secret-Token BEFORE reading or parsing payload.
+// Query-string tokens (?token=...) are never accepted so bot/webhook secrets never leak in URL logs.
+$secretHeader = trim((string) ($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ''));
+if ($secretHeader === '') {
+    http_response_code(401);
+    echo json_encode(['ok' => false, 'success' => false, 'error' => 'Missing X-Telegram-Bot-Api-Secret-Token header']);
     exit;
 }
 
 try {
-    $tokenParam = trim((string) ($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ($_GET['token'] ?? '')));
-    if ($tokenParam === '') {
-        http_response_code(401);
-        echo json_encode(['ok' => false, 'error' => 'Secret token or bot token is required']);
-        exit;
-    }
-
     $pdo = Database::getConnection();
-    $integration = TelegramService::resolveIntegrationByToken($pdo, $tokenParam);
+    $integration = TelegramService::resolveIntegrationBySecretToken($pdo, $secretHeader);
     if (!$integration) {
         http_response_code(403);
         echo json_encode([
+            'ok' => false,
             'success' => false,
-            'error' => 'No active chatbot mapped to this Telegram bot integration.'
+            'error' => 'Invalid Telegram webhook secret token.',
         ]);
+        exit;
+    }
+
+    // Step 2: Only after authentication passes, read and parse webhook JSON payload
+    $raw = (string) file_get_contents('php://input');
+    $payload = json_decode($raw, true);
+    if (!is_array($payload)) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'success' => false, 'error' => 'Invalid JSON payload']);
+        exit;
+    }
+
+    $parsed = TelegramService::parseUpdate($payload);
+    if (!$parsed || empty($parsed['text'])) {
+        http_response_code(200);
+        echo json_encode(['ok' => true]);
         exit;
     }
 
@@ -122,7 +126,7 @@ try {
             'ok' => true,
             'success' => true,
             'status' => 'duplicate_ignored',
-            'queued' => false
+            'queued' => false,
         ]);
     } else {
         echo json_encode([
@@ -131,11 +135,11 @@ try {
             'status' => 'queued',
             'queued' => true,
             'job_uuid' => $queuedJobs[0] ?? null,
-            'job_count' => count($queuedJobs)
+            'job_count' => count($queuedJobs),
         ]);
     }
 } catch (Throwable $e) {
-    error_log('Telegram Webhook handler error: ' . $e->getMessage());
+    error_log('Telegram webhook error: ' . get_class($e));
     http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => 'Internal server error']);
+    echo json_encode(['ok' => false, 'success' => false, 'error' => 'Internal server error']);
 }

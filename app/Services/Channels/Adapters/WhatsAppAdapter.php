@@ -26,33 +26,85 @@ class WhatsAppAdapter implements ChannelAdapterInterface
         return ['access_token', 'verify_token', 'app_secret'];
     }
 
-    public function verifyWebhookSignature(array $headers, string $rawBody, array $integration): bool
+    /**
+     * Resolve authoritative App Secret for WhatsApp Cloud API webhook HMAC verification.
+     *
+     * Precedence (strict, no silent multi-secret fallback, never falls back to verify_token/webhook_secret):
+     *   1. META_APP_SECRET (global Meta App secret in server config)
+     *   2. WHATSAPP_APP_SECRET (dedicated server config override if maintained)
+     *   3. Encrypted credentials['app_secret'] (only when neither global server secret is configured)
+     *
+     * Rejects ambiguous server config where META_APP_SECRET and WHATSAPP_APP_SECRET are both set to different values.
+     *
+     * @param array<string, mixed> $integration
+     * @return array{secret: ?string, source: string, ambiguous: bool}
+     */
+    public static function resolveAppSecret(array $integration = []): array
     {
+        $metaSecret = trim((string) Config::get('META_APP_SECRET', ''));
+        $waSecret = trim((string) Config::get('WHATSAPP_APP_SECRET', ''));
+
+        if ($metaSecret !== '' && $waSecret !== '' && !hash_equals($metaSecret, $waSecret)) {
+            return [
+                'secret' => null,
+                'source' => 'ambiguous_env_conflict',
+                'ambiguous' => true,
+            ];
+        }
+
+        if ($metaSecret !== '') {
+            return [
+                'secret' => $metaSecret,
+                'source' => 'META_APP_SECRET',
+                'ambiguous' => false,
+            ];
+        }
+
+        if ($waSecret !== '') {
+            return [
+                'secret' => $waSecret,
+                'source' => 'WHATSAPP_APP_SECRET',
+                'ambiguous' => false,
+            ];
+        }
+
         $creds = is_array($integration['credentials_decrypted'] ?? null)
             ? $integration['credentials_decrypted']
             : [];
-        $webhookSecret = (string) ($integration['webhook_secret_decrypted'] ?? '');
-
-        $appSecret = $webhookSecret !== ''
-            ? $webhookSecret
-            : (!empty($creds['app_secret'])
-                ? (string) $creds['app_secret']
-                : (string) Config::get('WHATSAPP_APP_SECRET', ''));
-
-        $sigHeader = (string) ($headers['x-hub-signature-256'] ?? '');
-        $requireSig = Config::isProduction() || Config::getBool('WHATSAPP_REQUIRE_SIGNATURE', false);
-
-        if ($appSecret === '' && $sigHeader === '' && !$requireSig) {
-            return true;
+        $credSecret = trim((string) ($creds['app_secret'] ?? ''));
+        if ($credSecret !== '') {
+            return [
+                'secret' => $credSecret,
+                'source' => 'credentials.app_secret',
+                'ambiguous' => false,
+            ];
         }
 
-        if ($sigHeader === '' || !str_starts_with($sigHeader, 'sha256=') || $appSecret === '') {
+        return [
+            'secret' => null,
+            'source' => 'none',
+            'ambiguous' => false,
+        ];
+    }
+
+    public function verifyWebhookSignature(array $headers, string $rawBody, array $integration): bool
+    {
+        if (trim($rawBody) === '') {
             return false;
         }
 
-        $signature = substr($sigHeader, 7);
-        $expected = hash_hmac('sha256', $rawBody, $appSecret);
-        return hash_equals($expected, $signature);
+        $sigHeader = trim((string) ($headers['x-hub-signature-256'] ?? ($headers['X-Hub-Signature-256'] ?? '')));
+        if (!preg_match('/^sha256=([0-9a-fA-F]{64})$/', $sigHeader, $matches)) {
+            return false;
+        }
+
+        $resolved = self::resolveAppSecret($integration);
+        if (!empty($resolved['ambiguous']) || empty($resolved['secret'])) {
+            return false;
+        }
+
+        $expected = hash_hmac('sha256', $rawBody, (string) $resolved['secret']);
+        return hash_equals($expected, strtolower($matches[1]));
     }
 
     public function parseInbound(array $payload, array $headers = []): array
