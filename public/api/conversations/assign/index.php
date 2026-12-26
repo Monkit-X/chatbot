@@ -4,6 +4,9 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Services\NotificationService;
+use App\Services\SettingsService;
+use App\Services\TeamService;
 
 header('Content-Type: application/json');
 
@@ -81,9 +84,11 @@ try {
     $organizationId =
         SaaSAuth::organizationId();
 
+    $pdo->beginTransaction();
+
     /*
      * Verify conversation belongs to
-     * the current organization.
+     * the current organization and lock row atomically.
      */
     $conversationStmt = $pdo->prepare(
         'SELECT
@@ -98,7 +103,8 @@ try {
          WHERE c.id = ?
            AND b.organization_id = ?
            AND c.deleted_at IS NULL
-         LIMIT 1'
+         LIMIT 1
+         FOR UPDATE'
     );
 
     $conversationStmt->execute([
@@ -110,6 +116,7 @@ try {
         $conversationStmt->fetch();
 
     if (!$conversation) {
+        $pdo->rollBack();
         http_response_code(404);
 
         echo json_encode([
@@ -121,56 +128,47 @@ try {
     }
 
     /*
-     * If user_id is provided, verify that
-     * the user is an active member of the
-     * same organization.
+     * If user_id is provided, verify active membership and enforce capacity / supervisor override under row lock.
      */
+    $capacityWarning = null;
     if ($userId !== null) {
-
-        $memberStmt = $pdo->prepare(
-            'SELECT
-                u.id,
-                u.name,
-                u.email,
-                om.role_id,
-                r.name AS role_name
-             FROM organization_members om
-             INNER JOIN users u
-                ON u.id = om.user_id
-             INNER JOIN roles r
-                ON r.id = om.role_id
-             WHERE om.organization_id = ?
-               AND om.user_id = ?
-               AND u.status = ?
-             LIMIT 1'
-        );
-
-        $memberStmt->execute([
-            $organizationId,
-            $userId,
-            'active'
-        ]);
-
-        $member =
-            $memberStmt->fetch();
-
-        if (!$member) {
-            http_response_code(403);
-
-            echo json_encode([
+        $excludeConvoId = ((string) ($conversation['status'] ?? '') === 'human'
+            && (int) ($conversation['assigned_user_id'] ?? 0) === $userId)
+            ? $conversationId
+            : null;
+        try {
+            $capacityWarning = TeamService::validateManualAssigneeCapacity(
+                $pdo,
+                $organizationId,
+                SaaSAuth::userId(),
+                SaaSAuth::roleId(),
+                $userId,
+                $conversationId,
+                'assign',
+                $excludeConvoId
+            );
+        } catch (\RuntimeException $capEx) {
+            $pdo->rollBack();
+            $statusCode = (int) $capEx->getCode();
+            http_response_code(in_array($statusCode, [403, 409], true) ? $statusCode : 403);
+            $errPayload = [
                 'success' => false,
-                'error' =>
-                    'User is not an active member of this organization'
-            ]);
-
+                'error' => $capEx->getMessage()
+            ];
+            if ($statusCode === 409) {
+                $errPayload['code'] = 'CAPACITY_EXCEEDED';
+            }
+            echo json_encode($errPayload);
             exit;
         }
     }
 
+    $previousAssignee = $conversation['assigned_user_id'] !== null ? (int) $conversation['assigned_user_id'] : null;
+
     $stmt = $pdo->prepare(
         'UPDATE conversations
          SET assigned_user_id = ?
-         WHERE id = ?'
+         WHERE id = ? AND deleted_at IS NULL'
     );
 
     $stmt->execute([
@@ -215,6 +213,30 @@ try {
     $updatedConversation =
         $updatedStmt->fetch();
 
+    $pdo->commit();
+
+    // Post-commit assignment notification & audit (skip duplicate when assignee unchanged)
+    if ($userId !== null && $previousAssignee !== $userId) {
+        NotificationService::notifyConversationAssigned(
+            $pdo,
+            $organizationId,
+            $conversationId,
+            (int) $conversation['bot_id'],
+            isset($conversation['bot_name']) ? (string) $conversation['bot_name'] : null,
+            $userId,
+            $previousAssignee,
+            SaaSAuth::userId(),
+            'manual_assign'
+        );
+    } elseif ($userId === null && $previousAssignee !== null) {
+        SettingsService::logAudit($pdo, $organizationId, SaaSAuth::userId(), 'conversation.unassigned', 'conversation', $conversationId, [
+            'conversation_id' => $conversationId,
+            'bot_id' => (int) $conversation['bot_id'],
+            'previous_user_id' => $previousAssignee,
+            'source' => 'manual_unassign',
+        ]);
+    }
+
     if ($updatedConversation) {
 
         $updatedConversation['id'] =
@@ -240,17 +262,26 @@ try {
         }
     }
 
-    echo json_encode([
+    $responsePayload = [
         'success' => true,
         'conversation' => $updatedConversation
-    ]);
+    ];
+    if ($capacityWarning !== null) {
+        $responsePayload['capacity_warning'] = $capacityWarning;
+        $responsePayload['warning'] = $capacityWarning['message'];
+    }
+
+    echo json_encode($responsePayload);
 
 } catch (Throwable $e) {
-
+    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    error_log('Conversation assign error: ' . $e->getMessage());
     http_response_code(500);
 
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to assign conversation.'
     ]);
 }

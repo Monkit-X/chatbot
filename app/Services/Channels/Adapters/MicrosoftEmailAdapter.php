@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Channels\Adapters;
 
 use App\Services\Channels\ChannelEmailMailboxService;
+use App\Services\Channels\ChannelErrorSanitizer;
 use App\Services\Channels\ChannelIntegrationService;
 use App\Services\Channels\EmailChannelAdapterInterface;
 use App\Services\Channels\EmailHtmlSanitizer;
+use App\Services\Channels\EmailOAuthRenewalPolicy;
 use App\Services\Channels\MicrosoftEmailOAuthService;
 use App\Services\Channels\NormalizedEmailMessage;
 use PDO;
@@ -26,6 +28,58 @@ class MicrosoftEmailAdapter implements EmailChannelAdapterInterface
 {
     public const MAX_DELTA_PAGES = 10;
     public const SUBSCRIPTION_RENEW_MINUTES = 4320; // 72 hours (well within Graph 10,080 min limit)
+    public const SUBSCRIPTION_RENEW_THRESHOLD_SECONDS = 86400; // 24 hours
+
+    /**
+     * Classify persisted Microsoft Graph subscription & renewal state accurately:
+     * active | expiring | expired | missing | renewal_in_progress | renewal_failed | permanent_failed.
+     *
+     * @param array<string, mixed> $mailbox
+     */
+    public static function classifySubscriptionState(PDO $pdo, array $mailbox, ?int $nowTs = null): string
+    {
+        $mailboxId = (int) ($mailbox['id'] ?? 0);
+        $orgId = (int) ($mailbox['organization_id'] ?? 0);
+        $intId = (int) ($mailbox['channel_integration_id'] ?? 0);
+
+        if ($mailboxId > 0) {
+            $state = EmailOAuthRenewalPolicy::readRuntimeState(
+                $pdo,
+                EmailOAuthRenewalPolicy::renewalStateSettingKey('microsoft', $mailboxId)
+            );
+            if ($state !== null) {
+                if (!empty($state['permanent'])) {
+                    return 'permanent_failed';
+                }
+                if (($state['status'] ?? '') === 'cooldown') {
+                    return 'renewal_failed';
+                }
+            }
+        }
+
+        if ($orgId > 0 && ($mailboxId > 0 || $intId > 0)) {
+            $lockName = EmailOAuthRenewalPolicy::renewalLockName('microsoft', $orgId, $mailboxId, $intId);
+            try {
+                $stmt = $pdo->prepare('SELECT IS_FREE_LOCK(?)');
+                $stmt->execute([$lockName]);
+                if (((int) $stmt->fetchColumn()) === 0) {
+                    return 'renewal_in_progress';
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $subId = trim((string) ($mailbox['subscription_id'] ?? ''));
+        if ($subId === '') {
+            return 'missing';
+        }
+
+        return EmailOAuthRenewalPolicy::classifyExpiryState(
+            isset($mailbox['subscription_expires_at']) ? (string) $mailbox['subscription_expires_at'] : null,
+            self::SUBSCRIPTION_RENEW_THRESHOLD_SECONDS,
+            $nowTs
+        );
+    }
 
     public function getChannelType(): string
     {
@@ -470,86 +524,171 @@ class MicrosoftEmailAdapter implements EmailChannelAdapterInterface
 
     public function renewPushSubscription(PDO $pdo, array $integration, array $mailbox): array
     {
-        $webhookUrl = MicrosoftEmailOAuthService::resolveWebhookUrl();
-        if (!str_starts_with(strtolower($webhookUrl), 'https://') && !MicrosoftEmailOAuthService::isMockTransportActive()) {
-            return ['success' => false, 'error' => 'Microsoft Graph subscriptions require a public HTTPS webhook URL (MS_GRAPH_WEBHOOK_BASE_URL or HTTPS APP_URL).'];
+        $mailboxId = (int) ($mailbox['id'] ?? 0);
+        $integrationId = (int) ($integration['id'] ?? ($mailbox['channel_integration_id'] ?? 0));
+        $intOrgId = (int) ($integration['organization_id'] ?? 0);
+        $mbOrgId = (int) ($mailbox['organization_id'] ?? $intOrgId);
+        $orgId = $intOrgId > 0 ? $intOrgId : $mbOrgId;
+
+        if ($intOrgId > 0 && $mbOrgId > 0 && $intOrgId !== $mbOrgId) {
+            return ['success' => false, 'permanent' => true, 'state' => 'permanent_failed', 'error' => 'Cross-tenant mailbox renewal rejected.'];
+        }
+
+        $cooldownKey = $mailboxId > 0 ? EmailOAuthRenewalPolicy::renewalStateSettingKey('microsoft', $mailboxId) : '';
+        $existingSubId = trim((string) ($mailbox['subscription_id'] ?? ''));
+        $existingExp = trim((string) ($mailbox['subscription_expires_at'] ?? ''));
+        $expiryState = $existingSubId === ''
+            ? 'missing'
+            : EmailOAuthRenewalPolicy::classifyExpiryState($existingExp !== '' ? $existingExp : null, self::SUBSCRIPTION_RENEW_THRESHOLD_SECONDS);
+
+        $lockKey = EmailOAuthRenewalPolicy::renewalLockName('microsoft', $orgId, $mailboxId, $integrationId);
+        $lockRes = EmailOAuthRenewalPolicy::acquireAdvisoryLock($pdo, $lockKey, 0);
+        if (!$lockRes['acquired']) {
+            return [
+                'success' => false,
+                'lock_busy' => ($lockRes['status'] === 'timeout'),
+                'lock_error' => ($lockRes['status'] === 'error'),
+                'retryable' => true,
+                'state' => $lockRes['status'] === 'timeout' ? 'renewal_in_progress' : $expiryState,
+                'error' => $lockRes['status'] === 'timeout'
+                    ? 'Microsoft Graph renewal already in progress for this mailbox.'
+                    : 'Unable to acquire Microsoft Graph mailbox renewal lock.',
+            ];
         }
 
         try {
-            $accessToken = MicrosoftEmailOAuthService::ensureValidAccessToken($pdo, $integration);
-        } catch (\Throwable $e) {
-            $expired = ((int) $e->getCode() === 401);
-            if ($expired && !empty($integration['id'])) {
-                ChannelIntegrationService::markHealth($pdo, (int) $integration['id'], 'token_expired', $e->getMessage());
+            if ($cooldownKey !== '') {
+                $cd = EmailOAuthRenewalPolicy::checkCooldown($pdo, $cooldownKey);
+                if (!empty($cd['blocked'])) {
+                    $st = $cd['state'] ?? [];
+                    $isPerm = !empty($cd['permanent']);
+                    return [
+                        'success' => false,
+                        'cooldown_active' => true,
+                        'permanent' => $isPerm,
+                        'retry_after' => (int) ($cd['retry_after'] ?? 0),
+                        'state' => $isPerm ? 'permanent_failed' : ($expiryState === 'expired' ? 'expired' : 'renewal_failed'),
+                        'error' => (string) ($st['last_error'] ?? 'Microsoft Graph renewal cooldown active.'),
+                    ];
+                }
             }
-            return ['success' => false, 'error' => $e->getMessage(), 'mark_token_expired' => $expired];
-        }
 
-        $mailboxId = (int) ($mailbox['id'] ?? 0);
-        $integrationId = (int) ($integration['id'] ?? 0);
-        $existingSubId = trim((string) ($mailbox['subscription_id'] ?? ''));
-        $existingExp = trim((string) ($mailbox['subscription_expires_at'] ?? ''));
-        $expUtc = gmdate('Y-m-d\TH:i:s\Z', time() + self::SUBSCRIPTION_RENEW_MINUTES * 60);
+            $webhookUrl = MicrosoftEmailOAuthService::resolveWebhookUrl();
+            if (!str_starts_with(strtolower($webhookUrl), 'https://') && !MicrosoftEmailOAuthService::isMockTransportActive()) {
+                return ['success' => false, 'state' => $expiryState, 'error' => 'Microsoft Graph subscriptions require a public HTTPS webhook URL (MS_GRAPH_WEBHOOK_BASE_URL or HTTPS APP_URL).'];
+            }
 
-        // Attempt PATCH renewal when an unexpired subscription exists
-        if ($existingSubId !== '' && ($existingExp === '' || strtotime($existingExp . ' UTC') > time())) {
-            $patchUrl = MicrosoftEmailOAuthService::GRAPH_API_BASE . '/subscriptions/' . rawurlencode($existingSubId);
-            $pRes = MicrosoftEmailOAuthService::request(
-                'PATCH',
-                $patchUrl,
-                ['Authorization: Bearer ' . $accessToken, 'Content-Type: application/json'],
-                json_encode(['expirationDateTime' => $expUtc], JSON_UNESCAPED_SLASHES)
-            );
-            $pJson = json_decode($pRes['body'], true);
-            if ($pRes['code'] >= 200 && $pRes['code'] < 300 && is_array($pJson) && !empty($pJson['id'])) {
-                $newExpUtc = self::parseGraphTimestampToUtc((string) ($pJson['expirationDateTime'] ?? $expUtc));
+            try {
+                $accessToken = MicrosoftEmailOAuthService::ensureValidAccessToken($pdo, $integration);
+            } catch (\Throwable $e) {
+                $expired = ((int) $e->getCode() === 401);
+                $safeErr = ChannelErrorSanitizer::sanitize($e->getMessage(), [], 300);
+                if ($cooldownKey !== '') {
+                    EmailOAuthRenewalPolicy::recordFailure(
+                        $pdo,
+                        $cooldownKey,
+                        ['provider' => 'microsoft', 'mailbox_id' => $mailboxId, 'integration_id' => $integrationId, 'organization_id' => $orgId, 'category' => $expired ? 'token_expired' : 'oauth_error'],
+                        $expired,
+                        null,
+                        EmailOAuthRenewalPolicy::RENEWAL_MIN_COOLDOWN_SECONDS,
+                        EmailOAuthRenewalPolicy::RENEWAL_MAX_COOLDOWN_SECONDS,
+                        $safeErr
+                    );
+                }
                 if ($mailboxId > 0) {
-                    ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, (string) $pJson['id'], $newExpUtc, null, null);
+                    ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, null, null, null, $safeErr);
                 }
                 if ($integrationId > 0) {
-                    ChannelIntegrationService::markHealth($pdo, $integrationId, 'healthy', null);
+                    ChannelIntegrationService::markHealth($pdo, $integrationId, $expired ? 'token_expired' : 'degraded', $safeErr);
                 }
-                return ['success' => true, 'subscription_id' => (string) $pJson['id'], 'expires_at' => $newExpUtc];
+                return [
+                    'success' => false,
+                    'error' => $safeErr,
+                    'mark_token_expired' => $expired,
+                    'permanent' => $expired,
+                    'state' => $expired ? 'permanent_failed' : ($expiryState === 'expired' ? 'expired' : 'renewal_failed'),
+                ];
             }
-            // 404/410 means subscription is gone/expired on Graph -> recreate below
-            if ($pRes['code'] !== 404 && $pRes['code'] !== 410) {
-                return $this->handleSubscriptionFailure($pdo, $integrationId, $mailboxId, $pRes);
+
+            $expUtc = gmdate('Y-m-d\TH:i:s\Z', time() + self::SUBSCRIPTION_RENEW_MINUTES * 60);
+
+            // Attempt PATCH renewal whenever an existing subscription ID is present (preserves ID/clientState; only recreate on 404/410)
+            if ($existingSubId !== '') {
+                $patchUrl = MicrosoftEmailOAuthService::GRAPH_API_BASE . '/subscriptions/' . rawurlencode($existingSubId);
+                $pRes = MicrosoftEmailOAuthService::request(
+                    'PATCH',
+                    $patchUrl,
+                    ['Authorization: Bearer ' . $accessToken, 'Content-Type: application/json'],
+                    json_encode(['expirationDateTime' => $expUtc], JSON_UNESCAPED_SLASHES)
+                );
+                $pJson = json_decode($pRes['body'], true);
+                if ($pRes['code'] >= 200 && $pRes['code'] < 300) {
+                    $newExpUtc = is_array($pJson) ? self::parseValidatedGraphFutureUtc($pJson['expirationDateTime'] ?? null) : null;
+                    if (is_array($pJson) && !empty($pJson['id']) && $newExpUtc !== null) {
+                        if ($mailboxId > 0) {
+                            ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, (string) $pJson['id'], $newExpUtc, null, null);
+                        }
+                        if ($cooldownKey !== '') {
+                            EmailOAuthRenewalPolicy::deleteRuntimeState($pdo, $cooldownKey);
+                        }
+                        if ($integrationId > 0) {
+                            ChannelIntegrationService::markHealth($pdo, $integrationId, 'healthy', null);
+                        }
+                        return ['success' => true, 'state' => 'active', 'subscription_id' => (string) $pJson['id'], 'expires_at' => $newExpUtc];
+                    }
+
+                    return $this->handleMalformedRenewalResponse($pdo, $orgId, $integrationId, $mailboxId, $cooldownKey, $expiryState);
+                }
+
+                // 404/410 means subscription is deleted/expired on Graph -> fall through cleanly to create one replacement
+                if ($pRes['code'] !== 404 && $pRes['code'] !== 410) {
+                    return $this->handleSubscriptionFailure($pdo, $orgId, $integrationId, $mailboxId, $cooldownKey, $expiryState, $pRes, [$accessToken]);
+                }
             }
+
+            // Create new Graph Mail change subscription with cryptographic clientState hash
+            $rawClientState = MicrosoftEmailOAuthService::generateClientStateSecret();
+            $clientStateHash = MicrosoftEmailOAuthService::hashClientState($rawClientState);
+
+            $createPayload = [
+                'changeType' => 'created',
+                'notificationUrl' => $webhookUrl,
+                'lifecycleNotificationUrl' => $webhookUrl,
+                'resource' => "me/mailFolders('Inbox')/messages",
+                'expirationDateTime' => $expUtc,
+                'clientState' => $rawClientState,
+            ];
+            $cRes = MicrosoftEmailOAuthService::request(
+                'POST',
+                MicrosoftEmailOAuthService::GRAPH_API_BASE . '/subscriptions',
+                ['Authorization: Bearer ' . $accessToken, 'Content-Type: application/json'],
+                json_encode($createPayload, JSON_UNESCAPED_SLASHES)
+            );
+            $cJson = json_decode($cRes['body'], true);
+
+            if ($cRes['code'] >= 200 && $cRes['code'] < 300) {
+                $newExpUtc = is_array($cJson) ? self::parseValidatedGraphFutureUtc($cJson['expirationDateTime'] ?? null) : null;
+                if (is_array($cJson) && !empty($cJson['id']) && $newExpUtc !== null) {
+                    $newSubId = (string) $cJson['id'];
+                    if ($mailboxId > 0) {
+                        ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, $newSubId, $newExpUtc, $clientStateHash, null);
+                    }
+                    if ($cooldownKey !== '') {
+                        EmailOAuthRenewalPolicy::deleteRuntimeState($pdo, $cooldownKey);
+                    }
+                    if ($integrationId > 0) {
+                        ChannelIntegrationService::markHealth($pdo, $integrationId, 'healthy', null);
+                    }
+                    return ['success' => true, 'state' => 'active', 'subscription_id' => $newSubId, 'expires_at' => $newExpUtc];
+                }
+
+                return $this->handleMalformedRenewalResponse($pdo, $orgId, $integrationId, $mailboxId, $cooldownKey, $expiryState);
+            }
+
+            return $this->handleSubscriptionFailure($pdo, $orgId, $integrationId, $mailboxId, $cooldownKey, $expiryState, $cRes, [$accessToken, $rawClientState]);
+        } finally {
+            EmailOAuthRenewalPolicy::releaseAdvisoryLock($pdo, $lockKey);
         }
-
-        // Create new Graph Mail change subscription with cryptographic clientState hash
-        $rawClientState = MicrosoftEmailOAuthService::generateClientStateSecret();
-        $clientStateHash = MicrosoftEmailOAuthService::hashClientState($rawClientState);
-
-        $createPayload = [
-            'changeType' => 'created',
-            'notificationUrl' => $webhookUrl,
-            'lifecycleNotificationUrl' => $webhookUrl,
-            'resource' => "me/mailFolders('Inbox')/messages",
-            'expirationDateTime' => $expUtc,
-            'clientState' => $rawClientState,
-        ];
-        $cRes = MicrosoftEmailOAuthService::request(
-            'POST',
-            MicrosoftEmailOAuthService::GRAPH_API_BASE . '/subscriptions',
-            ['Authorization: Bearer ' . $accessToken, 'Content-Type: application/json'],
-            json_encode($createPayload, JSON_UNESCAPED_SLASHES)
-        );
-        $cJson = json_decode($cRes['body'], true);
-
-        if ($cRes['code'] >= 200 && $cRes['code'] < 300 && is_array($cJson) && !empty($cJson['id'])) {
-            $newSubId = (string) $cJson['id'];
-            $newExpUtc = self::parseGraphTimestampToUtc((string) ($cJson['expirationDateTime'] ?? $expUtc));
-            if ($mailboxId > 0) {
-                ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, $newSubId, $newExpUtc, $clientStateHash, null);
-            }
-            if ($integrationId > 0) {
-                ChannelIntegrationService::markHealth($pdo, $integrationId, 'healthy', null);
-            }
-            return ['success' => true, 'subscription_id' => $newSubId, 'expires_at' => $newExpUtc];
-        }
-
-        return $this->handleSubscriptionFailure($pdo, $integrationId, $mailboxId, $cRes);
     }
 
     /**
@@ -707,28 +846,117 @@ class MicrosoftEmailAdapter implements EmailChannelAdapterInterface
     }
 
     /**
-     * @param array{code:int, body:string, headers?:array<string, string>} $res
+     * @param array<string, mixed> $res
+     * @param array<int, string> $explicitSecrets
      * @return array<string, mixed>
      */
-    private function handleSubscriptionFailure(PDO $pdo, int $integrationId, int $mailboxId, array $res): array
-    {
-        $json = json_decode($res['body'], true);
-        $errDesc = is_array($json['error'] ?? null)
-            ? (string) ($json['error']['message'] ?? 'Microsoft Graph subscription failed')
-            : "HTTP {$res['code']}";
-        $isAuthErr = ($res['code'] === 401 || $res['code'] === 403);
+    private function handleSubscriptionFailure(
+        PDO $pdo,
+        int $orgId,
+        int $integrationId,
+        int $mailboxId,
+        string $cooldownKey,
+        string $expiryState,
+        array $res,
+        array $explicitSecrets = []
+    ): array {
+        $json = json_decode((string) ($res['body'] ?? ''), true);
+        $classified = EmailOAuthRenewalPolicy::classifyRenewalFailure(
+            'microsoft',
+            (int) ($res['code'] ?? 0),
+            is_array($json) ? $json : null,
+            (string) ($res['body'] ?? ''),
+            is_array($res['headers'] ?? null) ? $res['headers'] : [],
+            $explicitSecrets
+        );
+        $safeErr = $classified['sanitized_error'];
+        $isAuthErr = $classified['token_expired'];
+        $isPerm = $classified['permanent'];
+
+        if ($cooldownKey !== '') {
+            EmailOAuthRenewalPolicy::recordFailure(
+                $pdo,
+                $cooldownKey,
+                ['provider' => 'microsoft', 'mailbox_id' => $mailboxId, 'integration_id' => $integrationId, 'organization_id' => $orgId, 'last_http_code' => (int) ($res['code'] ?? 0), 'category' => $classified['category']],
+                $isPerm,
+                $classified['retry_after'],
+                EmailOAuthRenewalPolicy::RENEWAL_MIN_COOLDOWN_SECONDS,
+                EmailOAuthRenewalPolicy::RENEWAL_MAX_COOLDOWN_SECONDS,
+                $safeErr
+            );
+        }
         if ($mailboxId > 0) {
-            ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, null, null, null, $errDesc);
+            ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, null, null, null, $safeErr);
         }
         if ($integrationId > 0) {
             ChannelIntegrationService::markHealth(
                 $pdo,
                 $integrationId,
                 $isAuthErr ? 'token_expired' : 'degraded',
-                'Graph subscription failed: ' . mb_substr($errDesc, 0, 240)
+                ChannelErrorSanitizer::sanitize('Graph subscription failed: ' . $safeErr, $explicitSecrets, 240)
             );
         }
-        return ['success' => false, 'error' => $errDesc, 'mark_token_expired' => $isAuthErr];
+
+        return [
+            'success' => false,
+            'error' => $safeErr,
+            'mark_token_expired' => $isAuthErr,
+            'permanent' => $isPerm,
+            'retryable' => !$isPerm,
+            'retry_after' => $classified['retry_after'],
+            'state' => $isPerm ? 'permanent_failed' : ($expiryState === 'expired' ? 'expired' : 'renewal_failed'),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function handleMalformedRenewalResponse(
+        PDO $pdo,
+        int $orgId,
+        int $integrationId,
+        int $mailboxId,
+        string $cooldownKey,
+        string $expiryState
+    ): array {
+        $malformedErr = 'Microsoft Graph subscription response missing valid future expirationDateTime.';
+        if ($cooldownKey !== '') {
+            EmailOAuthRenewalPolicy::recordFailure(
+                $pdo,
+                $cooldownKey,
+                ['provider' => 'microsoft', 'mailbox_id' => $mailboxId, 'integration_id' => $integrationId, 'organization_id' => $orgId, 'category' => 'malformed_expiration'],
+                false,
+                null,
+                EmailOAuthRenewalPolicy::RENEWAL_MIN_COOLDOWN_SECONDS,
+                EmailOAuthRenewalPolicy::RENEWAL_MAX_COOLDOWN_SECONDS,
+                $malformedErr
+            );
+        }
+        if ($mailboxId > 0) {
+            ChannelEmailMailboxService::updateSubscriptionState($pdo, $mailboxId, null, null, null, $malformedErr);
+        }
+        if ($integrationId > 0) {
+            ChannelIntegrationService::markHealth($pdo, $integrationId, 'degraded', 'Graph subscription failed: ' . $malformedErr);
+        }
+
+        return [
+            'success' => false,
+            'error' => $malformedErr,
+            'state' => $expiryState === 'expired' ? 'expired' : 'renewal_failed',
+            'retryable' => true,
+        ];
+    }
+
+    private static function parseValidatedGraphFutureUtc(mixed $iso): ?string
+    {
+        if (!is_string($iso) || trim($iso) === '') {
+            return null;
+        }
+        $ts = EmailOAuthRenewalPolicy::parseUtc($iso);
+        if ($ts === null || $ts <= time()) {
+            return null;
+        }
+        return gmdate('Y-m-d H:i:s', $ts);
     }
 
     private static function isAllowedGraphUrl(string $url): bool

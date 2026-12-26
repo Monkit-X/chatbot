@@ -60,6 +60,7 @@ try {
             'success' => false,
             'code' => 'MS_GRAPH_NOT_CONFIGURED',
             'error' => 'Microsoft 365 Entra OAuth credentials are not configured in server environment.',
+            'missing_env_vars' => MicrosoftEmailOAuthService::getMissingRequiredEnvVars(),
         ]);
         exit;
     }

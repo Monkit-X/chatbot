@@ -10,6 +10,7 @@ use App\Security\CryptoService;
 use App\Security\RateLimiter;
 use App\Services\Channels\Adapters\WhatsAppAdapter;
 use App\Services\Channels\ChannelIntegrationService;
+use App\Services\Channels\ChannelPipelineService;
 use App\Services\Channels\ChannelQueueService;
 use App\Services\Channels\ChannelWebhookEventService;
 use App\Services\WhatsAppService;
@@ -104,16 +105,51 @@ if ($method === 'POST') {
         exit;
     }
 
+    $pdo = Database::getConnection();
+
+    // Process WhatsApp delivery status receipts (sent / delivered / read / failed) strictly per verified account
+    $statusUpdates = WhatsAppAdapter::parseStatusUpdates($payload);
+    if (!empty($statusUpdates) && empty($adapter->parseInbound($payload))) {
+        $updatedStatuses = 0;
+        $accountCache = [];
+        foreach ($statusUpdates as $st) {
+            $pid = $st['phone_number_id'];
+            if (!array_key_exists($pid, $accountCache)) {
+                $accountCache[$pid] = ChannelIntegrationService::findActiveByExternalAccount($pdo, 'whatsapp', $pid);
+            }
+            $acct = $accountCache[$pid];
+            if (!$acct) {
+                continue;
+            }
+            if (ChannelPipelineService::recordExternalDeliveryStatus(
+                $pdo,
+                (int) $acct['organization_id'],
+                'whatsapp',
+                $st['external_message_id'],
+                $st['delivery_status'],
+                $st['error']
+            )) {
+                $updatedStatuses++;
+            }
+        }
+        http_response_code(200);
+        echo json_encode([
+            'success' => true,
+            'status' => 'delivery_status_processed',
+            'updated' => $updatedStatuses,
+        ]);
+        exit;
+    }
+
     $normalizedMessages = $adapter->parseInbound($payload);
     if (empty($normalizedMessages)) {
-        // Status updates (delivered, read, non-text notifications)
+        // Non-text notifications
         http_response_code(200);
         echo json_encode(['success' => true, 'status' => 'acknowledged']);
         exit;
     }
 
     // Step 5: Resolve active WhatsApp integration strictly via verified payload account ID
-    $pdo = Database::getConnection();
     $phoneId = (string) ($normalizedMessages[0]->externalAccountId ?? '');
     $integration = $phoneId !== ''
         ? ChannelIntegrationService::findActiveByExternalAccount($pdo, 'whatsapp', $phoneId)

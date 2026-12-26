@@ -57,6 +57,7 @@ try {
         FROM conversations c
         INNER JOIN bots b ON b.id = c.bot_id
         WHERE b.organization_id = :org_id
+          AND c.deleted_at IS NULL
           AND c.created_at >= :start AND c.created_at <= :end
           {$botFilter} {$chanFilter} {$userFilter}
     ");
@@ -71,6 +72,7 @@ try {
         FROM conversations c
         INNER JOIN bots b ON b.id = c.bot_id
         WHERE b.organization_id = :org_id
+          AND c.deleted_at IS NULL
           AND c.created_at >= :start AND c.created_at <= :end
           {$botFilter} {$userFilter}
         GROUP BY c.channel
@@ -93,6 +95,7 @@ try {
         FROM users u
         INNER JOIN organization_members om ON om.user_id = u.id
         LEFT JOIN conversations c ON c.assigned_user_id = u.id
+            AND c.deleted_at IS NULL
             AND c.bot_id IN (SELECT id FROM bots WHERE organization_id = :org_id_c)
             AND c.created_at >= :start AND c.created_at <= :end
         WHERE om.organization_id = :org_id

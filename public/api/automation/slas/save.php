@@ -43,9 +43,10 @@ try {
         'sla' => $policy
     ]);
 } catch (Throwable $e) {
+    error_log('SLA policy save error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Failed to save SLA policy: ' . $e->getMessage()
+        'error' => 'Failed to save SLA policy.'
     ]);
 }

@@ -1,12 +1,39 @@
 (() => {
     'use strict';
 
+    if (window.__monkIntegrationsBooted) {
+        return;
+    }
+    window.__monkIntegrationsBooted = true;
+
+    const INTEGRATIONS_TTL_MS = 60000;
+
     // State
     let currentTab = 'overview';
     let integrationsData = null;
     let webhooksList = [];
     let tokensList = [];
     let logsList = [];
+    let webhooksLoaded = false;
+    let tokensLoaded = false;
+    let logsLoaded = false;
+    let lastLogsStatus = null;
+
+    let overviewReqSeq = 0;
+    let webhooksReqSeq = 0;
+    let tokensReqSeq = 0;
+    let logsReqSeq = 0;
+    let overviewAbort = null;
+    let webhooksAbort = null;
+    let tokensAbort = null;
+    let logsAbort = null;
+
+    window.addEventListener('pagehide', () => {
+        if (overviewAbort) overviewAbort.abort();
+        if (webhooksAbort) webhooksAbort.abort();
+        if (tokensAbort) tokensAbort.abort();
+        if (logsAbort) logsAbort.abort();
+    });
 
     // DOM Elements
     const statActiveWebhooks = document.getElementById('statActiveWebhooks');
@@ -112,6 +139,7 @@
        TAB SWITCHING
        ========================================================================== */
     function switchTab(tabId) {
+        if (tabId === 'api_tokens') tabId = 'tokens';
         currentTab = tabId;
         document.querySelectorAll('.tab-btn').forEach(btn => {
             const isMatch = btn.getAttribute('data-tab') === tabId;
@@ -122,9 +150,9 @@
             panel.classList.toggle('active', panel.id === `tabPanel${capitalize(tabId)}`);
         });
 
-        if (tabId === 'webhooks') loadWebhooks();
-        else if (tabId === 'tokens') loadTokens();
-        else if (tabId === 'logs') loadLogs();
+        if (tabId === 'webhooks' && !webhooksLoaded) loadWebhooks();
+        else if (tabId === 'tokens' && !tokensLoaded) loadTokens();
+        else if (tabId === 'logs' && (!logsLoaded || lastLogsStatus !== (logStatusFilter?.value || 'all'))) loadLogs();
     }
 
     function capitalize(str) {
@@ -138,22 +166,89 @@
         });
     });
 
+    async function getIntegrationsScopeKey() {
+        try {
+            if (typeof window.__getSaasSession === 'function') {
+                const sess = await window.__getSaasSession();
+                if (window.__saasCache && typeof window.__saasCache.getScopeKey === 'function') {
+                    const cachedScope = window.__saasCache.getScopeKey();
+                    if (cachedScope) return cachedScope;
+                }
+                if (sess && sess.user) {
+                    const uid = Number(sess.user.id || 0);
+                    const oid = Number((sess.organization && sess.organization.id) || 0);
+                    const rid = Number((sess.role && sess.role.id) || 0);
+                    return `${uid}:${oid}:${rid}`;
+                }
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    function invalidateIntegrationsOverviewCache(invalidateTabs = {}) {
+        if (window.__saasCache && window.__saasCache.KEYS) {
+            window.__saasCache.invalidateKey(window.__saasCache.KEYS.INTEGRATIONS);
+        }
+        if (invalidateTabs.webhooks) webhooksLoaded = false;
+        if (invalidateTabs.tokens) tokensLoaded = false;
+        if (invalidateTabs.logs) logsLoaded = false;
+    }
+
     /* ==========================================================================
        LOAD OVERVIEW & SUMMARY
        ========================================================================== */
-    async function loadOverview() {
+    async function loadOverview(forceRefresh = false) {
+        const seq = ++overviewReqSeq;
+        if (overviewAbort) overviewAbort.abort();
+        overviewAbort = new AbortController();
+
         try {
-            const res = await fetch('/api/integrations/');
+            const scopeKey = await getIntegrationsScopeKey();
+            if (!forceRefresh && scopeKey && window.__saasCache && window.__saasCache.KEYS) {
+                const cached = window.__saasCache.read(window.__saasCache.KEYS.INTEGRATIONS, INTEGRATIONS_TTL_MS, scopeKey);
+                if (cached && cached.success && Array.isArray(cached.integrations)) {
+                    integrationsData = cached;
+                    renderKPIs(cached.summary);
+                    renderIntegrationsCatalog(cached.integrations);
+                    return;
+                }
+            }
+
+            if (integrationsGrid && !integrationsData) {
+                integrationsGrid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 36px; color: #6b7280; font-size: 14px;">Loading integrations...</div>`;
+            }
+
+            const res = await fetch('/api/integrations/', {
+                signal: overviewAbort.signal,
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (seq !== overviewReqSeq) return;
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            if (seq !== overviewReqSeq) return;
             if (!data.success) throw new Error(data.error || 'Failed to load');
 
             integrationsData = data;
+            if (scopeKey && window.__saasCache && window.__saasCache.KEYS) {
+                window.__saasCache.write(window.__saasCache.KEYS.INTEGRATIONS, data, scopeKey);
+            }
             renderKPIs(data.summary);
             renderIntegrationsCatalog(data.integrations);
         } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== overviewReqSeq) return;
             console.error('Failed to load integrations:', err);
             showToast('Failed to load integrations overview.', 'error');
+            if (integrationsGrid && !integrationsData) {
+                integrationsGrid.innerHTML = `
+                    <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: 36px; background: #fff; border-radius: 12px; border: 1px solid #fecaca;">
+                        <p style="color: #991b1b; font-size: 14px; margin: 0 0 12px;">Unable to load integrations catalog right now.</p>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnRetryIntegrationsLoad">Retry</button>
+                    </div>
+                `;
+                document.getElementById('btnRetryIntegrationsLoad')?.addEventListener('click', () => loadOverview(true));
+            }
         }
     }
 
@@ -264,17 +359,29 @@
     /* ==========================================================================
        WEBHOOKS CRUD
        ========================================================================== */
-    async function loadWebhooks() {
+    async function loadWebhooks(forceRefresh = false) {
+        if (!forceRefresh && webhooksLoaded) {
+            renderWebhooksTable(webhooksList);
+            return;
+        }
+        const seq = ++webhooksReqSeq;
+        if (webhooksAbort) webhooksAbort.abort();
+        webhooksAbort = new AbortController();
         try {
-            const res = await fetch('/api/integrations/webhooks/index.php');
+            const res = await fetch('/api/integrations/webhooks/index.php', { signal: webhooksAbort.signal, credentials: 'same-origin' });
+            if (seq !== webhooksReqSeq) return;
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            if (seq !== webhooksReqSeq) return;
             if (!data.success) throw new Error(data.error || 'Failed to load webhooks');
 
             webhooksList = data.webhooks || [];
+            webhooksLoaded = true;
             badgeWebhooksCount.textContent = webhooksList.length;
             renderWebhooksTable(webhooksList);
         } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== webhooksReqSeq) return;
             console.error('Failed to load webhooks:', err);
             showToast('Failed to load webhooks list.', 'error');
         }
@@ -386,7 +493,8 @@
             }, null, 2);
 
             openModal(modalTestResult);
-            loadOverview();
+            invalidateIntegrationsOverviewCache({ logs: true });
+            loadOverview(true);
         } catch (err) {
             showToast('Failed to trigger webhook test: ' + err.message, 'error');
         }
@@ -437,7 +545,8 @@
             revealedSecretValue.textContent = data.secret;
             openModal(modalSecretReveal);
 
-            loadWebhooks();
+            invalidateIntegrationsOverviewCache({ webhooks: true });
+            loadWebhooks(true);
             showToast('Webhook signing secret rotated successfully.', 'success');
         } catch (err) {
             showToast('Failed to rotate secret: ' + err.message, 'error');
@@ -465,8 +574,9 @@
             if (!data.success) throw new Error(data.error || 'Failed to delete');
 
             showToast('Webhook deleted successfully.', 'success');
-            loadWebhooks();
-            loadOverview();
+            invalidateIntegrationsOverviewCache({ webhooks: true });
+            loadWebhooks(true);
+            loadOverview(true);
         } catch (err) {
             showToast('Failed to delete webhook: ' + err.message, 'error');
         }
@@ -517,8 +627,9 @@
                 showToast(data.message || 'Webhook saved successfully.', 'success');
             }
 
-            loadWebhooks();
-            loadOverview();
+            invalidateIntegrationsOverviewCache({ webhooks: true });
+            loadWebhooks(true);
+            loadOverview(true);
         } catch (err) {
             showToast(err.message, 'error');
         }
@@ -527,17 +638,29 @@
     /* ==========================================================================
        REST API TOKENS CRUD
        ========================================================================== */
-    async function loadTokens() {
+    async function loadTokens(forceRefresh = false) {
+        if (!forceRefresh && tokensLoaded) {
+            renderTokensTable(tokensList);
+            return;
+        }
+        const seq = ++tokensReqSeq;
+        if (tokensAbort) tokensAbort.abort();
+        tokensAbort = new AbortController();
         try {
-            const res = await fetch('/api/integrations/api-tokens/index.php');
+            const res = await fetch('/api/integrations/api-tokens/index.php', { signal: tokensAbort.signal, credentials: 'same-origin' });
+            if (seq !== tokensReqSeq) return;
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            if (seq !== tokensReqSeq) return;
             if (!data.success) throw new Error(data.error || 'Failed to load tokens');
 
             tokensList = data.tokens || [];
+            tokensLoaded = true;
             badgeTokensCount.textContent = tokensList.length;
             renderTokensTable(tokensList);
         } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== tokensReqSeq) return;
             console.error('Failed to load tokens:', err);
             showToast('Failed to load API tokens.', 'error');
         }
@@ -610,8 +733,9 @@
             if (!data.success) throw new Error(data.error || 'Failed to revoke token');
 
             showToast('API token revoked successfully.', 'success');
-            loadTokens();
-            loadOverview();
+            invalidateIntegrationsOverviewCache({ tokens: true });
+            loadTokens(true);
+            loadOverview(true);
         } catch (err) {
             showToast('Failed to revoke token: ' + err.message, 'error');
         }
@@ -650,8 +774,9 @@
             revealedSecretValue.textContent = data.token.raw_token;
             openModal(modalSecretReveal);
 
-            loadTokens();
-            loadOverview();
+            invalidateIntegrationsOverviewCache({ tokens: true });
+            loadTokens(true);
+            loadOverview(true);
         } catch (err) {
             showToast(err.message, 'error');
         }
@@ -660,17 +785,30 @@
     /* ==========================================================================
        DELIVERY LOGS
        ========================================================================== */
-    async function loadLogs() {
+    async function loadLogs(forceRefresh = false) {
+        const status = logStatusFilter.value;
+        if (!forceRefresh && logsLoaded && lastLogsStatus === status) {
+            renderLogsTable(logsList);
+            return;
+        }
+        const seq = ++logsReqSeq;
+        if (logsAbort) logsAbort.abort();
+        logsAbort = new AbortController();
         try {
-            const status = logStatusFilter.value;
-            const res = await fetch(`/api/integrations/webhooks/deliveries.php?status=${encodeURIComponent(status)}&limit=50`);
+            const res = await fetch(`/api/integrations/webhooks/deliveries.php?status=${encodeURIComponent(status)}&limit=50`, { signal: logsAbort.signal, credentials: 'same-origin' });
+            if (seq !== logsReqSeq) return;
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            if (seq !== logsReqSeq) return;
             if (!data.success) throw new Error(data.error || 'Failed to load logs');
 
             logsList = data.deliveries || [];
+            logsLoaded = true;
+            lastLogsStatus = status;
             renderLogsTable(logsList);
         } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== logsReqSeq) return;
             console.error('Failed to load logs:', err);
             showToast('Failed to load delivery logs.', 'error');
         }
@@ -805,8 +943,8 @@
         if (integrationsData) renderIntegrationsCatalog(integrationsData.integrations);
     });
 
-    logStatusFilter.addEventListener('change', loadLogs);
-    btnRefreshLogs.addEventListener('click', loadLogs);
+    logStatusFilter.addEventListener('change', () => loadLogs(true));
+    btnRefreshLogs.addEventListener('click', () => loadLogs(true));
 
     // Test tab pane switching
     document.querySelectorAll('[data-test-pane]').forEach(btn => {

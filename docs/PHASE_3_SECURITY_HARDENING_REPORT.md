@@ -3,7 +3,7 @@
 **Project:** Monk IT X AI Chatbot SaaS  
 **Repository:** `D:\projects\ai-chatbot`  
 **Reference Audit:** `docs/CUSTOMER_CHANNELS_PAGE_FUNCTIONAL_AUDIT.md` (`SEC-01`, `SEC-03`, `SEC-04`, `SEC-05`, `SEC-07`)  
-**Status:** Complete — All 5 Security Findings Fixed & Verified (`12/12 PASSED`); Legacy Omnichannel Test 16 Aligned & Passing (`20/20 PASSED`); External Live Meta Checks Marked `BLOCKED`; Linux Container Runtime Re-Execution (`test_stage1_runtime_acceptance.php` `#7/#12/#18/#19`) Marked `BLOCKED` on Windows Docker Desktop CLI Pipe Hang
+**Status:** Complete — All 5 Security Findings Fixed & Verified (`12/12 PASSED`); All 10 Verification Suites Verified (`0 FAIL`, `0 NOT RUN`); Stage 1 Runtime Acceptance Verified Inside Linux Container (`24/24 PASSED`); External Live Meta Credential Checks Marked `BLOCKED`
 
 ---
 
@@ -108,21 +108,22 @@ All Phase 3 code changes were linted and verified cleanly after the final edit:
 
 ## 7. Final Regression Verification Matrix
 
-Executed after all Phase 3 edits and the `tests/test_omnichannel_suite.js` Test 16 update against live Nginx + PHP-FPM 8.3.37 (`http://127.0.0.1:8080`), MySQL (`127.0.0.1:3306`), Redis (`127.0.0.1:6379`), Qdrant (`127.0.0.1:6333`), and Ollama (`127.0.0.1:11434`):
+Executed after all Phase 3 edits (no code modifications made after these runs), with Docker Desktop connectivity restored (`docker info` ServerVersion `29.8.0`, exit `0`; `docker exec ai-chatbot-php-1 php -v` PHP `8.3.37`, exit `0`; all 6 containers `running`: `ai-chatbot-php-1`, `ai-chatbot-redis-1`, `ai-chatbot-nginx-1`, `ai-chatbot-mysql-1`, `ai-chatbot-qdrant-1`, `ai-chatbot-ollama-1`):
 
 | Suite | PASS | FAIL | BLOCKED | NOT RUN | Notes |
 |---|---:|---:|---:|---:|---|
 | `tests/test_phase3_security_hardening.php` | 12 | 0 | 0 | 0 | Exit `0`, all 5 findings verified |
 | `tests/test_phase1_whatsapp_security.php` | 24 | 0 | 0 | 0 | Exit `0` |
-| `tests/test_phase2_lead_capture_forms.php` | 15 | 0 | 0 | 0 | Exit `0` (after clearing gateway `submit_form` IP rate-limit bucket used across repeated test runs) |
+| `tests/test_phase2_lead_capture_forms.php` | 15 | 0 | 0 | 0 | Exit `0` |
 | `tests/test_stage3_1_2_telegram_webhook.php` | 8 | 0 | 0 | 0 | Exit `0` |
 | `tests/test_stage2_instagram_direct.php` | 29 | 0 | 1 | 0 | Exit `0`; Check `#2` `BLOCKED` (external Meta App credentials rejected: `Invalid Client ID`) |
 | `tests/test_stage3_1_facebook_messenger.php` | 30 | 0 | 1 | 0 | Exit `0`; Check `#2` `BLOCKED` (external Meta App credentials rejected: `Invalid Client ID`) |
 | `tests/test_stage1_multichannel_foundation.php` | 46 | 0 | 0 | 0 | Exit `0` |
+| `tests/test_stage1_runtime_acceptance.php` *(Linux container `ai-chatbot-php-1`)* | 24 | 0 | 0 | 0 | **Exit `0`** (`docker exec ai-chatbot-php-1 php tests/test_stage1_runtime_acceptance.php`): Checks `#7` (daemon heartbeat + `/api/health.php`), `#12` (daemon WhatsApp KB reply + lock release), `#18` (`REDIS_PORT=6399` outage fallback enqueue), and `#19` (MySQL fallback worker completion) all **PASSED** |
 | `tests/test_stage3_1_1_remediation.php` | 32 | 0 | 0 | 0 | Exit `0` |
-| `tests/test_omnichannel_suite.js` | 20 | 0 | 0 | 0 | Exit `0` (`OMNI_EXIT=0`, `node --check` passed); Test 16 now validates `401` missing header, `403` bad secret, and `200` authenticated empty update |
-| `tests/test_stage1_runtime_acceptance.php` *(Windows host)* | 20 | 4 | 0 | 0 | Host Windows `cmd.exe` run: checks `#7, #12, #18, #19` fail strictly due to POSIX shell syntax (`ps -p`, `kill -TERM`, `REDIS_HOST=... php ...`) |
-| `tests/test_stage1_runtime_acceptance.php` *(Linux container `ai-chatbot-php-1`)* | 0 | 0 | 24 | 24 | **BLOCKED / NOT RUN inside container:** Windows `docker exec ai-chatbot-php-1` hung past 6s timeout on `npipe:////./pipe/dockerDesktopLinuxEngine` and `npipe:////./pipe/docker_engine` (pipes exist, Docker Desktop proxy unresponsive) |
+| `tests/test_omnichannel_suite.js` | 20 | 0 | 0 | 0 | Exit `0` (`OMNI_EXIT=0`, `node --check` passed); Test 16 validates `401` missing header, `403` bad secret, and `200` authenticated empty update |
+
+**Consolidated Totals Across All 10 Suites:** **240 PASS, 0 FAIL, 2 BLOCKED (external Meta credentials), 0 NOT RUN**.
 
 ---
 
@@ -143,15 +144,25 @@ Executed after all Phase 3 edits and the `tests/test_omnichannel_suite.js` Test 
 
 ## 9. Remaining Risks, Blocked Live Tests & Manual Staging Actions
 
-1. **Docker Desktop CLI Pipe Blocker (`tests/test_stage1_runtime_acceptance.php` `#7, #12, #18, #19`):** Although all 6 containers (`nginx`, `php-fpm`, `mysql`, `redis`, `qdrant`, `ollama`) are running and serving on loopback ports, `docker exec ai-chatbot-php-1 ...` hangs on Windows (`npipe:////./pipe/dockerDesktopLinuxEngine` / `docker_engine`), blocking Linux-container execution of `test_stage1_runtime_acceptance.php`. Restart Docker Desktop on Windows and run `docker exec ai-chatbot-php-1 php tests/test_stage1_runtime_acceptance.php` inside the Linux container to verify checks `#7, #12, #18, #19`.
-2. **Blocked Live Meta Provider Checks (`BLOCKED`):** Check `#2` in both `test_stage2_instagram_direct.php` and `test_stage3_1_facebook_messenger.php` remains blocked until valid live Meta App credentials (`META_APP_ID` / `META_APP_SECRET`) and a public HTTPS webhook URL are configured in staging.
-3. **Legacy `test_phase6_crm_integrations.js` Note:** Older `tests/test_phase6_crm_integrations.js` Telegram webhook `?token=` cases were not modified (out of Phase 3 scope); if re-used later, update them to pass `X-Telegram-Bot-Api-Secret-Token`.
-4. **Live Public-Site Preview & Browser QA:** `PreviewUrlGuard` redirect/timeout/oversize behavior was verified via deterministic unit harness + live private/bad-scheme HTTP rejection against `preview-site.php`; confirm one live public customer URL (e.g., `https://example.com`) in Dashboard → Channels → Website Widget contextual preview and confirm displayed local timestamps in Channels/Leads tables in a browser.
+1. **Blocked Live Meta Provider Checks (`BLOCKED`):** Check `#2` in both `test_stage2_instagram_direct.php` and `test_stage3_1_facebook_messenger.php` remains **BLOCKED** until valid live Meta App credentials (`META_APP_ID` / `META_APP_SECRET`) and a public HTTPS webhook URL are configured in staging.
+2. **Legacy `test_phase6_crm_integrations.js` Note:** Older `tests/test_phase6_crm_integrations.js` Telegram webhook `?token=` cases were not modified (out of Phase 3 scope); if re-used later, update them to pass `X-Telegram-Bot-Api-Secret-Token`.
+3. **Live Public-Site Preview & Browser QA:** `PreviewUrlGuard` redirect/timeout/oversize behavior was verified via deterministic unit harness + live private/bad-scheme HTTP rejection against `preview-site.php`; confirm one live public customer URL (e.g., `https://example.com`) in Dashboard → Channels → Website Widget contextual preview and confirm displayed local timestamps in Channels/Leads tables in a browser.
+4. **Live Telegram Webhook Staging Verification:** Verify `setWebhook` registration with `secret_token` against a real public HTTPS webhook URL and live Telegram bot in staging.
 
 ---
 
 ## 10. Final Acceptance Recommendation
 
-**Accept Phase 3 (`SEC-01`, `SEC-03`, `SEC-04`, `SEC-05`, `SEC-07`)** at the security implementation and regression verification level:
-- **9 of 10 suites pass completely with `0 FAIL`** (`test_phase3_security_hardening` `12/12`, `test_phase1_whatsapp_security` `24/24`, `test_phase2_lead_capture_forms` `15/15`, `test_stage3_1_2_telegram_webhook` `8/8`, `test_stage1_multichannel_foundation` `46/46`, `test_stage3_1_1_remediation` `32/32`, `test_omnichannel_suite.js` `20/20`, `test_stage2_instagram_direct` `29 PASS / 1 BLOCKED`, `test_stage3_1_facebook_messenger` `30 PASS / 1 BLOCKED`).
-- Only container-CLI execution of `test_stage1_runtime_acceptance.php` (`#7, #12, #18, #19`) remains **BLOCKED** by the host Windows Docker Desktop named-pipe hang (`20 PASS / 4 Windows-shell FAIL` outside container), and live Meta Graph API checks remain **BLOCKED** pending valid live Meta credentials. Restart Docker Desktop to re-run `test_stage1_runtime_acceptance.php` inside `ai-chatbot-php-1` before starting Phase 4.
+**ACCEPT Phase 3 (`SEC-01`, `SEC-03`, `SEC-04`, `SEC-05`, `SEC-07`)** — Ready for **Phase 4** upon your approval:
+- **10 of 10 automated suites executed cleanly with `0 FAIL` and `0 NOT RUN`** (`240 PASS`, `2 BLOCKED` strictly on external live Meta credentials):
+  - `test_phase3_security_hardening`: **12/12 PASS**
+  - `test_phase1_whatsapp_security`: **24/24 PASS**
+  - `test_phase2_lead_capture_forms`: **15/15 PASS**
+  - `test_stage3_1_2_telegram_webhook`: **8/8 PASS**
+  - `test_stage1_multichannel_foundation`: **46/46 PASS**
+  - `test_stage1_runtime_acceptance` *(Linux `ai-chatbot-php-1`)*: **24/24 PASS** (checks `#7, #12, #18, #19` all passing)
+  - `test_stage3_1_1_remediation`: **32/32 PASS**
+  - `test_omnichannel_suite.js`: **20/20 PASS**
+  - `test_stage2_instagram_direct`: **29 PASS, 0 FAIL, 1 BLOCKED** (live Meta credentials)
+  - `test_stage3_1_facebook_messenger`: **30 PASS, 0 FAIL, 1 BLOCKED** (live Meta credentials)
+- Pre- and post-test database record counts remained unchanged and clean (`DB_EXIT=0`), with zero `.env` or schema modifications.

@@ -1298,12 +1298,21 @@
             // Fetch fresh entitlements to ensure server-side subscription is operational
             let freshEnt = null;
             try {
-                const entRes = await fetch('/api/billing/entitlements.php', { credentials: 'same-origin' });
-                if (entRes.ok) {
-                    const entData = await entRes.json();
-                    if (entData && entData.success && entData.data) {
-                        freshEnt = entData.data;
-                        window.__cachedEntitlements = freshEnt;
+                if (typeof window.__invalidateSaasCache === 'function') {
+                    window.__invalidateSaasCache('entitlements');
+                    window.__invalidateSaasCache('channels');
+                    window.__invalidateSaasCache('integrations');
+                }
+                if (typeof window.__getEntitlements === 'function') {
+                    freshEnt = await window.__getEntitlements(true);
+                } else {
+                    const entRes = await fetch('/api/billing/entitlements.php', { credentials: 'same-origin' });
+                    if (entRes.ok) {
+                        const entData = await entRes.json();
+                        if (entData && entData.success && entData.data) {
+                            freshEnt = entData.data;
+                            window.__cachedEntitlements = freshEnt;
+                        }
                     }
                 }
             } catch (_) {}

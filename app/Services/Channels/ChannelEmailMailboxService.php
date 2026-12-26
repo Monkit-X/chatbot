@@ -94,6 +94,7 @@ class ChannelEmailMailboxService
                 $existingId,
                 $organizationId,
             ]);
+            EmailOAuthRenewalPolicy::clearStatesForIntegration($pdo, $provider, $channelIntegrationId, $existingId);
             return $existingId;
         }
 
@@ -128,7 +129,9 @@ class ChannelEmailMailboxService
             $initialCompleted,
         ]);
 
-        return (int) $pdo->lastInsertId();
+        $newId = (int) $pdo->lastInsertId();
+        EmailOAuthRenewalPolicy::clearStatesForIntegration($pdo, $provider, $channelIntegrationId, $newId);
+        return $newId;
     }
 
     /**
@@ -234,7 +237,7 @@ class ChannelEmailMailboxService
             $deltaLink,
             $initialSyncCompleted === null ? null : 1,
             $initialSyncCompleted ? 1 : 0,
-            $error !== null ? mb_substr($error, 0, 1000) : null,
+            $error !== null ? ChannelErrorSanitizer::sanitize($error, [], 1000) : null,
             $mailboxId,
         ]);
     }
@@ -250,7 +253,7 @@ class ChannelEmailMailboxService
         )->execute([
             $watchExpiresAtUtc,
             $historyId,
-            $error !== null ? mb_substr($error, 0, 1000) : null,
+            $error !== null ? ChannelErrorSanitizer::sanitize($error, [], 1000) : null,
             $mailboxId,
         ]);
     }
@@ -318,7 +321,7 @@ class ChannelEmailMailboxService
             $subscriptionId,
             $subscriptionExpiresAtUtc,
             $clientStateHash,
-            $error !== null ? mb_substr($error, 0, 1000) : null,
+            $error !== null ? ChannelErrorSanitizer::sanitize($error, [], 1000) : null,
             $mailboxId,
         ]);
     }

@@ -75,7 +75,7 @@ class ChannelPipelineService
         $botModel = (string) ($integration['model'] ?? 'qwen3:1.7b');
 
         if ($botId <= 0 || $organizationId <= 0) {
-            throw new \RuntimeException('Invalid channel integration organization or bot mapping.');
+            throw new PermanentChannelException('Invalid channel integration organization or bot mapping.');
         }
 
         // 1. Entitlement & subscription quota check
@@ -372,6 +372,26 @@ class ChannelPipelineService
             }
         }
 
+        // Concurrency protection: re-check live conversation status/deletion before persisting or dispatching AI reply
+        $liveStmt = $pdo->prepare('SELECT status, deleted_at FROM conversations WHERE id = ? LIMIT 1');
+        $liveStmt->execute([$conversationId]);
+        $liveConv = $liveStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$liveConv || $liveConv['deleted_at'] !== null || (string) ($liveConv['status'] ?? '') === 'human') {
+            if ($webhookEventId !== null) {
+                ChannelWebhookEventService::markProcessed($pdo, $webhookEventId);
+            }
+            $isHumanMode = ($liveConv && $liveConv['deleted_at'] === null && (string) ($liveConv['status'] ?? '') === 'human');
+            return [
+                'success' => true,
+                'bot_id' => $botId,
+                'conversation_id' => $conversationId,
+                'contact_id' => $contactId,
+                'mode' => $isHumanMode ? 'human' : 'closed',
+                'ai_response_generated' => false,
+                'waiting_for_agent' => $isHumanMode,
+            ];
+        }
+
         // 7. Save assistant reply (`pending` before external send, then updated cleanly)
         $aStmt = $pdo->prepare(
             'INSERT INTO messages (conversation_id, role, content, delivery_status, is_human)
@@ -384,13 +404,15 @@ class ChannelPipelineService
         $sendResult = $adapter->sendMessage($integration, $convo, $replyText, ['is_human' => false]);
         $sent = !empty($sendResult['success']);
         $deliveryStatus = $sent ? 'sent' : 'failed';
-        $deliveryError = !$sent ? (string) ($sendResult['error'] ?? 'Outbound delivery failed') : null;
+        $deliveryError = !$sent
+            ? ChannelErrorSanitizer::sanitize((string) ($sendResult['error'] ?? 'Outbound delivery failed'), [], 500)
+            : null;
         $extReplyId = !empty($sendResult['external_message_id']) ? (string) $sendResult['external_message_id'] : null;
 
         $pdo->prepare(
             'UPDATE messages
              SET delivery_status = ?, delivery_error = ?, external_message_id = COALESCE(?, external_message_id)
-             WHERE id = ?'
+             WHERE id = ? AND delivery_status <> "delivered"'
         )->execute([
             $deliveryStatus,
             $deliveryError !== null ? mb_substr($deliveryError, 0, 500) : null,
@@ -408,7 +430,7 @@ class ChannelPipelineService
 
         // Enqueue a dedicated idempotent outbound retry when provider fails transiently (no duplicate AI generation)
         if (!$sent && !empty($sendResult['retryable'])) {
-            ChannelQueueService::enqueue(
+            $retryEnq = ChannelQueueService::enqueue(
                 $pdo,
                 $channel,
                 'outbound_delivery',
@@ -430,6 +452,14 @@ class ChannelPipelineService
                 null,
                 max(0, (int) ($sendResult['retry_after'] ?? 0))
             );
+            if (!empty($retryEnq['enqueued']) || !empty($retryEnq['duplicate'])) {
+                $deliveryStatus = 'retrying';
+                $pdo->prepare(
+                    'UPDATE messages
+                     SET delivery_status = "retrying"
+                     WHERE id = ? AND delivery_status <> "delivered"'
+                )->execute([$aiMsgId]);
+            }
         }
 
         if ($webhookEventId !== null) {
@@ -514,7 +544,9 @@ class ChannelPipelineService
         }
         $sent = !empty($sendResult['success']);
         $extId = !empty($sendResult['external_message_id']) ? (string) $sendResult['external_message_id'] : null;
-        $err = !$sent ? (string) ($sendResult['error'] ?? 'Outbound delivery failed') : null;
+        $err = !$sent
+            ? ChannelErrorSanitizer::sanitize((string) ($sendResult['error'] ?? 'Outbound delivery failed'), [], 500)
+            : null;
 
         if (!$sent && !empty($sendResult['mark_token_expired']) && !empty($integration['id'])) {
             ChannelIntegrationService::markHealth($pdo, (int) $integration['id'], 'token_expired', $err);
@@ -524,7 +556,7 @@ class ChannelPipelineService
             $pdo->prepare(
                 'UPDATE messages
                  SET delivery_status = ?, delivery_error = ?, external_message_id = COALESCE(?, external_message_id)
-                 WHERE id = ?'
+                 WHERE id = ? AND delivery_status <> "delivered"'
             )->execute([
                 $sent ? 'sent' : 'failed',
                 $err !== null ? mb_substr($err, 0, 500) : null,
@@ -572,11 +604,91 @@ class ChannelPipelineService
 
         return [
             'delivered' => $sent,
+            'delivery_status' => $sent ? 'sent' : 'failed',
             'external_message_id' => $extId,
             'error' => $err,
             'retryable' => !empty($sendResult['retryable']),
             'retry_after' => $sendResult['retry_after'] ?? null,
         ];
+    }
+
+    /**
+     * Record external provider delivery/failure webhook status against a tenant-scoped outbound message.
+     * Enforces monotonic state transitions: terminal `delivered` is never downgraded by stale webhooks.
+     */
+    public static function recordExternalDeliveryStatus(
+        PDO $pdo,
+        int $organizationId,
+        string $channelType,
+        string $externalMessageId,
+        string $status,
+        ?string $errorMessage = null
+    ): bool {
+        $cleanChannel = strtolower(trim($channelType));
+        $cleanExtId = trim($externalMessageId);
+        $cleanStatus = strtolower(trim($status));
+        if ($organizationId <= 0 || $cleanChannel === '' || $cleanExtId === '') {
+            return false;
+        }
+        if (!in_array($cleanStatus, ['sent', 'delivered', 'failed'], true)) {
+            return false;
+        }
+
+        $cleanError = null;
+        if ($cleanStatus === 'failed' && $errorMessage !== null && trim($errorMessage) !== '') {
+            $cleanError = mb_substr(ChannelErrorSanitizer::sanitize($errorMessage, [], 500), 0, 500);
+        }
+
+        if ($cleanStatus === 'delivered') {
+            $stmt = $pdo->prepare(
+                'UPDATE messages m
+                 INNER JOIN conversations c ON c.id = m.conversation_id
+                 INNER JOIN bots b ON b.id = c.bot_id
+                 SET m.delivery_status = "delivered",
+                     m.delivery_error = NULL
+                 WHERE b.organization_id = ?
+                   AND c.channel = ?
+                   AND c.deleted_at IS NULL
+                   AND m.external_message_id = ?
+                   AND m.role IN ("assistant", "agent")'
+            );
+            $stmt->execute([$organizationId, $cleanChannel, $cleanExtId]);
+            return $stmt->rowCount() > 0;
+        }
+
+        if ($cleanStatus === 'sent') {
+            $stmt = $pdo->prepare(
+                'UPDATE messages m
+                 INNER JOIN conversations c ON c.id = m.conversation_id
+                 INNER JOIN bots b ON b.id = c.bot_id
+                 SET m.delivery_status = "sent",
+                     m.delivery_error = NULL
+                 WHERE b.organization_id = ?
+                   AND c.channel = ?
+                   AND c.deleted_at IS NULL
+                   AND m.external_message_id = ?
+                   AND m.role IN ("assistant", "agent")
+                   AND m.delivery_status IN ("pending", "retrying")'
+            );
+            $stmt->execute([$organizationId, $cleanChannel, $cleanExtId]);
+            return $stmt->rowCount() > 0;
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE messages m
+             INNER JOIN conversations c ON c.id = m.conversation_id
+             INNER JOIN bots b ON b.id = c.bot_id
+             SET m.delivery_status = "failed",
+                 m.delivery_error = COALESCE(?, m.delivery_error)
+             WHERE b.organization_id = ?
+               AND c.channel = ?
+               AND c.deleted_at IS NULL
+               AND m.external_message_id = ?
+               AND m.role IN ("assistant", "agent")
+               AND m.delivery_status <> "delivered"'
+        );
+        $stmt->execute([$cleanError, $organizationId, $cleanChannel, $cleanExtId]);
+        return $stmt->rowCount() > 0;
     }
 
     /**
@@ -604,21 +716,30 @@ class ChannelPipelineService
             $text = (string) ($payload['text'] ?? '');
             $isHuman = !empty($payload['is_human']);
 
+            if ($convId <= 0 || $organizationId <= 0) {
+                throw new PermanentChannelException('Invalid conversation or organization ID for outbound_delivery job.');
+            }
+
             $cStmt = $pdo->prepare('SELECT * FROM conversations WHERE id = ? AND deleted_at IS NULL LIMIT 1');
             $cStmt->execute([$convId]);
             $convo = $cStmt->fetch(PDO::FETCH_ASSOC);
             if (!$convo) {
-                throw new \RuntimeException('Conversation not found for outbound_delivery retry.');
+                throw new PermanentChannelException('Conversation not found for outbound_delivery retry.');
             }
 
             if ($msgId !== null && $msgId > 0) {
                 $mChk = $pdo->prepare('SELECT delivery_status, external_message_id FROM messages WHERE id = ? AND conversation_id = ? LIMIT 1');
                 $mChk->execute([$msgId, $convId]);
                 $existingOut = $mChk->fetch(PDO::FETCH_ASSOC);
-                if ($existingOut && ($existingOut['delivery_status'] ?? '') === 'sent' && !empty($existingOut['external_message_id'])) {
+                if (
+                    $existingOut
+                    && in_array((string) ($existingOut['delivery_status'] ?? ''), ['sent', 'delivered'], true)
+                    && !empty($existingOut['external_message_id'])
+                ) {
                     return [
                         'delivered' => true,
                         'duplicate_prevented' => true,
+                        'delivery_status' => (string) $existingOut['delivery_status'],
                         'external_message_id' => (string) $existingOut['external_message_id'],
                         'error' => null,
                         'retryable' => false,
@@ -627,13 +748,36 @@ class ChannelPipelineService
             }
 
             $res = self::dispatchOutboundReply($pdo, $organizationId, $convo, $text, $msgId, $isHuman);
-            if (!$res['delivered'] && !empty($res['retryable'])) {
-                throw new RetryableChannelException(
-                    (string) ($res['error'] ?? 'Transient outbound delivery failure'),
-                    isset($res['retry_after']) ? (int) $res['retry_after'] : null
-                );
+            if (!$res['delivered']) {
+                $safeResErr = ChannelErrorSanitizer::sanitize((string) ($res['error'] ?? 'Outbound delivery failed'));
+                if (!empty($res['retryable'])) {
+                    $attempts = (int) ($job['attempts'] ?? 1);
+                    $maxAttempts = (int) ($job['max_attempts'] ?? 3);
+                    if ($msgId !== null && $msgId > 0 && $attempts < $maxAttempts) {
+                        $pdo->prepare(
+                            'UPDATE messages
+                             SET delivery_status = "retrying"
+                             WHERE id = ? AND delivery_status <> "delivered"'
+                        )->execute([$msgId]);
+                    }
+                    throw new RetryableChannelException(
+                        $safeResErr !== '' ? $safeResErr : 'Transient outbound delivery failure',
+                        isset($res['retry_after']) ? (int) $res['retry_after'] : null
+                    );
+                }
+
+                // Queued worker jobs must transition permanently failing sends to channel_jobs.status = "failed"
+                if (!empty($job['id'])) {
+                    throw new PermanentChannelException(
+                        $safeResErr !== '' ? $safeResErr : 'Permanent outbound delivery failure'
+                    );
+                }
             }
             return $res;
+        }
+
+        if ($channelType === '' || !ChannelRegistry::isSupported($channelType)) {
+            throw new PermanentChannelException('Unsupported or missing channel_type in queued job.');
         }
 
         // Asynchronous Email sync notification / initial sync / reconciliation job
@@ -643,7 +787,7 @@ class ChannelPipelineService
                 if ($webhookEventId !== null) {
                     ChannelWebhookEventService::markFailed($pdo, $webhookEventId, 'Active email integration no longer available');
                 }
-                throw new \RuntimeException('No active email channel integration found for sync job.');
+                throw new PermanentChannelException('No active email channel integration found for sync job.');
             }
 
             $mailbox = ChannelEmailMailboxService::findByIntegration($pdo, $organizationId, (int) $integration['id']);
@@ -651,12 +795,12 @@ class ChannelPipelineService
                 if ($webhookEventId !== null) {
                     ChannelWebhookEventService::markFailed($pdo, $webhookEventId, 'Mailbox metadata missing');
                 }
-                throw new \RuntimeException('Email mailbox metadata not found.');
+                throw new PermanentChannelException('Email mailbox metadata not found.');
             }
 
             $adapter = ChannelRegistry::getAdapter($channelType);
             if (!($adapter instanceof EmailChannelAdapterInterface)) {
-                throw new \RuntimeException('Adapter does not support email mailbox sync.');
+                throw new PermanentChannelException('Adapter does not support email mailbox sync.');
             }
 
             $lockOwner = 'job_' . (string) ($job['id'] ?? bin2hex(random_bytes(4)));
@@ -729,8 +873,15 @@ class ChannelPipelineService
             ChannelWebhookEventService::markProcessing($pdo, $webhookEventId);
         }
 
+        if ($jobType !== 'inbound_message') {
+            throw new PermanentChannelException('Unsupported queued job_type: ' . mb_substr($jobType, 0, 64));
+        }
+
         $msgData = is_array($payload['message'] ?? null) ? $payload['message'] : $payload;
         $message = InboundChannelMessage::fromArray($msgData);
+        if (trim($message->senderId) === '') {
+            throw new PermanentChannelException('Invalid inbound job payload: missing sender_id.');
+        }
 
         $integration = null;
         if ($integrationId > 0 && $organizationId > 0) {
@@ -745,7 +896,7 @@ class ChannelPipelineService
             if ($webhookEventId !== null) {
                 ChannelWebhookEventService::markFailed($pdo, $webhookEventId, 'Active integration no longer available');
             }
-            throw new \RuntimeException('No active channel integration found for queued job.');
+            throw new PermanentChannelException('No active channel integration found for queued job.');
         }
 
         return self::processInboundMessage($pdo, $message, $integration, $webhookEventId);
@@ -1037,6 +1188,22 @@ class ChannelPipelineService
             ]));
         }
 
+        // Concurrency protection: re-check live conversation status/deletion before persisting or dispatching AI email reply
+        $liveStmt = $pdo->prepare('SELECT status, deleted_at FROM conversations WHERE id = ? LIMIT 1');
+        $liveStmt->execute([$conversationId]);
+        $liveConv = $liveStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$liveConv || $liveConv['deleted_at'] !== null || (string) ($liveConv['status'] ?? '') === 'human') {
+            $isHumanMode = ($liveConv && $liveConv['deleted_at'] === null && (string) ($liveConv['status'] ?? '') === 'human');
+            return [
+                'success' => true,
+                'bot_id' => $botId,
+                'conversation_id' => $conversationId,
+                'mode' => $isHumanMode ? 'human' : 'closed',
+                'sent' => false,
+                'waiting_for_agent' => $isHumanMode,
+            ];
+        }
+
         // 5. Save assistant message & send reply via provider
         $pdo->prepare(
             'INSERT INTO messages (conversation_id, role, content, delivery_status, is_human)
@@ -1056,13 +1223,15 @@ class ChannelPipelineService
         ]);
         $sent = !empty($sendResult['success']);
         $deliveryStatus = $sent ? 'sent' : 'failed';
-        $deliveryError = !$sent ? (string) ($sendResult['error'] ?? 'Outbound email delivery failed') : null;
+        $deliveryError = !$sent
+            ? ChannelErrorSanitizer::sanitize((string) ($sendResult['error'] ?? 'Outbound email delivery failed'), [], 500)
+            : null;
         $extReplyId = !empty($sendResult['external_message_id']) ? (string) $sendResult['external_message_id'] : null;
 
         $pdo->prepare(
             'UPDATE messages
              SET delivery_status = ?, delivery_error = ?, external_message_id = COALESCE(?, external_message_id)
-             WHERE id = ?'
+             WHERE id = ? AND delivery_status <> "delivered"'
         )->execute([
             $deliveryStatus,
             $deliveryError !== null ? mb_substr($deliveryError, 0, 500) : null,
@@ -1098,7 +1267,7 @@ class ChannelPipelineService
         } elseif (!empty($sendResult['mark_token_expired'])) {
             ChannelIntegrationService::markHealth($pdo, $integrationId, 'token_expired', $deliveryError);
         } elseif (!empty($sendResult['retryable'])) {
-            ChannelQueueService::enqueue(
+            $retryEnq = ChannelQueueService::enqueue(
                 $pdo,
                 $channel,
                 'outbound_delivery',
@@ -1120,6 +1289,14 @@ class ChannelPipelineService
                 null,
                 max(5, (int) ($sendResult['retry_after'] ?? 30))
             );
+            if (!empty($retryEnq['enqueued']) || !empty($retryEnq['duplicate'])) {
+                $deliveryStatus = 'retrying';
+                $pdo->prepare(
+                    'UPDATE messages
+                     SET delivery_status = "retrying"
+                     WHERE id = ? AND delivery_status <> "delivered"'
+                )->execute([$aiMsgId]);
+            }
         }
 
         WebhookService::dispatch('message.sent', [

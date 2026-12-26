@@ -113,6 +113,9 @@ class TranslationService
 
         // Use Ollama for deeper detection if needed
         try {
+            if (!class_exists(\OllamaService::class, false)) {
+                require_once __DIR__ . '/OllamaService.php';
+            }
             $ollama = new \OllamaService('qwen3:0.6b');
             $messages = [
                 ['role' => 'system', 'content' => 'Identify the 2-letter ISO 639-1 language code (e.g. en, es, fr, de, hi, zh, ar, ja, ru). Return ONLY the 2-letter code in lowercase, nothing else.'],
@@ -124,7 +127,7 @@ class TranslationService
                 return $resCode;
             }
         } catch (Throwable $e) {
-            // Ollama offline / fallback
+            error_log('TranslationService language detection error: ' . $e->getMessage());
         }
 
         return 'en';
@@ -180,6 +183,9 @@ class TranslationService
 
         // Ollama neural translation
         try {
+            if (!class_exists(\OllamaService::class, false)) {
+                require_once __DIR__ . '/OllamaService.php';
+            }
             $ollama = new \OllamaService('qwen3:0.6b');
             $prompt = "Translate the following text from {$sourceLanguage} to {$targetLanguage}. Preserve tone and formatting. Return ONLY the translated text, no explanations, no notes:";
             $messages = [
@@ -197,13 +203,14 @@ class TranslationService
                 ];
             }
         } catch (Throwable $e) {
-            // Log translation failure and return original text gracefully
+            // Log translation failure and return non-cacheable fallback response
             error_log('TranslationService error: ' . $e->getMessage());
         }
 
-        // Graceful fallback: return original text with source language tag
+        // Non-cacheable fallback response: do not report as successful neural translation
         return [
-            'success' => true,
+            'success' => false,
+            'error' => 'Translation service temporarily unavailable',
             'source_language' => $sourceLanguage,
             'target_language' => $targetLanguage,
             'translated_text' => $clean,
@@ -228,11 +235,11 @@ class TranslationService
         $conversationId = (int) $message['conversation_id'];
         $content = (string) $message['content'];
 
-        // 2. Check cache in message_translations
+        // 2. Check cache in message_translations (exclude unverified fallback records)
         $cStmt = $pdo->prepare(
             'SELECT source_language, target_language, translated_content, provider 
              FROM message_translations 
-             WHERE message_id = ? AND target_language = ? 
+             WHERE message_id = ? AND target_language = ? AND provider != "fallback"
              LIMIT 1'
         );
         $cStmt->execute([$messageId, $targetLanguage]);
@@ -255,7 +262,22 @@ class TranslationService
         // 3. Perform translation
         $result = self::translate($content, $targetLanguage);
 
-        // 4. Save to message_translations
+        if (empty($result['success']) || ($result['provider'] ?? '') === 'fallback') {
+            return [
+                'success' => false,
+                'error' => $result['error'] ?? 'Translation failed',
+                'message_id' => $messageId,
+                'conversation_id' => $conversationId,
+                'original_content' => $content,
+                'translated_text' => $result['translated_text'] ?? $content,
+                'source_language' => $result['source_language'] ?? 'en',
+                'target_language' => $targetLanguage,
+                'provider' => $result['provider'] ?? 'fallback',
+                'cached' => false
+            ];
+        }
+
+        // 4. Save valid translations to message_translations cache
         $insStmt = $pdo->prepare(
             'INSERT INTO message_translations 
                 (message_id, conversation_id, source_language, target_language, translated_content, provider)

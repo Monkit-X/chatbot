@@ -434,18 +434,70 @@
 
     function renderMonitoringHealth(health, diagnostics, integrations) {
         const grid = document.getElementById('monitoringHealthGrid');
+        const overallBadge = document.getElementById('monitoringOverallBadge');
+        const schedWrap = document.getElementById('monitoringSchedulerTableWrap');
+        const oauthWrap = document.getElementById('monitoringOAuthRenewalWrap');
         if (!grid) return;
 
         const c = health?.checks || {};
         const cache = diagnostics?.cache;
         const enc = diagnostics?.encryption;
         const whStats = integrations?.webhook_stats;
+        const overall = String(health?.status || 'unknown').toLowerCase();
+
+        if (overallBadge) {
+            if (overall === 'healthy') {
+                overallBadge.className = 'cfg-badge badge-ok';
+                overallBadge.textContent = 'System Healthy';
+            } else if (overall === 'degraded') {
+                overallBadge.className = 'cfg-badge badge-warn';
+                overallBadge.textContent = 'System Degraded';
+            } else {
+                overallBadge.className = 'cfg-badge badge-danger';
+                overallBadge.textContent = 'System Unhealthy';
+            }
+        }
+
+        const dotFor = (st) => {
+            const s = String(st || '').toLowerCase();
+            if (s === 'ok' || s === 'healthy') return 'ok';
+            if (s === 'not_configured' || s === 'unknown') return 'neutral';
+            if (s === 'error' || s === 'unhealthy' || s === 'unavailable' || s === 'down') return 'down';
+            return 'warn';
+        };
+
+        const rInfo = c.redis || {};
+        const rStatus = String(rInfo.status || (rInfo.configured === false ? 'not_configured' : 'unknown')).toLowerCase();
+        const rDot = rStatus === 'healthy' ? 'ok' : (rStatus === 'not_configured' ? 'neutral' : (rStatus === 'unavailable' && rInfo.mysql_fallback_active ? 'warn' : (rStatus === 'unavailable' ? 'down' : 'warn')));
+        const rLabel = rStatus === 'healthy'
+            ? `Healthy (${rInfo.latency_ms ?? 0}ms)`
+            : (rStatus === 'unavailable' && rInfo.mysql_fallback_active
+                ? 'Unavailable (MySQL Fallback Active)'
+                : (rStatus === 'not_configured' ? 'Not Configured' : rStatus));
+
+        const wInfo = c.worker || {};
+        const cqInfo = c.channel_queue || {};
+        const wState = String(wInfo.state || (cqInfo.worker_alive ? 'running' : 'missing'));
+        const wDot = wInfo.alive ? 'ok' : (wInfo.status === 'unavailable' ? 'down' : 'warn');
+        const wStatusText = wInfo.alive
+            ? `Running (${wInfo.heartbeat_source || 'heartbeat'}${wInfo.age_seconds !== null && wInfo.age_seconds !== undefined ? `, ${wInfo.age_seconds}s ago` : ''})`
+            : (wState === 'stale' ? `Stale Heartbeat (${wInfo.age_seconds ?? '?'}s old)` : (wState === 'database_unavailable' ? 'Database Unavailable' : 'Stopped / Missing Heartbeat'));
+
+        const schInfo = c.scheduler || {};
+        const schCounts = schInfo.counts || {};
+        const schDot = schInfo.status === 'healthy' ? 'ok' : (schInfo.status === 'unavailable' ? 'down' : 'warn');
+
+        const oaInfo = c.oauth_renewal || {};
+        const oaDot = oaInfo.status === 'healthy' ? 'ok' : (oaInfo.status === 'not_configured' ? 'neutral' : (oaInfo.status === 'unavailable' ? 'down' : 'warn'));
+
+        const emInfo = c.email_subscriptions || {};
+        const emDot = emInfo.status === 'healthy' ? 'ok' : (emInfo.status === 'not_configured' ? 'neutral' : (emInfo.status === 'unavailable' ? 'down' : 'warn'));
 
         const cards = [
             {
                 name: 'PHP Application Runtime',
-                dot: health?.status === 'healthy' ? 'ok' : 'warn',
-                status: `${health?.status === 'healthy' ? 'Healthy' : 'Degraded'}`,
+                dot: dotFor(overall),
+                status: overall === 'healthy' ? 'Healthy' : (overall === 'degraded' ? 'Degraded' : (overall === 'unhealthy' ? 'Unhealthy' : 'Unknown')),
                 detail: health?.php_version ? `PHP ${health.php_version} (${health.environment || 'env'})` : `Env: ${health?.environment || 'production'}`
             },
             {
@@ -453,6 +505,36 @@
                 dot: c.database?.status === 'ok' ? 'ok' : 'down',
                 status: c.database?.status === 'ok' ? `Connected (${c.database.latency_ms}ms)` : 'Unavailable',
                 detail: diagnostics?.database ? `${diagnostics.database.stored_settings_count} settings rows` : 'Primary RDBMS'
+            },
+            {
+                name: 'Redis Cache / Queue',
+                dot: rDot,
+                status: rLabel,
+                detail: rInfo.detail || (rInfo.mysql_fallback_active ? 'Operating on MySQL queue & heartbeat fallback' : 'Channel queue & heartbeat store')
+            },
+            {
+                name: 'Channel Worker Daemon',
+                dot: wDot,
+                status: wStatusText,
+                detail: `Pending: ${cqInfo.pending ?? 0} | Running: ${cqInfo.running ?? 0} | Retrying: ${cqInfo.retrying ?? 0} | Failed: ${cqInfo.failed ?? 0} | Stuck: ${cqInfo.stuck ?? 0}`
+            },
+            {
+                name: 'Channel Scheduler',
+                dot: schDot,
+                status: schInfo.status === 'healthy' ? `Healthy (${schCounts.healthy ?? 0}/${schInfo.total_tasks ?? 4} tasks)` : `Degraded (${schCounts.overdue ?? 0} overdue, ${(schCounts.backoff ?? 0) + (schCounts.failing ?? 0)} failing, ${schCounts.permanent_failed ?? 0} permanent)`,
+                detail: `Missing telemetry: ${schCounts.missing_telemetry ?? 0}`
+            },
+            {
+                name: 'OAuth Refresh Policy',
+                dot: oaDot,
+                status: oaInfo.status === 'not_configured' ? 'Optional Providers Unconfigured' : (oaInfo.status === 'healthy' ? 'Healthy' : 'Degraded'),
+                detail: `Buffer: ${oaInfo.refresh_buffer_seconds ?? 300}s | Gmail: ${oaInfo.providers?.gmail?.state ?? 'unknown'} | M365: ${oaInfo.providers?.microsoft?.state ?? 'unknown'}`
+            },
+            {
+                name: 'Email Push Subscriptions',
+                dot: emDot,
+                status: emInfo.status === 'not_configured' ? 'Optional Providers Unconfigured' : (emInfo.status === 'healthy' ? 'Healthy' : 'Degraded'),
+                detail: `Gmail Watch: ${emInfo.providers?.gmail?.state ?? 'unknown'} | MS Graph: ${emInfo.providers?.microsoft?.state ?? 'unknown'}`
             },
             {
                 name: 'Qdrant Vector DB',
@@ -467,7 +549,7 @@
                 detail: diagnostics?.ai_runtime ? `Runnable: ${diagnostics.ai_runtime.effective_runnable_model}` : 'Local LLM inference'
             },
             {
-                name: 'Background Queue',
+                name: 'Automation Queue',
                 dot: c.automation_queue?.status === 'ok' ? 'ok' : 'warn',
                 status: c.automation_queue ? `${c.automation_queue.status} (${c.automation_queue.pending ?? 0} pending)` : 'Unknown',
                 detail: c.automation_queue ? `Running: ${c.automation_queue.running ?? 0} | Failed: ${c.automation_queue.failed ?? 0} | Stuck: ${c.automation_queue.stuck ?? 0}` : ''
@@ -491,12 +573,6 @@
                 detail: whStats ? `Total deliveries: ${whStats.total_deliveries}` : ''
             },
             {
-                name: 'Redis Cache / Queue',
-                dot: 'neutral',
-                status: 'Not configured / Not deployed',
-                detail: 'Single-node MySQL + secured file cache active; no Redis container deployed'
-            },
-            {
                 name: 'Encryption Boundaries',
                 dot: enc?.app_encryption_key_configured ? 'ok' : 'down',
                 status: enc ? (enc.app_encryption_key_configured ? 'APP_ENCRYPTION_KEY Configured' : 'Key Missing') : 'Super Admin Only',
@@ -514,6 +590,56 @@
                 </div>
             </div>
         `).join('');
+
+        if (schedWrap) {
+            const taskEntries = Object.entries(schInfo.tasks || {});
+            schedWrap.innerHTML = taskEntries.length
+                ? `<table class="settings-table">
+                    <thead><tr><th>Scheduler Task</th><th>State</th><th>Last Success (UTC)</th><th>Next Scheduled (UTC)</th><th>Failures</th><th>Category / Diagnostic Note</th></tr></thead>
+                    <tbody>${taskEntries.map(([name, t]) => {
+                        const st = String(t.state || t.last_status || 'unknown');
+                        const badgeCls = t.status === 'healthy' ? 'badge-ok' : (t.permanent_failed ? 'badge-danger' : 'badge-warn');
+                        const note = t.last_error
+                            ? escapeHtml(t.last_error)
+                            : (t.overdue ? `Overdue by ${Number(t.overdue_seconds || 0)}s` : (t.backoff_active ? `Backoff ${Number(t.backoff_seconds || 0)}s` : 'On schedule'));
+                        return `<tr>
+                            <td><code>${escapeHtml(name)}</code><br><span style="font-size:0.72rem;color:#64748b;">Every ${Number(t.cadence_seconds || 60)}s</span></td>
+                            <td><span class="cfg-badge ${badgeCls}">${escapeHtml(st)}</span></td>
+                            <td>${escapeHtml(t.last_success_at || '—')}</td>
+                            <td>${escapeHtml(t.next_run_at || '—')}</td>
+                            <td>${Number(t.consecutive_failures || 0)}</td>
+                            <td style="font-size:0.76rem;color:#475569;max-width:300px;word-break:break-word;">${note}</td>
+                        </tr>`;
+                    }).join('')}</tbody>
+                </table>`
+                : '<div style="padding:14px;color:#64748b;">Scheduler telemetry unavailable.</div>';
+        }
+
+        if (oauthWrap) {
+            const provRows = ['gmail', 'microsoft'].map((prov) => {
+                const oa = oaInfo.providers?.[prov] || {};
+                const em = emInfo.providers?.[prov] || {};
+                const cts = em.counts || {};
+                const oaBadge = oa.status === 'healthy' ? 'badge-ok' : (oa.status === 'not_configured' ? 'badge-unavail' : 'badge-warn');
+                const emBadge = em.status === 'healthy' ? 'badge-ok' : (em.status === 'not_configured' ? 'badge-unavail' : 'badge-warn');
+                const allIssues = [...(Array.isArray(oa.issues) ? oa.issues : []), ...(Array.isArray(em.issues) ? em.issues : [])];
+                const issueSummary = allIssues.length
+                    ? allIssues.slice(0, 3).map((iss) => `${iss.category || iss.state}${iss.retry_after_seconds ? ` (retry ${iss.retry_after_seconds}s)` : ''}${iss.error ? ': ' + iss.error : ''}`).join(' | ')
+                    : (oa.configured ? 'No active failures' : 'Env credentials not configured');
+
+                return `<tr>
+                    <td><strong>${prov === 'gmail' ? 'Google Gmail' : 'Microsoft 365'}</strong></td>
+                    <td><span class="cfg-badge ${oaBadge}">${escapeHtml(oa.state || 'unknown')}</span><br><span style="font-size:0.72rem;color:#64748b;">Active: ${Number(oa.active_integrations || 0)} | Cooldown: ${Number(oa.cooldown_active || 0)} | Perm: ${Number(oa.permanent_failures || 0)}</span></td>
+                    <td><span class="cfg-badge ${emBadge}">${escapeHtml(em.state || 'unknown')}</span><br><span style="font-size:0.72rem;color:#64748b;">Active: ${Number(cts.active || 0)} | Exp: ${Number(cts.expiring || 0)}/${Number(cts.expired || 0)} | Failed: ${Number((cts.renewal_failed || 0) + (cts.permanent_failed || 0))}</span></td>
+                    <td style="font-size:0.76rem;color:#475569;max-width:340px;word-break:break-word;">${escapeHtml(issueSummary)}</td>
+                </tr>`;
+            }).join('');
+
+            oauthWrap.innerHTML = `<table class="settings-table">
+                <thead><tr><th>Email Provider</th><th>OAuth Refresh Status</th><th>Watch / Subscription Renewal</th><th>Sanitized Status Summary</th></tr></thead>
+                <tbody>${provRows}</tbody>
+            </table>`;
+        }
     }
 
     function renderAuditViewer(auditData, forbidden, onPageChange) {

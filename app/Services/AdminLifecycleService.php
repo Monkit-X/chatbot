@@ -517,13 +517,30 @@ class AdminLifecycleService
         }
     }
 
-    public static function purgeDueDeletions(PDO $pdo, int $limit = 50, ?int $forceQueueId = null): array
+    /**
+     * @param array<int, int>|null $onlyQueueIds Optional whitelist of queue IDs (used for isolated testing without sweeping unrelated rows)
+     * @return array<int, array<string, mixed>>
+     */
+    public static function purgeDueDeletions(PDO $pdo, int $limit = 50, ?int $forceQueueId = null, ?array $onlyQueueIds = null): array
     {
         if ($forceQueueId !== null && $forceQueueId > 0) {
             $stmt = $pdo->prepare('SELECT * FROM scheduled_deletion_queue WHERE id = ? AND status = "queued" LIMIT 1');
             $stmt->execute([$forceQueueId]);
+        } elseif ($onlyQueueIds !== null) {
+            $cleanIds = array_values(array_unique(array_filter(array_map('intval', $onlyQueueIds), static fn(int $id): bool => $id > 0)));
+            if ($cleanIds === []) {
+                return [];
+            }
+            $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+            $stmt = $pdo->prepare("SELECT * FROM scheduled_deletion_queue WHERE status = \"queued\" AND purge_after <= UTC_TIMESTAMP() AND id IN ({$placeholders}) ORDER BY purge_after ASC LIMIT ?");
+            $idx = 1;
+            foreach ($cleanIds as $cid) {
+                $stmt->bindValue($idx++, $cid, PDO::PARAM_INT);
+            }
+            $stmt->bindValue($idx, max(1, $limit), PDO::PARAM_INT);
+            $stmt->execute();
         } else {
-            $stmt = $pdo->prepare('SELECT * FROM scheduled_deletion_queue WHERE status = "queued" AND purge_after <= NOW() ORDER BY purge_after ASC LIMIT ?');
+            $stmt = $pdo->prepare('SELECT * FROM scheduled_deletion_queue WHERE status = "queued" AND purge_after <= UTC_TIMESTAMP() ORDER BY purge_after ASC LIMIT ?');
             $stmt->bindValue(1, max(1, $limit), PDO::PARAM_INT);
             $stmt->execute();
         }
@@ -548,13 +565,13 @@ class AdminLifecycleService
 
                 $pdo->prepare('
                     UPDATE scheduled_deletion_queue
-                    SET status = "purged", purged_at = NOW(), purge_summary_json = ?
+                    SET status = "purged", purged_at = UTC_TIMESTAMP(), purge_summary_json = ?
                     WHERE id = ?
                 ')->execute([json_encode($summary), $queueId]);
 
                 $pdo->prepare('
                     INSERT INTO audit_logs (organization_id, user_id, action, resource_type, resource_id, metadata, ip_address, created_at)
-                    VALUES (NULL, NULL, "scheduled_deletion_purged", ?, ?, ?, ?, NOW())
+                    VALUES (NULL, NULL, "scheduled_deletion_purged", ?, ?, ?, ?, UTC_TIMESTAMP())
                 ')->execute([
                     $entityType,
                     $entityId,

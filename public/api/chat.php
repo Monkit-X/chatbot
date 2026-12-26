@@ -183,7 +183,7 @@ try {
     */
 
     $stmt = $pdo->prepare(
-        'SELECT id
+        'SELECT id, status
          FROM conversations
          WHERE bot_id = ?
          AND session_id = ?
@@ -219,10 +219,12 @@ try {
         ]);
 
         $conversationId = $pdo->lastInsertId();
+        $conversationStatus = 'open';
 
     } else {
 
         $conversationId = $conversation['id'];
+        $conversationStatus = (string) ($conversation['status'] ?? 'open');
     }
 
     /*
@@ -243,6 +245,36 @@ try {
     ]);
     $userMsgId = (int) $pdo->lastInsertId();
     $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$conversationId]);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Human handover safety check
+    |--------------------------------------------------------------------------
+    */
+
+    if ($conversationStatus === 'human') {
+        if (!empty($bot['organization_id'])) {
+            \App\Services\AutomationEngine::handleEvent('message.received', [
+                'conversation_id' => (int) $conversationId,
+                'message' => $message,
+                'content' => $message,
+                'role' => 'user',
+                'bot_id' => $botId,
+                'session_id' => $sessionId,
+            ], (int) $bot['organization_id']);
+        }
+
+        echo json_encode([
+            'success' => true,
+            'session_id' => $sessionId,
+            'conversation_id' => $conversationId,
+            'mode' => 'human',
+            'waiting_for_agent' => true,
+            'message' => null,
+            'sources' => [],
+        ]);
+        exit;
+    }
 
     $smalltalk = \App\Services\PromptBuilder::matchPureSmalltalk($message, $bot);
     if ($smalltalk !== null) {
@@ -369,6 +401,30 @@ try {
         $botModel = !empty($bot['model']) ? (string) $bot['model'] : null;
         $ollama = new OllamaService($botModel);
         $reply = $ollama->chat($built['messages'], null, $built['options']);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Concurrency protection: re-check live status before saving AI response
+    |--------------------------------------------------------------------------
+    */
+
+    $liveStatusStmt = $pdo->prepare('SELECT status, deleted_at FROM conversations WHERE id = ? LIMIT 1');
+    $liveStatusStmt->execute([$conversationId]);
+    $liveConv = $liveStatusStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$liveConv || $liveConv['deleted_at'] !== null || (string) ($liveConv['status'] ?? '') === 'human') {
+        $isHumanMode = ($liveConv && $liveConv['deleted_at'] === null && (string) ($liveConv['status'] ?? '') === 'human');
+        echo json_encode([
+            'success' => true,
+            'session_id' => $sessionId,
+            'conversation_id' => $conversationId,
+            'mode' => $isHumanMode ? 'human' : 'closed',
+            'waiting_for_agent' => $isHumanMode,
+            'message' => null,
+            'sources' => [],
+        ]);
+        exit;
     }
 
     /*

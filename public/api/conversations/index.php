@@ -33,7 +33,7 @@ try {
             COUNT(CASE WHEN c.status = 'open' THEN 1 END) AS count_open,
             COUNT(CASE WHEN c.status = 'resolved' THEN 1 END) AS count_resolved,
             COUNT(CASE WHEN c.assigned_user_id IS NULL THEN 1 END) AS count_unassigned,
-            COUNT(CASE WHEN c.status = 'human' OR (c.status = 'open' AND c.assigned_user_id IS NOT NULL) THEN 1 END) AS count_human,
+            COUNT(CASE WHEN c.status = 'human' THEN 1 END) AS count_human,
             COUNT(CASE WHEN l.id IS NOT NULL THEN 1 END) AS count_leads,
             COUNT(CASE WHEN c.is_read = 0 THEN 1 END) AS count_unread
          FROM conversations c
@@ -73,7 +73,7 @@ try {
     } elseif ($tab === 'unassigned') {
         $whereConditions[] = "c.assigned_user_id IS NULL";
     } elseif ($tab === 'human') {
-        $whereConditions[] = "(c.status = 'human' OR (c.status = 'open' AND c.assigned_user_id IS NOT NULL))";
+        $whereConditions[] = "c.status = 'human'";
     } elseif ($tab === 'leads') {
         $whereConditions[] = "lead_sub.id IS NOT NULL";
     } elseif ($tab === 'unread') {
@@ -81,7 +81,8 @@ try {
     }
 
     // Sort order (whitelisted)
-    $sort = isset($_GET['sort']) ? strtolower(trim((string)$_GET['sort'])) : 'newest';
+    $rawSort = isset($_GET['sort']) ? strtolower(trim((string)$_GET['sort'])) : 'newest';
+    $sort = in_array($rawSort, ['newest', 'oldest', 'unread'], true) ? $rawSort : 'newest';
     $orderBySql = match ($sort) {
         'oldest' => 'c.updated_at ASC, c.id ASC',
         'unread' => 'c.is_read ASC, c.updated_at DESC, c.id DESC',
@@ -99,6 +100,8 @@ try {
             $whereConditions[] = "(c.channel = 'telegram' OR lead_sub.source_str LIKE '%telegram%')";
         } elseif ($channel === 'messenger' || $channel === 'facebook') {
             $whereConditions[] = "(c.channel = 'messenger' OR lead_sub.source_str LIKE '%facebook%' OR lead_sub.source_str LIKE '%messenger%')";
+        } elseif ($channel === 'email') {
+            $whereConditions[] = "c.channel IN ('email_gmail', 'email_microsoft', 'email')";
         } else {
             $whereConditions[] = "(c.channel = :channel_param OR lead_sub.source_str LIKE :channel_param_like)";
             $params[':channel_param'] = $channel;
@@ -109,27 +112,167 @@ try {
     // Search filter
     $search = isset($_GET['search']) ? trim((string)$_GET['search']) : '';
     if ($search !== '') {
-        $whereConditions[] = "(
-            c.title LIKE :search_param
-            OR c.external_chat_id LIKE :search_param
-            OR ct.name LIKE :search_param
-            OR ct.email LIKE :search_param
-            OR ct.phone LIKE :search_param
-            OR lead_sub.name LIKE :search_param
-            OR lead_sub.email LIKE :search_param
-            OR lead_sub.phone LIKE :search_param
-            OR b.name LIKE :search_param
-        )";
-        $params[':search_param'] = '%' . $search . '%';
+        $searchLike = '%' . $search . '%';
+        $searchColumns = [
+            'c.title',
+            'c.external_chat_id',
+            'ct.name',
+            'ct.email',
+            'ct.phone',
+            'lead_sub.name',
+            'lead_sub.email',
+            'lead_sub.phone',
+            'b.name',
+        ];
+        $searchParts = [];
+        foreach ($searchColumns as $idx => $colExpr) {
+            $ph = ':search_param_' . ($idx + 1);
+            $searchParts[] = "{$colExpr} LIKE {$ph}";
+            $params[$ph] = $searchLike;
+        }
+        $whereConditions[] = '(' . implode(' OR ', $searchParts) . ')';
+    }
+
+    // Pagination settings (bounded server-side limit + keyset cursor or page fallback)
+    $defaultLimit = 25;
+    $maxLimit = 100;
+    $limit = $defaultLimit;
+    if (isset($_GET['limit']) && $_GET['limit'] !== '') {
+        if (!is_numeric($_GET['limit']) || (int)$_GET['limit'] < 1) {
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'error' => 'Invalid limit parameter.'
+            ]);
+            exit;
+        }
+        $limit = max(1, min($maxLimit, (int)$_GET['limit']));
+    }
+
+    $rawCursor = isset($_GET['cursor']) ? trim((string)$_GET['cursor']) : '';
+    $page = 1;
+    if ($rawCursor === '' && isset($_GET['page']) && $_GET['page'] !== '') {
+        if (!is_numeric($_GET['page']) || (int)$_GET['page'] < 1) {
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'error' => 'Invalid page parameter.'
+            ]);
+            exit;
+        }
+        $page = max(1, (int)$_GET['page']);
     }
 
     $whereSql = implode(' AND ', $whereConditions);
 
-    $limitSql = '';
-    if (isset($_GET['limit']) && is_numeric($_GET['limit'])) {
-        $limit = max(1, min(100, (int)$_GET['limit']));
-        $limitSql = " LIMIT {$limit}";
+    $sharedJoinsSql = "
+        FROM conversations c
+        INNER JOIN bots b
+            ON b.id = c.bot_id
+        LEFT JOIN contacts ct
+            ON ct.id = c.contact_id
+        LEFT JOIN (
+            SELECT 
+                l1.conversation_id,
+                l1.id,
+                l1.name,
+                l1.email,
+                l1.phone,
+                l1.lead_score,
+                l1.status,
+                JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) AS source_str,
+                CASE 
+                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%whatsapp%' THEN 'WhatsApp'
+                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%instagram%' THEN 'Instagram'
+                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%facebook%' THEN 'Facebook'
+                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%telegram%' THEN 'Telegram'
+                    ELSE 'Website Chat'
+                END AS channel_formatted
+            FROM leads l1
+            INNER JOIN (
+                SELECT conversation_id, MAX(id) AS max_id
+                FROM leads
+                WHERE conversation_id IS NOT NULL
+                GROUP BY conversation_id
+            ) l2 ON l1.id = l2.max_id
+        ) lead_sub ON lead_sub.conversation_id = c.id
+    ";
+
+    $countFilteredStmt = $pdo->prepare("SELECT COUNT(*) {$sharedJoinsSql} WHERE {$whereSql}");
+    foreach ($params as $k => $v) {
+        $countFilteredStmt->bindValue($k, $v);
     }
+    $countFilteredStmt->execute();
+    $totalFiltered = (int)$countFilteredStmt->fetchColumn();
+
+    $listWhereConditions = $whereConditions;
+    $listParams = $params;
+    $paginationMode = 'cursor';
+    $offset = 0;
+
+    if ($rawCursor !== '') {
+        $b64 = strtr($rawCursor, '-_', '+/');
+        $pad = strlen($b64) % 4;
+        if ($pad > 0) {
+            $b64 .= str_repeat('=', 4 - $pad);
+        }
+        $decodedCursorJson = base64_decode($b64, true);
+        $cursorData = is_string($decodedCursorJson) ? json_decode($decodedCursorJson, true) : null;
+        if (
+            !is_array($cursorData)
+            || ($cursorData['s'] ?? '') !== $sort
+            || empty($cursorData['u'])
+            || !isset($cursorData['i'])
+            || !is_numeric($cursorData['i'])
+            || (int)$cursorData['i'] <= 0
+            || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string)$cursorData['u'])
+        ) {
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'error' => 'Invalid pagination cursor.'
+            ]);
+            exit;
+        }
+
+        $curUpdatedAt = (string)$cursorData['u'];
+        $curId = (int)$cursorData['i'];
+
+        if ($sort === 'oldest') {
+            $listWhereConditions[] = '(c.updated_at > :cur_u1 OR (c.updated_at = :cur_u2 AND c.id > :cur_i))';
+            $listParams[':cur_u1'] = $curUpdatedAt;
+            $listParams[':cur_u2'] = $curUpdatedAt;
+            $listParams[':cur_i'] = $curId;
+        } elseif ($sort === 'unread') {
+            if (!isset($cursorData['r']) || !in_array((int)$cursorData['r'], [0, 1], true)) {
+                http_response_code(400);
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Invalid pagination cursor.'
+                ]);
+                exit;
+            }
+            $curRead = (int)$cursorData['r'];
+            $listWhereConditions[] = '(c.is_read > :cur_r1 OR (c.is_read = :cur_r2 AND (c.updated_at < :cur_u1 OR (c.updated_at = :cur_u2 AND c.id < :cur_i))))';
+            $listParams[':cur_r1'] = $curRead;
+            $listParams[':cur_r2'] = $curRead;
+            $listParams[':cur_u1'] = $curUpdatedAt;
+            $listParams[':cur_u2'] = $curUpdatedAt;
+            $listParams[':cur_i'] = $curId;
+        } else {
+            $listWhereConditions[] = '(c.updated_at < :cur_u1 OR (c.updated_at = :cur_u2 AND c.id < :cur_i))';
+            $listParams[':cur_u1'] = $curUpdatedAt;
+            $listParams[':cur_u2'] = $curUpdatedAt;
+            $listParams[':cur_i'] = $curId;
+        }
+    } elseif ($page > 1) {
+        $paginationMode = 'page';
+        $offset = ($page - 1) * $limit;
+    }
+
+    $listWhereSql = implode(' AND ', $listWhereConditions);
+    $fetchLimit = $limit + 1;
+    $limitSql = $offset > 0 ? " LIMIT {$fetchLimit} OFFSET {$offset}" : " LIMIT {$fetchLimit}";
 
     $sql = "
         SELECT
@@ -174,6 +317,8 @@ try {
                 WHEN c.channel = 'telegram' THEN 'Telegram'
                 WHEN c.channel = 'instagram' THEN 'Instagram'
                 WHEN c.channel = 'messenger' THEN 'Facebook Messenger'
+                WHEN c.channel = 'email_gmail' THEN 'Gmail'
+                WHEN c.channel = 'email_microsoft' THEN 'Microsoft 365'
                 WHEN c.channel = 'website' THEN 'Website Chat'
                 ELSE COALESCE(lead_sub.channel_formatted, 'Website Chat')
             END AS channel,
@@ -181,7 +326,11 @@ try {
             c.window_expires_at,
             c.created_at,
             c.updated_at,
-            COUNT(m.id) AS message_count,
+            (
+                SELECT COUNT(*)
+                FROM messages m
+                WHERE m.conversation_id = c.id
+            ) AS message_count,
             (
                 SELECT m2.content
                 FROM messages m2
@@ -196,83 +345,37 @@ try {
                 ORDER BY m3.id DESC
                 LIMIT 1
             ) AS latest_message_role
-        FROM conversations c
-        INNER JOIN bots b
-            ON b.id = c.bot_id
-        LEFT JOIN contacts ct
-            ON ct.id = c.contact_id
-        LEFT JOIN (
-            SELECT 
-                l1.conversation_id,
-                l1.id,
-                l1.name,
-                l1.email,
-                l1.phone,
-                l1.lead_score,
-                l1.status,
-                JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) AS source_str,
-                CASE 
-                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%whatsapp%' THEN 'WhatsApp'
-                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%instagram%' THEN 'Instagram'
-                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%facebook%' THEN 'Facebook'
-                    WHEN JSON_UNQUOTE(JSON_EXTRACT(l1.metadata, '$.source')) LIKE '%telegram%' THEN 'Telegram'
-                    ELSE 'Website Chat'
-                END AS channel_formatted
-            FROM leads l1
-            INNER JOIN (
-                SELECT conversation_id, MAX(id) AS max_id
-                FROM leads
-                WHERE conversation_id IS NOT NULL
-                GROUP BY conversation_id
-            ) l2 ON l1.id = l2.max_id
-        ) lead_sub ON lead_sub.conversation_id = c.id
+        {$sharedJoinsSql}
         LEFT JOIN users u
             ON u.id = c.assigned_user_id
-        LEFT JOIN messages m
-            ON m.conversation_id = c.id
-        WHERE {$whereSql}
-        GROUP BY
-            c.id,
-            c.bot_id,
-            b.name,
-            c.channel,
-            c.session_id,
-            c.external_chat_id,
-            c.contact_id,
-            ct.id,
-            ct.name,
-            ct.email,
-            ct.phone,
-            ct.source,
-            ct.company,
-            c.title,
-            c.status,
-            c.is_read,
-            c.has_negative_feedback,
-            c.negative_feedback_count,
-            c.assigned_user_id,
-            u.name,
-            lead_sub.id,
-            lead_sub.name,
-            lead_sub.email,
-            lead_sub.phone,
-            lead_sub.lead_score,
-            lead_sub.status,
-            lead_sub.channel_formatted,
-            c.window_expires_at,
-            c.created_at,
-            c.updated_at
+        WHERE {$listWhereSql}
         ORDER BY {$orderBySql}
         {$limitSql}
     ";
 
     $stmt = $pdo->prepare($sql);
-    foreach ($params as $k => $v) {
+    foreach ($listParams as $k => $v) {
         $stmt->bindValue($k, $v);
     }
     $stmt->execute();
 
-    $conversations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $hasMore = count($rows) > $limit;
+    $conversations = $hasMore ? array_slice($rows, 0, $limit) : $rows;
+
+    $nextCursor = null;
+    if ($hasMore && !empty($conversations)) {
+        $lastRow = $conversations[count($conversations) - 1];
+        $cursorPayload = [
+            's' => $sort,
+            'u' => (string)$lastRow['updated_at'],
+            'i' => (int)$lastRow['id'],
+        ];
+        if ($sort === 'unread') {
+            $cursorPayload['r'] = (int)($lastRow['is_read'] ?? 1);
+        }
+        $nextCursor = rtrim(strtr(base64_encode(json_encode($cursorPayload)), '+/', '-_'), '=');
+    }
 
     foreach ($conversations as &$conversation) {
         $conversation['id'] = (int)$conversation['id'];
@@ -292,16 +395,32 @@ try {
     }
     unset($conversation);
 
+    $totalPages = $totalFiltered > 0 ? (int)ceil($totalFiltered / $limit) : 1;
+
     echo json_encode([
         'success' => true,
         'counts' => $counts,
-        'conversations' => $conversations
+        'conversations' => $conversations,
+        'pagination' => [
+            'mode' => $paginationMode,
+            'limit' => $limit,
+            'max_limit' => $maxLimit,
+            'page' => $page,
+            'total' => $totalFiltered,
+            'total_pages' => $totalPages,
+            'returned' => count($conversations),
+            'has_more' => $hasMore,
+            'next_cursor' => $nextCursor,
+            'next_page' => ($paginationMode === 'page' && $hasMore) ? ($page + 1) : null,
+            'sort' => $sort,
+        ]
     ]);
 
 } catch (Throwable $e) {
+    error_log('Conversations list error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to load conversations.'
     ]);
 }

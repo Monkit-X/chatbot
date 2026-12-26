@@ -1178,10 +1178,29 @@
         }
     }
 
-    // Initialize Page
+    // Initialize Page (only run Home Dashboard analytics/readiness when on Home Dashboard)
     async function init() {
+        const normPath = (window.location.pathname || '')
+            .replace(/\/index\.html$/i, '')
+            .replace(/\/+$/, '');
+        const isHomeDashboard = normPath === '' || normPath === '/dashboard';
+        if (!isHomeDashboard) {
+            return;
+        }
+
         if (window.__topbarReadyPromise) {
             await window.__topbarReadyPromise;
+        } else {
+            await new Promise(resolve => {
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', resolve, { once: true });
+                } else {
+                    resolve();
+                }
+            });
+            if (window.__topbarReadyPromise) {
+                await window.__topbarReadyPromise;
+            }
         }
 
         // Re-query topbar elements now that shared component has mounted

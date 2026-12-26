@@ -104,6 +104,18 @@ class PromptBuilder
     }
 
     /**
+     * Determine whether a configured bot/business language represents default English.
+     */
+    public static function isEnglishLanguage(string $language): bool
+    {
+        $normalized = strtolower(str_replace('_', '-', trim($language)));
+        return $normalized === ''
+            || $normalized === 'english'
+            || $normalized === 'en'
+            || str_starts_with($normalized, 'en-');
+    }
+
+    /**
      * Build optimized prompt messages with priority token budgeting & adaptive output limits.
      *
      * @param array<string, mixed> $params
@@ -139,7 +151,7 @@ class PromptBuilder
         $sysParts = [$baseIdentity];
 
         $botLanguage = trim((string) ($bot['language'] ?? 'English'));
-        if ($botLanguage !== '' && strtolower($botLanguage) !== 'english') {
+        if (!self::isEnglishLanguage($botLanguage)) {
             $sysParts[] = "Language: Respond primarily in {$botLanguage} unless user asks otherwise.";
         }
 

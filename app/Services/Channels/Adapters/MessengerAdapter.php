@@ -322,4 +322,44 @@ class MessengerAdapter implements ChannelAdapterInterface
 
         return !empty($chunks) ? $chunks : [$clean];
     }
+
+    /**
+     * Extract Messenger delivery confirmation receipts (`entry[].messaging[].delivery.mids[]`).
+     *
+     * @return array<int, array{page_id:string, mids:array<int, string>, watermark:int}>
+     */
+    public static function parseDeliveryConfirmations(array $payload): array
+    {
+        if (($payload['object'] ?? '') !== 'page' || empty($payload['entry']) || !is_array($payload['entry'])) {
+            return [];
+        }
+
+        $confirmations = [];
+        foreach ($payload['entry'] as $entry) {
+            if (!is_array($entry) || empty($entry['messaging']) || !is_array($entry['messaging'])) {
+                continue;
+            }
+            $entryPageId = trim((string) ($entry['id'] ?? ''));
+            foreach ($entry['messaging'] as $event) {
+                if (!is_array($event) || empty($event['delivery']) || !is_array($event['delivery'])) {
+                    continue;
+                }
+                $pageId = $entryPageId !== ''
+                    ? $entryPageId
+                    : trim((string) ($event['recipient']['id'] ?? ''));
+                $mids = is_array($event['delivery']['mids'] ?? null)
+                    ? array_values(array_filter(array_map('strval', $event['delivery']['mids']), static fn (string $m): bool => trim($m) !== ''))
+                    : [];
+                if ($pageId === '' || empty($mids)) {
+                    continue;
+                }
+                $confirmations[] = [
+                    'page_id' => $pageId,
+                    'mids' => $mids,
+                    'watermark' => (int) ($event['delivery']['watermark'] ?? 0),
+                ];
+            }
+        }
+        return $confirmations;
+    }
 }

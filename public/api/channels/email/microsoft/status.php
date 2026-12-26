@@ -41,16 +41,21 @@ try {
             $integration ? (int) $integration['id'] : null
         );
 
+        $diag = MicrosoftEmailOAuthService::getConfigurationDiagnostics($host, $isHttps);
+
         if (!$integration) {
             echo json_encode([
                 'success' => true,
                 'configured' => false,
                 'status' => 'setup_required',
                 'oauth_connected' => false,
-                'ms_oauth_configured' => MicrosoftEmailOAuthService::isConfigured(),
-                'tenant_mode' => MicrosoftEmailOAuthService::getTenantMode(),
-                'https_webhook_ready' => str_starts_with(strtolower($webhookUrl), 'https://'),
+                'ms_oauth_configured' => $diag['oauth_configured'],
+                'missing_env_vars' => $diag['missing_env_vars'],
+                'tenant_mode' => $diag['tenant_mode'],
+                'https_webhook_ready' => $diag['https_webhook_ready'],
                 'redirect_uri' => $redirectUri,
+                'redirect_uri_valid' => $diag['redirect_uri_path_valid'],
+                'config_warnings' => $diag['config_warnings'],
                 'webhook_url' => $webhookUrl,
                 'entitlement' => $entitlement,
             ]);
@@ -97,8 +102,11 @@ try {
             'has_token' => $accessToken !== '',
             'has_refresh_token' => $refreshToken !== '',
             'token_preview' => $accessToken !== '' ? CryptoService::maskSecret($accessToken, 6, 4) : null,
-            'ms_oauth_configured' => MicrosoftEmailOAuthService::isConfigured(),
+            'ms_oauth_configured' => $diag['oauth_configured'],
+            'missing_env_vars' => $diag['missing_env_vars'],
             'redirect_uri' => $redirectUri,
+            'redirect_uri_valid' => $diag['redirect_uri_path_valid'],
+            'config_warnings' => $diag['config_warnings'],
             'webhook_url' => $webhookUrl,
             'entitlement' => $entitlement,
         ]);
@@ -135,6 +143,7 @@ try {
             ->execute([$integrationId, $organizationId]);
         $pdo->prepare('DELETE FROM channel_integrations WHERE id = ? AND organization_id = ?')
             ->execute([$integrationId, $organizationId]);
+        \App\Services\Channels\EmailOAuthRenewalPolicy::clearStatesForIntegration($pdo, 'microsoft', $integrationId, $mailbox ? (int) $mailbox['id'] : null);
 
         echo json_encode(['success' => true, 'message' => 'Microsoft 365 mailbox disconnected.', 'disconnected' => true]);
         exit;

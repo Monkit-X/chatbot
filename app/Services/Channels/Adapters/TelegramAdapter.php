@@ -113,12 +113,12 @@ class TelegramAdapter implements ChannelAdapterInterface
             ];
         }
 
-        $ok = TelegramService::sendMessage($botToken, $chatId, $text);
+        $res = TelegramService::sendMessageWithResult($botToken, $chatId, $text);
         return [
-            'success' => $ok,
-            'external_message_id' => null,
-            'error' => $ok ? null : 'Telegram Bot API sendMessage failed.',
-            'retryable' => !$ok,
+            'success' => !empty($res['success']),
+            'external_message_id' => $res['external_message_id'] ?? null,
+            'error' => $res['error'] ?? null,
+            'retryable' => !empty($res['retryable']),
         ];
     }
 }

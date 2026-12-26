@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Database\Database;
 use App\Security\CryptoService;
+use App\Services\Channels\ChannelErrorSanitizer;
 use App\Services\Channels\ChannelIntegrationService;
 use App\Services\Channels\ChannelPipelineService;
 use App\Services\Channels\InboundChannelMessage;
@@ -56,32 +57,97 @@ class TelegramService
         string|int $chatId,
         string $text
     ): bool {
-        // Mock provider testing support
-        if (str_starts_with($botToken, 'mock_') || str_starts_with($botToken, 'test_') || getenv('APP_ENV') === 'testing_mock') {
-            return true;
+        $res = self::sendMessageWithResult($botToken, $chatId, $text);
+        return !empty($res['success']);
+    }
+
+    /**
+     * Send outgoing message via Telegram Bot API with external message ID & retryability details.
+     *
+     * @return array{success:bool, external_message_id:?string, error:?string, retryable:bool, http_code?:int}
+     */
+    public static function sendMessageWithResult(
+        string $botToken,
+        string|int $chatId,
+        string $text
+    ): array {
+        $cleanToken = trim($botToken);
+
+        // Mock provider testing support (bypassed when an explicit HTTP test transport is injected)
+        if (
+            self::$httpTransport === null
+            && (str_starts_with($cleanToken, 'mock_') || str_starts_with($cleanToken, 'test_') || getenv('APP_ENV') === 'testing_mock')
+        ) {
+            return [
+                'success' => true,
+                'external_message_id' => 'tg_mock_' . bin2hex(random_bytes(8)),
+                'error' => null,
+                'retryable' => false,
+                'http_code' => 200,
+            ];
         }
 
-        $url = "https://api.telegram.org/bot{$botToken}/sendMessage";
-
-        $payload = [
+        $url = "https://api.telegram.org/bot{$cleanToken}/sendMessage";
+        $bodyJson = json_encode([
             'chat_id' => $chatId,
             'text' => $text
+        ]) ?: '{}';
+
+        if (self::$httpTransport !== null) {
+            $tRes = (self::$httpTransport)('POST', $url, ['body' => $bodyJson]);
+            $httpCode = (int) ($tRes['code'] ?? 0);
+            $response = (string) ($tRes['body'] ?? '');
+            $curlErr = (string) ($tRes['error'] ?? '');
+        } else {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $bodyJson,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 15
+            ]);
+
+            $rawResp = curl_exec($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = $rawResp === false ? (string) curl_error($ch) : '';
+            $response = $rawResp === false ? '' : (string) $rawResp;
+            curl_close($ch);
+        }
+
+        $decoded = $response !== '' ? json_decode($response, true) : null;
+        if ($httpCode >= 200 && $httpCode < 300 && (!is_array($decoded) || !array_key_exists('ok', $decoded) || !empty($decoded['ok']))) {
+            $extId = is_array($decoded) && !empty($decoded['result']['message_id'])
+                ? (string) $decoded['result']['message_id']
+                : null;
+            return [
+                'success' => true,
+                'external_message_id' => $extId,
+                'error' => null,
+                'retryable' => false,
+                'http_code' => $httpCode,
+            ];
+        }
+
+        $rawErr = is_array($decoded) && !empty($decoded['description'])
+            ? (string) $decoded['description']
+            : ($curlErr !== '' ? $curlErr : "Telegram Bot API HTTP {$httpCode}");
+        $safeErr = ChannelErrorSanitizer::sanitize($rawErr, [$cleanToken], 500);
+        if ($safeErr === '') {
+            $safeErr = 'Telegram Bot API sendMessage failed.';
+        }
+
+        $isRateLimit = ($httpCode === 429);
+        $isServerOrNet = ($httpCode >= 500 || $httpCode === 0);
+        $isPermanent = ($httpCode >= 400 && $httpCode < 500 && !$isRateLimit);
+
+        return [
+            'success' => false,
+            'external_message_id' => null,
+            'error' => $safeErr,
+            'retryable' => (!$isPermanent && ($isRateLimit || $isServerOrNet)),
+            'http_code' => $httpCode,
         ];
-
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => json_encode($payload),
-            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 15
-        ]);
-
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        return $httpCode >= 200 && $httpCode < 300;
     }
 
     /**

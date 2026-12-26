@@ -643,6 +643,11 @@
         setChk('widgetWhatsappEnabled', s.whatsapp_enabled);
         setVal('widgetWhatsappNumber', s.whatsapp_number || '');
         setChk('widgetCallbackEnabled', s.callback_enabled);
+        setChk('widgetHandoverEnabled', s.handover_enabled);
+        setVal('widgetHandoverButtonLabel', s.handover_button_label || 'Request Human Agent');
+        if ($('widgetHandoverLabelWrap')) {
+            $('widgetHandoverLabelWrap').style.display = s.handover_enabled ? 'block' : 'none';
+        }
         setChk('widgetFeedbackEnabled', s.feedback_enabled !== false);
         setVal('previewWebsiteUrlInput', s.preview_website_url || '');
 
@@ -691,6 +696,8 @@
             whatsapp_enabled: Boolean($('widgetWhatsappEnabled')?.checked),
             whatsapp_number: ($('widgetWhatsappNumber')?.value || '').trim(),
             callback_enabled: Boolean($('widgetCallbackEnabled')?.checked),
+            handover_enabled: Boolean($('widgetHandoverEnabled')?.checked),
+            handover_button_label: ($('widgetHandoverButtonLabel')?.value || 'Request Human Agent').trim().slice(0, 40) || 'Request Human Agent',
             feedback_enabled: Boolean($('widgetFeedbackEnabled')?.checked),
             preview_website_url: ($('previewWebsiteUrlInput')?.value || '').trim(),
             custom_css_enabled: Boolean($('widgetCustomCssEnabled')?.checked),
@@ -781,6 +788,23 @@
             $('widgetRadiusDisplay').textContent = String(p.corner_radius);
         }
 
+        if ($('widgetHandoverLabelWrap')) {
+            $('widgetHandoverLabelWrap').style.display = p.handover_enabled ? 'block' : 'none';
+        }
+        const mockupHandoverBar = $('mockupHandoverBar');
+        const mockupHandoverLbl = $('mockupHandoverBtnLabel');
+        if (mockupHandoverBar) {
+            mockupHandoverBar.style.display = p.handover_enabled ? 'flex' : 'none';
+            mockupHandoverBar.style.background = isDark ? '#0f172a' : '#ffffff';
+            mockupHandoverBar.style.borderTopColor = isDark ? '#334155' : '#e5e7eb';
+        }
+        if (mockupHandoverLbl) {
+            mockupHandoverLbl.textContent = p.handover_button_label || 'Request Human Agent';
+            mockupHandoverLbl.style.background = isDark ? '#1e293b' : '#f9fafb';
+            mockupHandoverLbl.style.color = isDark ? '#f9fafb' : '#111827';
+            mockupHandoverLbl.style.borderColor = isDark ? '#334155' : '#d1d5db';
+        }
+
         applyPreviewCustomCss(p.custom_css_enabled, p.custom_css);
     }
 
@@ -821,7 +845,7 @@
             'widgetDefaultState', 'widgetProactiveEnabled', 'widgetProactiveDelay', 'widgetProactiveText',
             'widgetQuickReplies', 'widgetSoundEnabled', 'widgetUnreadBadgeEnabled', 'widgetPersistHistory',
             'widgetAllowRestart', 'widgetPrechatEnabled', 'widgetPrechatMode', 'widgetWhatsappEnabled',
-            'widgetWhatsappNumber', 'widgetCallbackEnabled', 'widgetFeedbackEnabled',
+            'widgetWhatsappNumber', 'widgetCallbackEnabled', 'widgetHandoverEnabled', 'widgetHandoverButtonLabel', 'widgetFeedbackEnabled',
             'widgetCustomCssEnabled', 'widgetCustomCss',
         ];
         ids.forEach((id) => {

@@ -135,10 +135,11 @@ class ChannelWebhookEventService
         if ($eventRowId <= 0) {
             return;
         }
+        $safeError = ChannelErrorSanitizer::sanitize($errorMessage, [], 1000);
         $pdo->prepare(
             'UPDATE channel_webhook_events
              SET status = "failed", error_message = ?
              WHERE id = ?'
-        )->execute([mb_substr($errorMessage, 0, 1000), $eventRowId]);
+        )->execute([$safeError, $eventRowId]);
     }
 }

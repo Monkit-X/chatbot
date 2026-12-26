@@ -532,6 +532,10 @@
                                             <input type="text" id="widgetWhatsappNumber" class="form-input" placeholder="+15551234567" maxlength="24">
                                         </div>
                                         <div class="wc-field wc-stack-checks">
+                                            <label class="wc-check-label"><input type="checkbox" id="widgetHandoverEnabled"> Enable Request Human Agent</label>
+                                            <div id="widgetHandoverLabelWrap" style="margin:2px 0 4px 20px; display:none;">
+                                                <input type="text" id="widgetHandoverButtonLabel" class="form-input" placeholder="Request Human Agent" maxlength="40" aria-label="Request Human Agent button label">
+                                            </div>
                                             <label class="wc-check-label"><input type="checkbox" id="widgetCallbackEnabled"> Enable Callback Request</label>
                                             <label class="wc-check-label"><input type="checkbox" id="widgetFeedbackEnabled" checked> Enable 👍/👎 AI Feedback</label>
                                         </div>
@@ -703,6 +707,9 @@
                                             <div class="mockup-msg mockup-user-msg" id="mockupUserMsg">
                                                 What services do you offer?
                                             </div>
+                                        </div>
+                                        <div id="mockupHandoverBar" style="display:none;padding:6px 12px;border-top:1px solid #e5e7eb;background:#ffffff;gap:6px;align-items:center;">
+                                            <span id="mockupHandoverBtnLabel" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:7px;border:1px solid #d1d5db;background:#f9fafb;color:#111827;font-size:11px;font-weight:600;">Request Human Agent</span>
                                         </div>
                                         <div class="mockup-input-area">
                                             <div class="mockup-input-placeholder">Type your message...</div>
@@ -1032,8 +1039,10 @@
 
                     <div id="gmOAuthConfigNotice" style="display:none; padding:10px 12px; border-radius:8px; background:#fef2f2; color:#991b1b; font-size:12px; margin-bottom:14px; border:1px solid #fecaca;">
                         <strong style="display:block; margin-bottom:2px;">Google OAuth Not Configured</strong>
-                        <span>GOOGLE_GMAIL_CLIENT_ID / GOOGLE_GMAIL_CLIENT_SECRET environment variables are required on the server before connecting a Gmail mailbox.</span>
+                        <span id="gmOAuthConfigNoticeText">GOOGLE_GMAIL_CLIENT_ID / GOOGLE_GMAIL_CLIENT_SECRET environment variables are required on the server before connecting a Gmail mailbox.</span>
                     </div>
+
+                    <div id="gmConfigWarningBox" style="display:none; padding:10px 12px; border-radius:8px; background:#fef3c7; color:#92400e; font-size:12px; margin-bottom:14px; border:1px solid #fcd34d;"></div>
 
                     <div id="gmConnectedSummary" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
@@ -1077,8 +1086,10 @@
 
                     <div id="msOAuthConfigNotice" style="display:none; padding:10px 12px; border-radius:8px; background:#fef2f2; color:#991b1b; font-size:12px; margin-bottom:14px; border:1px solid #fecaca;">
                         <strong style="display:block; margin-bottom:2px;">Microsoft Entra OAuth Not Configured</strong>
-                        <span>MS_GRAPH_CLIENT_ID / MS_GRAPH_CLIENT_SECRET environment variables are required on the server before connecting Microsoft 365.</span>
+                        <span id="msOAuthConfigNoticeText">MS_GRAPH_CLIENT_ID / MS_GRAPH_CLIENT_SECRET environment variables are required on the server before connecting Microsoft 365.</span>
                     </div>
+
+                    <div id="msConfigWarningBox" style="display:none; padding:10px 12px; border-radius:8px; background:#fef3c7; color:#92400e; font-size:12px; margin-bottom:14px; border:1px solid #fcd34d;"></div>
 
                     <div id="msConnectedSummary" style="display:none; margin-bottom:14px; padding:12px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">

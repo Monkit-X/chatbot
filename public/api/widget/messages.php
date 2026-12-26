@@ -60,9 +60,9 @@ try {
 
     // Resolve conversation
     $convoStmt = $pdo->prepare(
-        'SELECT id, status, updated_at
+        'SELECT id, status, (assigned_user_id IS NOT NULL) AS has_assignee, updated_at
          FROM conversations
-         WHERE bot_id = ? AND session_id = ?
+         WHERE bot_id = ? AND session_id = ? AND deleted_at IS NULL
          LIMIT 1'
     );
     $convoStmt->execute([$botId, $sessionId]);
@@ -73,6 +73,8 @@ try {
             'success' => true,
             'conversation_id' => null,
             'status' => 'open',
+            'handover_state' => 'ai',
+            'agent_connected' => false,
             'messages' => []
         ]);
         exit;
@@ -103,18 +105,34 @@ try {
     }
     unset($msg);
 
+    $status = (string) ($convo['status'] ?? 'open');
+    $agentConnected = ($status === 'human') && ((int) ($convo['has_assignee'] ?? 0) === 1);
+    $handoverState = $status === 'human'
+        ? ($agentConnected ? 'agent_connected' : 'waiting_for_agent')
+        : ($status === 'resolved' ? 'resolved' : 'ai');
+
+    foreach ($messages as &$m) {
+        if (!empty($m['is_human']) && (($m['author_name'] ?? '') === '' || str_contains((string) $m['author_name'], '@'))) {
+            $m['author_name'] = 'Support Agent';
+        }
+    }
+    unset($m);
+
     echo json_encode([
         'success' => true,
         'conversation_id' => $conversationId,
-        'status' => $convo['status'],
+        'status' => $status,
+        'handover_state' => $handoverState,
+        'agent_connected' => $agentConnected,
         'messages' => $messages
     ]);
 
 } catch (Throwable $e) {
+    error_log('Widget messages error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to load widget messages.'
     ]);
 }
 

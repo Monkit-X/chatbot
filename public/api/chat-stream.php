@@ -291,7 +291,7 @@ try {
     }
 
     $stmt = $pdo->prepare(
-        'SELECT id, status
+        'SELECT id, status, assigned_user_id
          FROM conversations
          WHERE bot_id = ?
          AND session_id = ?
@@ -312,6 +312,7 @@ try {
         ]);
         $conversationId = (int)$pdo->lastInsertId();
         $conversationStatus = 'open';
+        $assignedUserId = 0;
 
         if (!empty($bot['organization_id'])) {
             \App\Services\WebhookService::dispatch('conversation.created', [
@@ -334,6 +335,7 @@ try {
     } else {
         $conversationId = (int)$conversation['id'];
         $conversationStatus = (string)($conversation['status'] ?? 'open');
+        $assignedUserId = $conversation['assigned_user_id'] !== null ? (int)$conversation['assigned_user_id'] : 0;
     }
 
     /*
@@ -363,15 +365,21 @@ try {
         $upd = $pdo->prepare('UPDATE conversations SET is_read = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
         $upd->execute([$conversationId]);
 
+        $agentConnected = !empty($assignedUserId) && $assignedUserId > 0;
         sendEvent([
             'type' => 'status',
-            'status' => 'waiting_for_agent',
-            'message' => 'Connected to agent. Waiting for reply...'
+            'status' => $agentConnected ? 'agent_connected' : 'waiting_for_agent',
+            'agent_connected' => $agentConnected,
+            'message' => $agentConnected
+                ? 'A support agent is connected and will reply shortly.'
+                : 'Waiting for an available support agent...'
         ]);
 
         sendEvent([
             'type' => 'mode',
             'mode' => 'human',
+            'handover_state' => $agentConnected ? 'agent_connected' : 'waiting_for_agent',
+            'agent_connected' => $agentConnected,
             'conversation_id' => $conversationId,
             'session_id' => $sessionId
         ]);
@@ -707,16 +715,17 @@ try {
      * SAVE ASSISTANT MESSAGE
      * ==========================================
      */
-    // Concurrency protection: verify status hasn't transitioned to human mid-stream
-    $liveStatusStmt = $pdo->prepare('SELECT status FROM conversations WHERE id = ? LIMIT 1');
+    // Concurrency protection: verify status hasn't transitioned to human or been deleted mid-stream
+    $liveStatusStmt = $pdo->prepare('SELECT status, deleted_at FROM conversations WHERE id = ? LIMIT 1');
     $liveStatusStmt->execute([$conversationId]);
-    $currentLiveStatus = (string) $liveStatusStmt->fetchColumn();
+    $liveConv = $liveStatusStmt->fetch(PDO::FETCH_ASSOC);
 
-    if ($currentLiveStatus === 'human') {
+    if (!$liveConv || $liveConv['deleted_at'] !== null || (string) ($liveConv['status'] ?? '') === 'human') {
+        $isHumanMode = ($liveConv && $liveConv['deleted_at'] === null && (string) ($liveConv['status'] ?? '') === 'human');
         sendEvent([
             'type' => 'mode',
-            'mode' => 'human',
-            'message' => 'Conversation transferred to human agent.'
+            'mode' => $isHumanMode ? 'human' : 'closed',
+            'message' => $isHumanMode ? 'Conversation transferred to human agent.' : 'Conversation is no longer active.'
         ]);
         exit;
     }

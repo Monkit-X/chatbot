@@ -7,6 +7,8 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 use App\Auth\SaaSAuth;
 use App\Database\Database;
 use App\Services\Channels\ChannelIntegrationService;
+use App\Services\Channels\GoogleEmailOAuthService;
+use App\Services\Channels\MicrosoftEmailOAuthService;
 use App\Services\SubscriptionEntitlementService;
 
 SaaSAuth::requireLogin();
@@ -105,6 +107,7 @@ try {
     $fbHealth = $fbRow ? (string) ($fbRow['health_status'] ?? 'healthy') : 'healthy';
     $fbReconnect = $fbActive && in_array($fbHealth, ['token_expired', 'error'], true);
 
+    $gmDiag = GoogleEmailOAuthService::getConfigurationDiagnostics();
     $gmRow = $integrationsMap['email_gmail'] ?? null;
     $gmActive = $gmRow && $gmRow['status'] === 'active';
     $gmHealth = $gmRow ? (string) ($gmRow['health_status'] ?? 'healthy') : 'healthy';
@@ -116,6 +119,7 @@ try {
         $gmMailbox = $mbStmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
+    $msDiag = MicrosoftEmailOAuthService::getConfigurationDiagnostics();
     $msRow = $integrationsMap['email_microsoft'] ?? null;
     $msActive = $msRow && $msRow['status'] === 'active';
     $msHealth = $msRow ? (string) ($msRow['health_status'] ?? 'healthy') : 'healthy';
@@ -254,6 +258,9 @@ try {
             'last_sync_at' => $gmMailbox['last_sync_at'] ?? null,
             'is_supported' => true,
             'is_connected' => $gmActive,
+            'oauth_configured' => $gmDiag['oauth_configured'],
+            'missing_env_vars' => $gmDiag['missing_env_vars'],
+            'config_warnings' => $gmDiag['config_warnings'],
             'entitled' => !empty($gmEnt['allowed']),
             'entitlement_reason' => $gmEnt['reason'] ?? null,
             'configured_agents_count' => $gmActive ? 1 : 0,
@@ -262,7 +269,7 @@ try {
             'last_activity_at' => $gmActive ? ($gmRow['last_event_at'] ?? ($gmMailbox['last_sync_at'] ?? ($channelConvStats['email_gmail']['last_at'] ?? $gmRow['updated_at']))) : null,
             'icon' => 'mail',
             'description' => 'Connect your Gmail mailbox directly via Google OAuth to auto-reply to support emails in their original threads.',
-            'action_label' => $gmReconnect ? 'Reconnect Gmail' : ($gmActive ? 'Manage Gmail' : 'Connect Gmail')
+            'action_label' => $gmReconnect ? 'Reconnect Gmail' : ($gmActive ? 'Manage Gmail' : ($gmDiag['oauth_configured'] ? 'Connect Gmail' : 'OAuth Setup Required'))
         ],
         [
             'id' => 'email_microsoft',
@@ -278,6 +285,9 @@ try {
             'last_sync_at' => $msMailbox['last_sync_at'] ?? null,
             'is_supported' => true,
             'is_connected' => $msActive,
+            'oauth_configured' => $msDiag['oauth_configured'],
+            'missing_env_vars' => $msDiag['missing_env_vars'],
+            'config_warnings' => $msDiag['config_warnings'],
             'entitled' => !empty($msEnt['allowed']),
             'entitlement_reason' => $msEnt['reason'] ?? null,
             'configured_agents_count' => $msActive ? 1 : 0,
@@ -286,7 +296,7 @@ try {
             'last_activity_at' => $msActive ? ($msRow['last_event_at'] ?? ($msMailbox['last_sync_at'] ?? ($channelConvStats['email_microsoft']['last_at'] ?? $msRow['updated_at']))) : null,
             'icon' => 'mail',
             'description' => 'Connect Microsoft 365 / Outlook mailboxes directly via Entra OAuth for threaded AI customer support.',
-            'action_label' => $msReconnect ? 'Reconnect Microsoft 365' : ($msActive ? 'Manage Microsoft 365' : 'Connect Microsoft 365')
+            'action_label' => $msReconnect ? 'Reconnect Microsoft 365' : ($msActive ? 'Manage Microsoft 365' : ($msDiag['oauth_configured'] ? 'Connect Microsoft 365' : 'OAuth Setup Required'))
         ]
     ];
 

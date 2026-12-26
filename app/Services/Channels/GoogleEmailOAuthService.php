@@ -37,9 +37,13 @@ class GoogleEmailOAuthService
     public const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1';
     public const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
     public const REVOKE_ENDPOINT = 'https://oauth2.googleapis.com/revoke';
+    public const EXPECTED_CALLBACK_PATH = '/api/channels/email/gmail/oauth_callback.php';
 
     /** @var callable|null */
     private static $httpTransport = null;
+
+    /** @var int|null Optional test override for advisory GET_LOCK timeout seconds */
+    private static ?int $lockWaitSecondsOverride = null;
 
     /** @var array<string, mixed>|null */
     private static ?array $jwksOverride = null;
@@ -59,6 +63,14 @@ class GoogleEmailOAuthService
     public static function isMockTransportActive(): bool
     {
         return self::$httpTransport !== null;
+    }
+
+    /**
+     * @internal Used by automated concurrency tests to avoid slow lock timeouts.
+     */
+    public static function setLockWaitSeconds(?int $seconds): void
+    {
+        self::$lockWaitSecondsOverride = $seconds === null ? null : max(0, min(30, $seconds));
     }
 
     /**
@@ -85,6 +97,52 @@ class GoogleEmailOAuthService
     public static function isConfigured(): bool
     {
         return self::getClientId() !== '' && self::getClientSecret() !== '';
+    }
+
+    /**
+     * Return required server environment variable names currently empty or missing (never returns values).
+     *
+     * @return string[]
+     */
+    public static function getMissingRequiredEnvVars(): array
+    {
+        $missing = [];
+        if (self::getClientId() === '') {
+            $missing[] = 'GOOGLE_GMAIL_CLIENT_ID';
+        }
+        if (self::getClientSecret() === '') {
+            $missing[] = 'GOOGLE_GMAIL_CLIENT_SECRET';
+        }
+        return $missing;
+    }
+
+    /**
+     * Return non-secret server configuration diagnostics for status APIs and admin troubleshooting.
+     *
+     * @return array{oauth_configured:bool,missing_env_vars:string[],pubsub_topic_configured:bool,redirect_uri:string,redirect_uri_path_valid:bool,config_warnings:string[]}
+     */
+    public static function getConfigurationDiagnostics(?string $requestHost = null, bool $isHttps = true): array
+    {
+        $missing = self::getMissingRequiredEnvVars();
+        $redirectUri = self::resolveRedirectUri($requestHost, $isHttps);
+        $explicitRedirect = trim((string) Config::get('GOOGLE_GMAIL_REDIRECT_URI', ''));
+        $redirectPath = (string) (parse_url($redirectUri, PHP_URL_PATH) ?? '');
+        $redirectPathValid = $redirectUri !== '' && str_ends_with($redirectPath, self::EXPECTED_CALLBACK_PATH);
+
+        $warnings = [];
+        if ($explicitRedirect !== '' && !$redirectPathValid) {
+            $warnings[] = 'GOOGLE_GMAIL_REDIRECT_URI points to "' . ($redirectPath !== '' ? $redirectPath : $explicitRedirect)
+                . '", expected callback path "' . self::EXPECTED_CALLBACK_PATH . '".';
+        }
+
+        return [
+            'oauth_configured' => count($missing) === 0,
+            'missing_env_vars' => $missing,
+            'pubsub_topic_configured' => self::getPubSubTopic() !== '',
+            'redirect_uri' => $redirectUri,
+            'redirect_uri_path_valid' => $redirectPathValid,
+            'config_warnings' => $warnings,
+        ];
     }
 
     public static function getPubSubTopic(): string
@@ -199,13 +257,14 @@ class GoogleEmailOAuthService
 
         $expiresIn = max(300, (int) ($data['expires_in'] ?? 3600));
         $expTs = time() + $expiresIn;
+        $buffer = EmailOAuthRenewalPolicy::getRefreshBufferSeconds();
 
         return [
             'access_token' => (string) $data['access_token'],
             'refresh_token' => !empty($data['refresh_token']) ? (string) $data['refresh_token'] : null,
             'expires_in' => $expiresIn,
             'token_expires_at' => gmdate('Y-m-d H:i:s', $expTs),
-            'refresh_after_at' => gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - 600)),
+            'refresh_after_at' => gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - $buffer)),
             'granted_scopes' => $grantedScopes,
             'id_token' => !empty($data['id_token']) ? (string) $data['id_token'] : null,
         ];
@@ -228,31 +287,124 @@ class GoogleEmailOAuthService
             return ['ok' => false, 'access_token' => null, 'token_expired' => true, 'error' => 'Missing encrypted Gmail refresh_token; reconnect required.'];
         }
 
-        // Mock token fast-path for isolated test suites
+        $buffer = EmailOAuthRenewalPolicy::getRefreshBufferSeconds($pdo);
+        $cooldownKey = EmailOAuthRenewalPolicy::oauthStateSettingKey('gmail', $integrationId);
+
+        // Enforce per-integration cooldown/permanent halt before acquiring locks or hitting Google
+        $cooldown = EmailOAuthRenewalPolicy::checkCooldown($pdo, $cooldownKey);
+        if (!empty($cooldown['blocked'])) {
+            $state = $cooldown['state'] ?? [];
+            $isPerm = !empty($cooldown['permanent']);
+            return [
+                'ok' => false,
+                'access_token' => null,
+                'token_expired' => $isPerm,
+                'permanent_failed' => $isPerm,
+                'cooldown_active' => true,
+                'retry_after' => (int) ($cooldown['retry_after'] ?? 0),
+                'retryable' => !$isPerm,
+                'error' => (string) ($state['last_error'] ?? ($isPerm ? 'Gmail OAuth credentials permanently invalid; reconnect required.' : 'Gmail OAuth refresh in temporary cooldown.')),
+            ];
+        }
+
+        // Mock token fast-path for isolated test suites without external HTTP transport
         if (self::$httpTransport === null && (str_starts_with($refreshToken, 'mock_') || str_starts_with($refreshToken, 'test_'))) {
             $newAccess = 'mock_gm_access_ref_' . bin2hex(random_bytes(4));
             $creds['access_token'] = $newAccess;
-            $expAt = gmdate('Y-m-d H:i:s', time() + 3600);
-            $refAt = gmdate('Y-m-d H:i:s', time() + 3000);
+            $expTs = time() + 3600;
+            $expAt = gmdate('Y-m-d H:i:s', $expTs);
+            $refAt = gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - $buffer));
             self::persistRefreshedCredentials($pdo, $integrationId, $orgId, $creds, $expAt, $refAt);
             return ['ok' => true, 'access_token' => $newAccess, 'token_expired' => false, 'error' => null];
         }
 
-        $lockKey = 'gm_refresh_' . $integrationId;
-        $gotLock = false;
-        try {
-            $gotLock = (bool) $pdo->query("SELECT GET_LOCK(" . $pdo->quote($lockKey) . ", 5)")->fetchColumn();
-        } catch (\Throwable) {
-            $gotLock = false;
+        $lockKey = EmailOAuthRenewalPolicy::oauthLockName('gmail', $integrationId);
+        $waitSec = self::$lockWaitSecondsOverride ?? EmailOAuthRenewalPolicy::DEFAULT_LOCK_WAIT_SECONDS;
+        $lockRes = EmailOAuthRenewalPolicy::acquireAdvisoryLock($pdo, $lockKey, $waitSec);
+
+        if (!$lockRes['acquired']) {
+            if ($lockRes['status'] === 'error') {
+                return [
+                    'ok' => false,
+                    'access_token' => null,
+                    'token_expired' => false,
+                    'retryable' => true,
+                    'lock_error' => true,
+                    'error' => 'Unable to acquire Gmail OAuth refresh lock cleanly.',
+                ];
+            }
+
+            // Lock timeout: safely reload DB state; never call Google while lock is unowned
+            try {
+                $fresh = ChannelIntegrationService::findForOrganization($pdo, $orgId, 'email_gmail', null, $integrationId);
+                if ($fresh) {
+                    $freshExp = trim((string) ($fresh['token_expires_at'] ?? ''));
+                    $freshAccess = trim((string) ($fresh['credentials_decrypted']['access_token'] ?? ''));
+                    $freshHealth = (string) ($fresh['health_status'] ?? '');
+                    $freshExpTs = EmailOAuthRenewalPolicy::parseUtc($freshExp);
+                    if ($freshHealth !== 'token_expired' && $freshAccess !== '' && $freshExpTs !== null && $freshExpTs > (time() + $buffer)) {
+                        return [
+                            'ok' => true,
+                            'access_token' => $freshAccess,
+                            'token_expired' => false,
+                            'reused_after_lock_timeout' => true,
+                            'error' => null,
+                        ];
+                    }
+                    return [
+                        'ok' => false,
+                        'access_token' => null,
+                        'token_expired' => ($freshHealth === 'token_expired'),
+                        'retryable' => ($freshHealth !== 'token_expired'),
+                        'lock_timeout' => true,
+                        'error' => 'Gmail OAuth refresh lock timeout while another refresh is in progress.',
+                    ];
+                }
+            } catch (\Throwable $reloadErr) {
+                return [
+                    'ok' => false,
+                    'access_token' => null,
+                    'token_expired' => false,
+                    'retryable' => true,
+                    'lock_timeout' => true,
+                    'error' => 'Gmail OAuth lock timeout and DB reload failed: ' . ChannelErrorSanitizer::sanitize($reloadErr->getMessage(), [$refreshToken], 200),
+                ];
+            }
+
+            return [
+                'ok' => false,
+                'access_token' => null,
+                'token_expired' => false,
+                'retryable' => true,
+                'lock_timeout' => true,
+                'error' => 'Gmail OAuth refresh lock timeout and integration unavailable.',
+            ];
         }
 
         try {
-            // Re-read inside lock in case a sibling worker just refreshed this token
+            // Re-check cooldown & token freshness inside lock in case a sibling just refreshed/failed
+            $cooldownInside = EmailOAuthRenewalPolicy::checkCooldown($pdo, $cooldownKey);
+            if (!empty($cooldownInside['blocked'])) {
+                $st = $cooldownInside['state'] ?? [];
+                $isPerm = !empty($cooldownInside['permanent']);
+                return [
+                    'ok' => false,
+                    'access_token' => null,
+                    'token_expired' => $isPerm,
+                    'permanent_failed' => $isPerm,
+                    'cooldown_active' => true,
+                    'retry_after' => (int) ($cooldownInside['retry_after'] ?? 0),
+                    'retryable' => !$isPerm,
+                    'error' => (string) ($st['last_error'] ?? 'Gmail OAuth refresh cooldown active.'),
+                ];
+            }
+
             $fresh = ChannelIntegrationService::findForOrganization($pdo, $orgId, 'email_gmail', null, $integrationId);
             if ($fresh) {
                 $freshExp = trim((string) ($fresh['token_expires_at'] ?? ''));
                 $freshAccess = trim((string) ($fresh['credentials_decrypted']['access_token'] ?? ''));
-                if (!$force && $freshExp !== '' && $freshAccess !== '' && strtotime($freshExp . ' UTC') > (time() + 180)) {
+                $freshExpTs = EmailOAuthRenewalPolicy::parseUtc($freshExp);
+                if (!$force && ($fresh['health_status'] ?? '') !== 'token_expired' && $freshExpTs !== null && $freshAccess !== '' && $freshExpTs > (time() + $buffer)) {
                     return ['ok' => true, 'access_token' => $freshAccess, 'token_expired' => false, 'error' => null];
                 }
                 $creds = is_array($fresh['credentials_decrypted'] ?? null) ? $fresh['credentials_decrypted'] : $creds;
@@ -284,29 +436,58 @@ class GoogleEmailOAuthService
                     $creds['refresh_token'] = (string) $data['refresh_token'];
                 }
                 $expiresIn = max(300, (int) ($data['expires_in'] ?? 3600));
-                $expAt = gmdate('Y-m-d H:i:s', time() + $expiresIn);
-                $refAt = gmdate('Y-m-d H:i:s', max(time() + 60, time() + $expiresIn - 600));
+                $expTs = time() + $expiresIn;
+                $expAt = gmdate('Y-m-d H:i:s', $expTs);
+                $refAt = gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - $buffer));
                 self::persistRefreshedCredentials($pdo, $integrationId, $orgId, $creds, $expAt, $refAt);
                 return ['ok' => true, 'access_token' => $newAccess, 'token_expired' => false, 'error' => null];
             }
 
-            $errCode = is_array($data) ? strtolower((string) ($data['error'] ?? '')) : '';
-            $errDesc = is_array($data) ? (string) ($data['error_description'] ?? ($data['error'] ?? 'Refresh failed')) : "HTTP {$res['code']}";
-            $isRevoked = in_array($errCode, ['invalid_grant', 'unauthorized_client'], true) || $res['code'] === 401;
+            $classified = EmailOAuthRenewalPolicy::classifyOAuthRefreshFailure(
+                (int) $res['code'],
+                is_array($data) ? $data : null,
+                (string) $res['body'],
+                is_array($res['headers'] ?? null) ? $res['headers'] : [],
+                [$clientSecret, $refreshToken]
+            );
+            $isRevoked = $classified['token_expired'];
+            $isPerm = $classified['permanent'];
+            $safeErr = $classified['sanitized_error'];
+
+            EmailOAuthRenewalPolicy::recordFailure(
+                $pdo,
+                $cooldownKey,
+                [
+                    'provider' => 'gmail',
+                    'integration_id' => $integrationId,
+                    'organization_id' => $orgId,
+                    'last_http_code' => (int) $res['code'],
+                    'category' => $classified['category'],
+                ],
+                $isPerm,
+                $classified['retry_after'],
+                EmailOAuthRenewalPolicy::OAUTH_MIN_COOLDOWN_SECONDS,
+                EmailOAuthRenewalPolicy::OAUTH_MAX_COOLDOWN_SECONDS,
+                $safeErr
+            );
+
             ChannelIntegrationService::markHealth(
                 $pdo,
                 $integrationId,
                 $isRevoked ? 'token_expired' : 'degraded',
-                'Gmail token refresh failed: ' . mb_substr($errDesc, 0, 240)
+                ChannelErrorSanitizer::sanitize('Gmail token refresh failed: ' . $safeErr, [$clientSecret, $refreshToken], 240)
             );
-            return ['ok' => false, 'access_token' => null, 'token_expired' => $isRevoked, 'error' => $errDesc];
+
+            return [
+                'ok' => false,
+                'access_token' => null,
+                'token_expired' => $isRevoked,
+                'permanent_failed' => $isPerm,
+                'retryable' => !$isPerm,
+                'error' => $safeErr,
+            ];
         } finally {
-            if ($gotLock) {
-                try {
-                    $pdo->query("SELECT RELEASE_LOCK(" . $pdo->quote($lockKey) . ")");
-                } catch (\Throwable) {
-                }
-            }
+            EmailOAuthRenewalPolicy::releaseAdvisoryLock($pdo, $lockKey);
         }
     }
 
@@ -318,11 +499,12 @@ class GoogleEmailOAuthService
         $creds = is_array($integration['credentials_decrypted'] ?? null) ? $integration['credentials_decrypted'] : [];
         $accessToken = trim((string) ($creds['access_token'] ?? ''));
         $expiresAt = trim((string) ($integration['token_expires_at'] ?? ''));
+        $buffer = EmailOAuthRenewalPolicy::getRefreshBufferSeconds($pdo);
 
         $needsRefresh = ($accessToken === '');
         if ($expiresAt !== '') {
-            $expTs = strtotime($expiresAt . ' UTC');
-            if ($expTs !== false && $expTs <= (time() + 120)) {
+            $expTs = EmailOAuthRenewalPolicy::parseUtc($expiresAt);
+            if ($expTs === null || $expTs <= (time() + $buffer)) {
                 $needsRefresh = true;
             }
         }
@@ -469,6 +651,7 @@ class GoogleEmailOAuthService
                  updated_at = UTC_TIMESTAMP()
              WHERE id = ? AND organization_id = ?'
         )->execute([$json, $expAt, $refAt, $integrationId, $orgId]);
+        EmailOAuthRenewalPolicy::deleteRuntimeState($pdo, EmailOAuthRenewalPolicy::oauthStateSettingKey('gmail', $integrationId));
     }
 
     private static function resolveGooglePublicKeyPem(string $kid): ?string

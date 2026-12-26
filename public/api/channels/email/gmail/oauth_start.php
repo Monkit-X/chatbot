@@ -60,6 +60,7 @@ try {
             'success' => false,
             'code' => 'GOOGLE_GMAIL_NOT_CONFIGURED',
             'error' => 'Google Gmail OAuth credentials are not configured in server environment.',
+            'missing_env_vars' => GoogleEmailOAuthService::getMissingRequiredEnvVars(),
         ]);
         exit;
     }

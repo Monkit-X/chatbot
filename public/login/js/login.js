@@ -18,6 +18,21 @@
     const cooldownSecondsSpan = document.getElementById('cooldownSeconds');
     const otpPrompt = document.getElementById('otpPrompt');
 
+    function clearDashboardNavigationCaches() {
+        try {
+            const toRemove = [];
+            for (let i = 0; i < window.sessionStorage.length; i++) {
+                const k = window.sessionStorage.key(i);
+                if (k && k.startsWith('monk_dash_')) toRemove.push(k);
+            }
+            toRemove.forEach((k) => window.sessionStorage.removeItem(k));
+            window.localStorage.setItem('monk_dash_cache_epoch', String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6));
+        } catch (_) {}
+    }
+
+    // Ensure entering login page clears any stale cached dashboard session/tenant state
+    clearDashboardNavigationCaches();
+
     let pendingVerificationEmail = '';
     let cooldownInterval = null;
 
@@ -154,6 +169,7 @@
                 throw new Error(data.error || 'Invalid email or password.');
             }
 
+            clearDashboardNavigationCaches();
             setStatus('Login successful. Redirecting...', 'success');
             window.location.href = getSafeRedirectUrl(data.redirect || '/');
         } catch (error) {
@@ -229,6 +245,7 @@
                 const data = await resp.json();
 
                 if (resp.ok && data.success) {
+                    clearDashboardNavigationCaches();
                     setStatus('Email verified successfully! Redirecting...', 'success');
                     setTimeout(() => {
                         window.location.href = getSafeRedirectUrl(data.redirect || '/');

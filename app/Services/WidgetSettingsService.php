@@ -201,6 +201,13 @@ class WidgetSettingsService
             'whatsapp_enabled' => (bool) ($raw['whatsapp_enabled'] ?? false),
             'whatsapp_number' => $whatsappClean,
             'callback_enabled' => (bool) ($raw['callback_enabled'] ?? false),
+            'handover_enabled' => (bool) ($raw['handover_enabled'] ?? false),
+            'handover_button_label' => (static function ($val): string {
+                $clean = trim(strip_tags((string) $val));
+                $clean = preg_replace('/[\x00-\x1F\x7F]+/u', '', $clean) ?? $clean;
+                $clean = mb_substr(trim($clean), 0, 40);
+                return $clean !== '' ? $clean : 'Request Human Agent';
+            })($raw['handover_button_label'] ?? 'Request Human Agent'),
             'feedback_enabled' => array_key_exists('feedback_enabled', $raw) ? (bool) $raw['feedback_enabled'] : true,
             'preview_website_url' => self::sanitizeUrl((string) ($raw['preview_website_url'] ?? '')),
             'custom_css_enabled' => (bool) ($raw['custom_css_enabled'] ?? false),

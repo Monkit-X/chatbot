@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Services\Channels\ChannelErrorSanitizer;
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -97,10 +98,10 @@ try {
         exit;
     }
 
-    // Auto-mark conversation as read when opened by an agent unless explicitly skipped
+    // Auto-mark conversation as read only when caller holds conversations.manage permission (Viewers remain strictly read-only)
     $skipMarkRead = isset($_GET['skip_mark_read']) && $_GET['skip_mark_read'] === '1';
-    if (!$skipMarkRead && (int)($conversation['is_read'] ?? 1) === 0) {
-        $markReadStmt = $pdo->prepare('UPDATE conversations SET is_read = 1 WHERE id = ?');
+    if (!$skipMarkRead && SaaSAuth::hasPermission('conversations.manage') && (int)($conversation['is_read'] ?? 1) === 0) {
+        $markReadStmt = $pdo->prepare('UPDATE conversations SET is_read = 1 WHERE id = ? AND deleted_at IS NULL');
         $markReadStmt->execute([$conversationId]);
         $conversation['is_read'] = 1;
     }
@@ -203,6 +204,9 @@ try {
             m.token_count,
             m.author_user_id,
             m.is_human,
+            m.delivery_status,
+            m.delivery_error,
+            m.external_message_id,
             u.name AS author_name,
             m.created_at
          FROM messages m
@@ -222,6 +226,15 @@ try {
         if ($message['token_count'] !== null) {
             $message['token_count'] = (int)$message['token_count'];
         }
+        $message['is_human'] = (bool)(int)($message['is_human'] ?? 0);
+        $message['delivery_status'] = trim((string)($message['delivery_status'] ?? 'sent')) ?: 'sent';
+        $rawDeliveryErr = $message['delivery_error'] ?? null;
+        $message['delivery_error'] = ($rawDeliveryErr !== null && trim((string)$rawDeliveryErr) !== '')
+            ? ChannelErrorSanitizer::sanitize((string)$rawDeliveryErr, [], 500)
+            : null;
+        $message['external_message_id'] = !empty($message['external_message_id'])
+            ? (string)$message['external_message_id']
+            : null;
     }
     unset($message);
 
@@ -235,9 +248,10 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Conversation messages error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to load conversation messages.'
     ]);
 }

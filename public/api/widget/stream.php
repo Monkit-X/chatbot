@@ -70,13 +70,17 @@ try {
         }
 
         // Check conversation status
-        $cStmt = $pdo->prepare('SELECT id, status FROM conversations WHERE bot_id = ? AND session_id = ? LIMIT 1');
+        $cStmt = $pdo->prepare('SELECT id, status, (assigned_user_id IS NOT NULL) AS has_assignee FROM conversations WHERE bot_id = ? AND session_id = ? AND deleted_at IS NULL LIMIT 1');
         $cStmt->execute([$botId, $sessionId]);
         $convo = $cStmt->fetch(PDO::FETCH_ASSOC);
 
         if ($convo) {
             $conversationId = (int) $convo['id'];
             $currentStatus = (string) $convo['status'];
+            $agentConnected = ($currentStatus === 'human') && ((int) ($convo['has_assignee'] ?? 0) === 1);
+            $handoverState = $currentStatus === 'human'
+                ? ($agentConnected ? 'agent_connected' : 'waiting_for_agent')
+                : ($currentStatus === 'resolved' ? 'resolved' : 'ai');
 
             // Fetch new messages since lastId
             $mStmt = $pdo->prepare(
@@ -98,23 +102,36 @@ try {
                         'role' => $msg['role'],
                         'content' => $msg['content'],
                         'is_human' => (bool) $msg['is_human'],
-                        'author_name' => $msg['author_name'] ?: 'Agent',
+                        'author_name' => (!empty($msg['author_name']) && !str_contains((string) $msg['author_name'], '@')) ? $msg['author_name'] : 'Support Agent',
                         'created_at' => $msg['created_at'],
-                        'status' => $currentStatus
+                        'status' => $currentStatus,
+                        'handover_state' => $handoverState,
+                        'agent_connected' => $agentConnected
                     ]);
                 }
             } else {
                 // Heartbeat
-                sendSseEvent('ping', ['timestamp' => time(), 'status' => $currentStatus]);
+                sendSseEvent('ping', [
+                    'timestamp' => time(),
+                    'status' => $currentStatus,
+                    'handover_state' => $handoverState,
+                    'agent_connected' => $agentConnected
+                ]);
             }
         } else {
-            sendSseEvent('ping', ['timestamp' => time(), 'status' => 'open']);
+            sendSseEvent('ping', [
+                'timestamp' => time(),
+                'status' => 'open',
+                'handover_state' => 'ai',
+                'agent_connected' => false
+            ]);
         }
 
         sleep(1);
     }
 
 } catch (Throwable $e) {
-    sendSseEvent('error', ['error' => $e->getMessage()]);
+    error_log('Widget stream error: ' . $e->getMessage());
+    sendSseEvent('error', ['error' => 'Stream interrupted.']);
 }
 

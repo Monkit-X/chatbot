@@ -70,7 +70,7 @@ try {
         SELECT m.id, m.conversation_id
         FROM messages m
         INNER JOIN conversations c ON c.id = m.conversation_id
-        WHERE m.id = ? AND c.bot_id = ? AND c.session_id = ? AND m.role = "assistant"
+        WHERE m.id = ? AND c.bot_id = ? AND c.session_id = ? AND c.deleted_at IS NULL AND m.role = "assistant"
         LIMIT 1
     ');
     $stmtMsg->execute([$messageId, $botId, $sessionId]);
@@ -99,7 +99,7 @@ try {
     $stmtNeg->execute([$conversationId]);
     $negCount = (int) ($stmtNeg->fetchColumn() ?: 0);
 
-    $pdo->prepare('UPDATE conversations SET has_negative_feedback = ?, negative_feedback_count = ? WHERE id = ?')
+    $pdo->prepare('UPDATE conversations SET has_negative_feedback = ?, negative_feedback_count = ? WHERE id = ? AND deleted_at IS NULL')
         ->execute([$negCount > 0 ? 1 : 0, $negCount, $conversationId]);
 
     $pdo->commit();

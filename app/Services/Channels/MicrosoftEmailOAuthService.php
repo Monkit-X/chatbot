@@ -31,9 +31,13 @@ class MicrosoftEmailOAuthService
 
     public const LOGIN_BASE = 'https://login.microsoftonline.com';
     public const GRAPH_API_BASE = 'https://graph.microsoft.com/v1.0';
+    public const EXPECTED_CALLBACK_PATH = '/api/channels/email/microsoft/oauth_callback.php';
 
     /** @var callable|null */
     private static $httpTransport = null;
+
+    /** @var int|null Optional test override for advisory GET_LOCK timeout seconds */
+    private static ?int $lockWaitSecondsOverride = null;
 
     /**
      * Inject a mock HTTP transport for automated tests:
@@ -47,6 +51,14 @@ class MicrosoftEmailOAuthService
     public static function isMockTransportActive(): bool
     {
         return self::$httpTransport !== null;
+    }
+
+    /**
+     * @internal Used by automated concurrency tests to avoid slow lock timeouts.
+     */
+    public static function setLockWaitSeconds(?int $seconds): void
+    {
+        self::$lockWaitSecondsOverride = $seconds === null ? null : max(0, min(30, $seconds));
     }
 
     public static function getTenantMode(): string
@@ -78,6 +90,56 @@ class MicrosoftEmailOAuthService
     public static function isConfigured(): bool
     {
         return self::getClientId() !== '' && self::getClientSecret() !== '';
+    }
+
+    /**
+     * Return required server environment variable names currently empty or missing (never returns values).
+     *
+     * @return string[]
+     */
+    public static function getMissingRequiredEnvVars(): array
+    {
+        $missing = [];
+        if (self::getClientId() === '') {
+            $missing[] = 'MS_GRAPH_CLIENT_ID';
+        }
+        if (self::getClientSecret() === '') {
+            $missing[] = 'MS_GRAPH_CLIENT_SECRET';
+        }
+        return $missing;
+    }
+
+    /**
+     * Return non-secret server configuration diagnostics for status APIs and admin troubleshooting.
+     *
+     * @return array{oauth_configured:bool,missing_env_vars:string[],tenant_mode:string,redirect_uri:string,redirect_uri_path_valid:bool,webhook_url:string,https_webhook_ready:bool,config_warnings:string[]}
+     */
+    public static function getConfigurationDiagnostics(?string $requestHost = null, bool $isHttps = true): array
+    {
+        $missing = self::getMissingRequiredEnvVars();
+        $redirectUri = self::resolveRedirectUri($requestHost, $isHttps);
+        $webhookUrl = self::resolveWebhookUrl($requestHost, $isHttps);
+        $explicitRedirect = trim((string) Config::get('MS_GRAPH_REDIRECT_URI', ''));
+        $redirectPath = (string) (parse_url($redirectUri, PHP_URL_PATH) ?? '');
+        $redirectPathValid = $redirectUri !== '' && str_ends_with($redirectPath, self::EXPECTED_CALLBACK_PATH);
+        $httpsWebhookReady = str_starts_with(strtolower($webhookUrl), 'https://');
+
+        $warnings = [];
+        if ($explicitRedirect !== '' && !$redirectPathValid) {
+            $warnings[] = 'MS_GRAPH_REDIRECT_URI points to "' . ($redirectPath !== '' ? $redirectPath : $explicitRedirect)
+                . '", expected callback path "' . self::EXPECTED_CALLBACK_PATH . '".';
+        }
+
+        return [
+            'oauth_configured' => count($missing) === 0,
+            'missing_env_vars' => $missing,
+            'tenant_mode' => self::getTenantMode(),
+            'redirect_uri' => $redirectUri,
+            'redirect_uri_path_valid' => $redirectPathValid,
+            'webhook_url' => $webhookUrl,
+            'https_webhook_ready' => $httpsWebhookReady,
+            'config_warnings' => $warnings,
+        ];
     }
 
     public static function resolveRedirectUri(?string $requestHost = null, bool $isHttps = true): string
@@ -247,6 +309,7 @@ class MicrosoftEmailOAuthService
 
         $expiresIn = max(300, (int) ($data['expires_in'] ?? 3600));
         $expTs = time() + $expiresIn;
+        $buffer = EmailOAuthRenewalPolicy::getRefreshBufferSeconds();
         $idToken = !empty($data['id_token']) ? (string) $data['id_token'] : null;
         $idClaims = $idToken ? self::decodeUnverifiedJwtClaims($idToken) : [];
 
@@ -255,7 +318,7 @@ class MicrosoftEmailOAuthService
             'refresh_token' => !empty($data['refresh_token']) ? (string) $data['refresh_token'] : null,
             'expires_in' => $expiresIn,
             'token_expires_at' => gmdate('Y-m-d H:i:s', $expTs),
-            'refresh_after_at' => gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - 600)),
+            'refresh_after_at' => gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - $buffer)),
             'granted_scopes' => $grantedScopes,
             'id_token' => $idToken,
             'tid' => !empty($idClaims['tid']) ? (string) $idClaims['tid'] : null,
@@ -280,30 +343,123 @@ class MicrosoftEmailOAuthService
             return ['ok' => false, 'access_token' => null, 'token_expired' => true, 'error' => 'Missing encrypted Microsoft refresh_token; reconnect required.'];
         }
 
+        $buffer = EmailOAuthRenewalPolicy::getRefreshBufferSeconds($pdo);
+        $cooldownKey = EmailOAuthRenewalPolicy::oauthStateSettingKey('microsoft', $integrationId);
+
+        // Enforce per-integration cooldown/permanent halt before acquiring lock or hitting Entra ID
+        $cooldown = EmailOAuthRenewalPolicy::checkCooldown($pdo, $cooldownKey);
+        if (!empty($cooldown['blocked'])) {
+            $state = $cooldown['state'] ?? [];
+            $isPerm = !empty($cooldown['permanent']);
+            return [
+                'ok' => false,
+                'access_token' => null,
+                'token_expired' => $isPerm,
+                'permanent_failed' => $isPerm,
+                'cooldown_active' => true,
+                'retry_after' => (int) ($cooldown['retry_after'] ?? 0),
+                'retryable' => !$isPerm,
+                'error' => (string) ($state['last_error'] ?? ($isPerm ? 'Microsoft OAuth credentials permanently invalid; reconnect required.' : 'Microsoft OAuth refresh in temporary cooldown.')),
+            ];
+        }
+
         // Mock token fast-path for automated tests without external transport override
         if (self::$httpTransport === null && (str_starts_with($refreshToken, 'mock_') || str_starts_with($refreshToken, 'test_'))) {
             $newAccess = 'mock_ms_access_ref_' . bin2hex(random_bytes(4));
             $creds['access_token'] = $newAccess;
-            $expAt = gmdate('Y-m-d H:i:s', time() + 3600);
-            $refAt = gmdate('Y-m-d H:i:s', time() + 3000);
+            $expTs = time() + 3600;
+            $expAt = gmdate('Y-m-d H:i:s', $expTs);
+            $refAt = gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - $buffer));
             self::persistRefreshedCredentials($pdo, $integrationId, $orgId, $creds, $expAt, $refAt);
             return ['ok' => true, 'access_token' => $newAccess, 'token_expired' => false, 'error' => null];
         }
 
-        $lockKey = 'ms_refresh_' . $integrationId;
-        $gotLock = false;
-        try {
-            $gotLock = (bool) $pdo->query('SELECT GET_LOCK(' . $pdo->quote($lockKey) . ', 5)')->fetchColumn();
-        } catch (\Throwable) {
-            $gotLock = false;
+        $lockKey = EmailOAuthRenewalPolicy::oauthLockName('microsoft', $integrationId);
+        $waitSec = self::$lockWaitSecondsOverride ?? EmailOAuthRenewalPolicy::DEFAULT_LOCK_WAIT_SECONDS;
+        $lockRes = EmailOAuthRenewalPolicy::acquireAdvisoryLock($pdo, $lockKey, $waitSec);
+
+        if (!$lockRes['acquired']) {
+            if ($lockRes['status'] === 'error') {
+                return [
+                    'ok' => false,
+                    'access_token' => null,
+                    'token_expired' => false,
+                    'retryable' => true,
+                    'lock_error' => true,
+                    'error' => 'Unable to acquire Microsoft OAuth refresh lock cleanly.',
+                ];
+            }
+
+            // Lock timeout: reload DB state cleanly; never call Entra ID without lock ownership
+            try {
+                $fresh = ChannelIntegrationService::findForOrganization($pdo, $orgId, 'email_microsoft', null, $integrationId);
+                if ($fresh) {
+                    $freshExp = trim((string) ($fresh['token_expires_at'] ?? ''));
+                    $freshAccess = trim((string) ($fresh['credentials_decrypted']['access_token'] ?? ''));
+                    $freshHealth = (string) ($fresh['health_status'] ?? '');
+                    $freshExpTs = EmailOAuthRenewalPolicy::parseUtc($freshExp);
+                    if ($freshHealth !== 'token_expired' && $freshAccess !== '' && $freshExpTs !== null && $freshExpTs > (time() + $buffer)) {
+                        return [
+                            'ok' => true,
+                            'access_token' => $freshAccess,
+                            'token_expired' => false,
+                            'reused_after_lock_timeout' => true,
+                            'error' => null,
+                        ];
+                    }
+                    return [
+                        'ok' => false,
+                        'access_token' => null,
+                        'token_expired' => ($freshHealth === 'token_expired'),
+                        'retryable' => ($freshHealth !== 'token_expired'),
+                        'lock_timeout' => true,
+                        'error' => 'Microsoft OAuth refresh lock timeout while another refresh is in progress.',
+                    ];
+                }
+            } catch (\Throwable $reloadErr) {
+                return [
+                    'ok' => false,
+                    'access_token' => null,
+                    'token_expired' => false,
+                    'retryable' => true,
+                    'lock_timeout' => true,
+                    'error' => 'Microsoft OAuth lock timeout and DB reload failed: ' . ChannelErrorSanitizer::sanitize($reloadErr->getMessage(), [$refreshToken], 200),
+                ];
+            }
+
+            return [
+                'ok' => false,
+                'access_token' => null,
+                'token_expired' => false,
+                'retryable' => true,
+                'lock_timeout' => true,
+                'error' => 'Microsoft OAuth refresh lock timeout and integration unavailable.',
+            ];
         }
 
         try {
+            $cooldownInside = EmailOAuthRenewalPolicy::checkCooldown($pdo, $cooldownKey);
+            if (!empty($cooldownInside['blocked'])) {
+                $st = $cooldownInside['state'] ?? [];
+                $isPerm = !empty($cooldownInside['permanent']);
+                return [
+                    'ok' => false,
+                    'access_token' => null,
+                    'token_expired' => $isPerm,
+                    'permanent_failed' => $isPerm,
+                    'cooldown_active' => true,
+                    'retry_after' => (int) ($cooldownInside['retry_after'] ?? 0),
+                    'retryable' => !$isPerm,
+                    'error' => (string) ($st['last_error'] ?? 'Microsoft OAuth refresh cooldown active.'),
+                ];
+            }
+
             $fresh = ChannelIntegrationService::findForOrganization($pdo, $orgId, 'email_microsoft', null, $integrationId);
             if ($fresh) {
                 $freshExp = trim((string) ($fresh['token_expires_at'] ?? ''));
                 $freshAccess = trim((string) ($fresh['credentials_decrypted']['access_token'] ?? ''));
-                if (!$force && $freshExp !== '' && $freshAccess !== '' && strtotime($freshExp . ' UTC') > (time() + 180)) {
+                $freshExpTs = EmailOAuthRenewalPolicy::parseUtc($freshExp);
+                if (!$force && ($fresh['health_status'] ?? '') !== 'token_expired' && $freshExpTs !== null && $freshAccess !== '' && $freshExpTs > (time() + $buffer)) {
                     return ['ok' => true, 'access_token' => $freshAccess, 'token_expired' => false, 'error' => null];
                 }
                 $creds = is_array($fresh['credentials_decrypted'] ?? null) ? $fresh['credentials_decrypted'] : $creds;
@@ -338,39 +494,62 @@ class MicrosoftEmailOAuthService
                     $creds['refresh_token'] = (string) $data['refresh_token'];
                 }
                 $expiresIn = max(300, (int) ($data['expires_in'] ?? 3600));
-                $expAt = gmdate('Y-m-d H:i:s', time() + $expiresIn);
-                $refAt = gmdate('Y-m-d H:i:s', max(time() + 60, time() + $expiresIn - 600));
+                $expTs = time() + $expiresIn;
+                $expAt = gmdate('Y-m-d H:i:s', $expTs);
+                $refAt = gmdate('Y-m-d H:i:s', max(time() + 60, $expTs - $buffer));
                 self::persistRefreshedCredentials($pdo, $integrationId, $orgId, $creds, $expAt, $refAt);
                 return ['ok' => true, 'access_token' => $newAccess, 'token_expired' => false, 'error' => null];
             }
 
-            $errCode = is_array($data) ? strtolower((string) ($data['error'] ?? '')) : '';
-            $errDesc = is_array($data) ? (string) ($data['error_description'] ?? ($data['error'] ?? 'Refresh failed')) : "HTTP {$res['code']}";
-            $isRevoked = in_array($errCode, ['invalid_grant', 'interaction_required', 'consent_required', 'unauthorized_client'], true)
-                || $res['code'] === 401
-                || str_contains($errDesc, 'AADSTS50173')
-                || str_contains($errDesc, 'AADSTS70008')
-                || str_contains($errDesc, 'AADSTS65001');
+            $classified = EmailOAuthRenewalPolicy::classifyOAuthRefreshFailure(
+                (int) $res['code'],
+                is_array($data) ? $data : null,
+                (string) $res['body'],
+                is_array($res['headers'] ?? null) ? $res['headers'] : [],
+                [$clientSecret, $refreshToken]
+            );
+            $isRevoked = $classified['token_expired'];
+            $isPerm = $classified['permanent'];
+            $safeErr = $classified['sanitized_error'];
+
+            EmailOAuthRenewalPolicy::recordFailure(
+                $pdo,
+                $cooldownKey,
+                [
+                    'provider' => 'microsoft',
+                    'integration_id' => $integrationId,
+                    'organization_id' => $orgId,
+                    'last_http_code' => (int) $res['code'],
+                    'category' => $classified['category'],
+                ],
+                $isPerm,
+                $classified['retry_after'],
+                EmailOAuthRenewalPolicy::OAUTH_MIN_COOLDOWN_SECONDS,
+                EmailOAuthRenewalPolicy::OAUTH_MAX_COOLDOWN_SECONDS,
+                $safeErr
+            );
 
             ChannelIntegrationService::markHealth(
                 $pdo,
                 $integrationId,
                 $isRevoked ? 'token_expired' : 'degraded',
-                'Microsoft token refresh failed: ' . mb_substr($errDesc, 0, 240)
+                ChannelErrorSanitizer::sanitize('Microsoft token refresh failed: ' . $safeErr, [$clientSecret, $refreshToken], 240)
             );
-            return ['ok' => false, 'access_token' => null, 'token_expired' => $isRevoked, 'error' => $errDesc];
+            return [
+                'ok' => false,
+                'access_token' => null,
+                'token_expired' => $isRevoked,
+                'permanent_failed' => $isPerm,
+                'retryable' => !$isPerm,
+                'error' => $safeErr,
+            ];
         } finally {
-            if ($gotLock) {
-                try {
-                    $pdo->query('SELECT RELEASE_LOCK(' . $pdo->quote($lockKey) . ')');
-                } catch (\Throwable) {
-                }
-            }
+            EmailOAuthRenewalPolicy::releaseAdvisoryLock($pdo, $lockKey);
         }
     }
 
     /**
-     * Return a valid decrypted Microsoft access token, refreshing automatically when within 3 minutes of expiry.
+     * Return a valid decrypted Microsoft access token, refreshing automatically using shared OAUTH_REFRESH_BUFFER_SECONDS.
      *
      * @param array<string, mixed> $integration
      */
@@ -379,7 +558,14 @@ class MicrosoftEmailOAuthService
         $creds = is_array($integration['credentials_decrypted'] ?? null) ? $integration['credentials_decrypted'] : [];
         $access = trim((string) ($creds['access_token'] ?? ''));
         $expiresAt = trim((string) ($integration['token_expires_at'] ?? ''));
-        $needsRefresh = $access === '' || ($expiresAt !== '' && strtotime($expiresAt . ' UTC') <= (time() + 180));
+        $buffer = EmailOAuthRenewalPolicy::getRefreshBufferSeconds($pdo);
+        $needsRefresh = $access === '';
+        if (!$needsRefresh && $expiresAt !== '') {
+            $expTs = EmailOAuthRenewalPolicy::parseUtc($expiresAt);
+            if ($expTs === null || $expTs <= (time() + $buffer)) {
+                $needsRefresh = true;
+            }
+        }
 
         if ($needsRefresh) {
             $ref = self::refreshAccessToken($pdo, $integration);
@@ -552,6 +738,7 @@ class MicrosoftEmailOAuthService
             $integrationId,
             $orgId,
         ]);
+        EmailOAuthRenewalPolicy::deleteRuntimeState($pdo, EmailOAuthRenewalPolicy::oauthStateSettingKey('microsoft', $integrationId));
     }
 
     /**

@@ -15,8 +15,15 @@ try {
 
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+    $parsedJsonInput = null;
     if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
-        SaaSAuth::requireCsrfToken();
+        $rawBody = file_get_contents('php://input');
+        $decoded = is_string($rawBody) && $rawBody !== '' ? json_decode($rawBody, true) : null;
+        $parsedJsonInput = is_array($decoded) ? $decoded : null;
+        $csrfToken = is_array($decoded)
+            ? ($decoded['_csrf_token'] ?? ($decoded['csrf_token'] ?? null))
+            : ($_POST['_csrf_token'] ?? ($_POST['csrf_token'] ?? null));
+        SaaSAuth::requireCsrfToken($csrfToken);
     }
 
     $pdo = Database::getConnection();
@@ -131,11 +138,7 @@ try {
      */
     if ($method === 'POST') {
 
-        $input =
-            json_decode(
-                file_get_contents('php://input'),
-                true
-            );
+        $input = $parsedJsonInput;
 
         if (!is_array($input)) {
             http_response_code(400);
@@ -298,11 +301,11 @@ try {
     ]);
 
 } catch (Throwable $e) {
-
+    error_log('Conversation notes error: ' . $e->getMessage());
     http_response_code(500);
 
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to process conversation notes.'
     ]);
 }

@@ -10,6 +10,7 @@ use App\Security\CryptoService;
 use App\Security\RateLimiter;
 use App\Services\Channels\Adapters\MessengerAdapter;
 use App\Services\Channels\ChannelIntegrationService;
+use App\Services\Channels\ChannelPipelineService;
 use App\Services\Channels\ChannelQueueService;
 use App\Services\Channels\ChannelWebhookEventService;
 use App\Services\Channels\MetaOAuthService;
@@ -117,6 +118,44 @@ if ($method === 'POST') {
         http_response_code(403);
         echo json_encode(['success' => false, 'error' => 'Invalid webhook signature']);
         exit;
+    }
+
+    // Process Messenger delivery confirmation events strictly under verified Page tenant
+    $deliveryConfirmations = MessengerAdapter::parseDeliveryConfirmations($payload);
+    if (!empty($deliveryConfirmations)) {
+        $pageCache = $firstPageId !== '' && $integration ? [$firstPageId => $integration] : [];
+        $updatedDelivered = 0;
+        foreach ($deliveryConfirmations as $conf) {
+            $pId = $conf['page_id'];
+            if (!array_key_exists($pId, $pageCache)) {
+                $pageCache[$pId] = ChannelIntegrationService::findActiveByExternalAccount($pdo, 'messenger', $pId);
+            }
+            $acct = $pageCache[$pId];
+            if (!$acct) {
+                continue;
+            }
+            foreach ($conf['mids'] as $mid) {
+                if (ChannelPipelineService::recordExternalDeliveryStatus(
+                    $pdo,
+                    (int) $acct['organization_id'],
+                    'messenger',
+                    $mid,
+                    'delivered',
+                    null
+                )) {
+                    $updatedDelivered++;
+                }
+            }
+        }
+        if (empty($parsedEvents)) {
+            http_response_code(200);
+            echo json_encode([
+                'success' => true,
+                'status' => 'delivery_confirmed',
+                'updated' => $updatedDelivered,
+            ]);
+            exit;
+        }
     }
 
     if (empty($parsedEvents)) {

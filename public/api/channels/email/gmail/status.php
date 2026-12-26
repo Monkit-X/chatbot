@@ -42,15 +42,20 @@ try {
             $integration ? (int) $integration['id'] : null
         );
 
+        $diag = GoogleEmailOAuthService::getConfigurationDiagnostics($host, $isHttps);
+
         if (!$integration) {
             echo json_encode([
                 'success' => true,
                 'configured' => false,
                 'status' => 'setup_required',
                 'oauth_connected' => false,
-                'google_oauth_configured' => GoogleEmailOAuthService::isConfigured(),
-                'pubsub_topic_configured' => GoogleEmailOAuthService::getPubSubTopic() !== '',
+                'google_oauth_configured' => $diag['oauth_configured'],
+                'missing_env_vars' => $diag['missing_env_vars'],
+                'pubsub_topic_configured' => $diag['pubsub_topic_configured'],
                 'redirect_uri' => $redirectUri,
+                'redirect_uri_valid' => $diag['redirect_uri_path_valid'],
+                'config_warnings' => $diag['config_warnings'],
                 'webhook_url' => $webhookUrl,
                 'entitlement' => $entitlement,
             ]);
@@ -91,9 +96,12 @@ try {
             'has_token' => $accessToken !== '',
             'has_refresh_token' => $refreshToken !== '',
             'token_preview' => $accessToken !== '' ? CryptoService::maskSecret($accessToken, 6, 4) : null,
-            'google_oauth_configured' => GoogleEmailOAuthService::isConfigured(),
-            'pubsub_topic_configured' => GoogleEmailOAuthService::getPubSubTopic() !== '',
+            'google_oauth_configured' => $diag['oauth_configured'],
+            'missing_env_vars' => $diag['missing_env_vars'],
+            'pubsub_topic_configured' => $diag['pubsub_topic_configured'],
             'redirect_uri' => $redirectUri,
+            'redirect_uri_valid' => $diag['redirect_uri_path_valid'],
+            'config_warnings' => $diag['config_warnings'],
             'webhook_url' => $webhookUrl,
             'entitlement' => $entitlement,
         ]);
@@ -128,6 +136,7 @@ try {
             ->execute([$integrationId, $organizationId]);
         $pdo->prepare('DELETE FROM channel_integrations WHERE id = ? AND organization_id = ?')
             ->execute([$integrationId, $organizationId]);
+        \App\Services\Channels\EmailOAuthRenewalPolicy::clearStatesForIntegration($pdo, 'gmail', $integrationId, $mailbox ? (int) $mailbox['id'] : null);
 
         echo json_encode(['success' => true, 'message' => 'Gmail mailbox disconnected.', 'disconnected' => true]);
         exit;

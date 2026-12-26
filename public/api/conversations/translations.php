@@ -15,6 +15,12 @@ try {
     SaaSAuth::requireOperationalSubscription();
     SaaSAuth::requirePermission('conversations.view');
 
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
+
     $conversationId = isset($_GET['conversation_id']) ? (int) $_GET['conversation_id'] : 0;
     if ($conversationId <= 0) {
         http_response_code(400);
@@ -29,7 +35,7 @@ try {
     $cStmt = $pdo->prepare(
         'SELECT c.id FROM conversations c
          JOIN bots b ON b.id = c.bot_id
-         WHERE c.id = ? AND b.organization_id = ?
+         WHERE c.id = ? AND b.organization_id = ? AND c.deleted_at IS NULL
          LIMIT 1'
     );
     $cStmt->execute([$conversationId, $organizationId]);
@@ -56,10 +62,11 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Conversation translations fetch error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to load translations.'
     ]);
 }
 

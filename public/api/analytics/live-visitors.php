@@ -152,6 +152,7 @@ try {
          FROM conversations c 
          JOIN bots b ON b.id = c.bot_id 
          WHERE b.organization_id = :org_id 
+           AND c.deleted_at IS NULL
            AND c.status IN ('open', 'human')
            {$botFilterB}"
     );
@@ -164,6 +165,7 @@ try {
          FROM conversations c 
          JOIN bots b ON b.id = c.bot_id 
          WHERE b.organization_id = :org_id 
+           AND c.deleted_at IS NULL
            AND c.created_at >= :today_start AND c.created_at <= :today_end
            {$botFilterB}"
     );
@@ -179,6 +181,7 @@ try {
          FROM conversations c 
          JOIN bots b ON b.id = c.bot_id 
          WHERE b.organization_id = :org_id 
+           AND c.deleted_at IS NULL
            AND c.created_at >= :range_start AND c.created_at <= :range_end
            {$botFilterB}"
     );
@@ -237,7 +240,7 @@ try {
                 (vs.last_seen_at >= NOW() - INTERVAL {$inactivitySeconds} SECOND) as is_active
              FROM visitor_sessions vs
              JOIN bots b ON b.id = vs.bot_id
-             LEFT JOIN conversations c ON c.bot_id = vs.bot_id AND c.session_id = vs.session_id
+             LEFT JOIN conversations c ON c.bot_id = vs.bot_id AND c.session_id = vs.session_id AND c.deleted_at IS NULL
              WHERE vs.organization_id = :org_id
                {$botFilterB}
              ORDER BY vs.last_seen_at DESC

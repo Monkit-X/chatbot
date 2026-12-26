@@ -6,18 +6,77 @@
 (() => {
     'use strict';
 
+    if (window.__monkChannelsBooted) {
+        return;
+    }
+    window.__monkChannelsBooted = true;
+
+    const CHANNELS_OVERVIEW_TTL_MS = 60000;
+
     // Application state
     let activeTab = 'overview';
     let channelsData = null;
+    let channelsDirty = false;
     let currentWidgetData = null;
+    let widgetDirty = false;
+    let agentsListCache = null;
+    let configsListDirty = true;
     let isPreviewOpen = true;
+
+    let overviewReqSeq = 0;
+    let widgetReqSeq = 0;
+    let modalReqSeq = 0;
+    let overviewAbort = null;
+    let widgetAbort = null;
+    let modalAbort = null;
+    let widgetInFlightPromise = null;
+    let widgetInFlightBotId = null;
+
+    window.addEventListener('pagehide', () => {
+        if (overviewAbort) overviewAbort.abort();
+        if (widgetAbort) widgetAbort.abort();
+        if (modalAbort) modalAbort.abort();
+    });
+
+    async function getChannelsScopeKey() {
+        try {
+            if (typeof window.__getSaasSession === 'function') {
+                const sess = await window.__getSaasSession();
+                if (window.__saasCache && typeof window.__saasCache.getScopeKey === 'function') {
+                    const cachedScope = window.__saasCache.getScopeKey();
+                    if (cachedScope) return cachedScope;
+                }
+                if (sess && sess.user) {
+                    const uid = Number(sess.user.id || 0);
+                    const oid = Number((sess.organization && sess.organization.id) || 0);
+                    const rid = Number((sess.role && sess.role.id) || 0);
+                    return `${uid}:${oid}:${rid}`;
+                }
+            }
+        } catch (_) {}
+        return '';
+    }
+
+    function invalidateChannelsCaches(opts = {}) {
+        channelsDirty = true;
+        configsListDirty = true;
+        if (opts.widget) widgetDirty = true;
+        if (opts.agents) agentsListCache = null;
+        if (window.__saasCache && window.__saasCache.KEYS) {
+            window.__saasCache.invalidateKey(window.__saasCache.KEYS.CHANNELS);
+        }
+    }
 
     document.addEventListener('DOMContentLoaded', () => {
         initTabs();
         initWidgetFormEvents();
         initFormEvents();
         initModals();
-        loadChannelsOverview().then(() => {
+        const hasOAuthReturn = hasOAuthRedirectQueryParams();
+        if (hasOAuthReturn) {
+            invalidateChannelsCaches({ agents: true });
+        }
+        loadChannelsOverview({ forceRefresh: hasOAuthReturn }).then(() => {
             handleMetaOAuthRedirectParams();
         });
     });
@@ -58,7 +117,9 @@
             if (overviewSection) overviewSection.hidden = false;
             if (widgetSection) widgetSection.hidden = true;
             if (formsSection) formsSection.hidden = true;
-            loadChannelsOverview();
+            if (!channelsData || channelsDirty) {
+                loadChannelsOverview({ forceRefresh: channelsDirty });
+            }
         } else if (tab === 'widget') {
             tabWidgetBtn?.classList.add('active');
             tabOverviewBtn?.classList.remove('active');
@@ -66,7 +127,9 @@
             if (overviewSection) overviewSection.hidden = true;
             if (widgetSection) widgetSection.hidden = false;
             if (formsSection) formsSection.hidden = true;
-            loadWidgetConfig();
+            if (!currentWidgetData || widgetDirty) {
+                loadWidgetConfig();
+            }
         } else if (tab === 'forms') {
             tabFormsBtn?.classList.add('active');
             tabOverviewBtn?.classList.remove('active');
@@ -82,31 +145,76 @@
        CHANNELS OVERVIEW
        ========================================================================== */
 
-    async function loadChannelsOverview() {
+    async function loadChannelsOverview(options = {}) {
+        const forceRefresh = Boolean(options.forceRefresh);
         const loading = document.getElementById('channelsLoading');
         const grid = document.getElementById('channelsGrid');
-
-        if (loading) loading.hidden = false;
-        if (grid) grid.hidden = true;
+        const seq = ++overviewReqSeq;
 
         try {
-            const response = await fetch('/api/channels/');
+            const scopeKey = await getChannelsScopeKey();
+            if (!forceRefresh && scopeKey && window.__saasCache && window.__saasCache.KEYS) {
+                const cached = window.__saasCache.read(window.__saasCache.KEYS.CHANNELS, CHANNELS_OVERVIEW_TTL_MS, scopeKey);
+                if (cached && cached.success && Array.isArray(cached.channels)) {
+                    channelsData = cached;
+                    channelsDirty = false;
+                    renderSummaryCards(cached.summary);
+                    renderChannelsGrid(cached.channels);
+                    if (loading) loading.hidden = true;
+                    if (grid) grid.hidden = false;
+                    return;
+                }
+            }
+
+            if (overviewAbort) overviewAbort.abort();
+            overviewAbort = new AbortController();
+
+            if (!channelsData) {
+                if (loading) loading.hidden = false;
+                if (grid) grid.hidden = true;
+            }
+
+            const response = await fetch('/api/channels/', {
+                signal: overviewAbort.signal,
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (seq !== overviewReqSeq) return;
             const data = await response.json();
+            if (seq !== overviewReqSeq) return;
 
             if (!response.ok || !data.success) {
                 throw new Error(data.error || 'Failed to load channels.');
             }
 
             channelsData = data;
+            channelsDirty = false;
+            if (scopeKey && window.__saasCache && window.__saasCache.KEYS) {
+                window.__saasCache.write(window.__saasCache.KEYS.CHANNELS, data, scopeKey);
+            }
             renderSummaryCards(data.summary);
             renderChannelsGrid(data.channels);
-
-        } catch (err) {
-            console.error('Channels load error:', err);
-            showToast(err.message || 'Error loading channels', 'error');
-        } finally {
             if (loading) loading.hidden = true;
             if (grid) grid.hidden = false;
+
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== overviewReqSeq) return;
+            console.error('Channels load error:', err);
+            showToast(err.message || 'Error loading channels', 'error');
+            if (loading) loading.hidden = true;
+            if (grid) {
+                grid.hidden = false;
+                if (!channelsData) {
+                    grid.innerHTML = `
+                        <div style="grid-column: 1 / -1; text-align: center; padding: 36px; background: #fff; border-radius: 12px; border: 1px solid #fecaca;">
+                            <p style="color: #991b1b; font-size: 14px; margin: 0 0 12px;">Unable to load channels right now.</p>
+                            <button type="button" class="secondary-button btn-sm" id="btnRetryChannelsOverview">Retry</button>
+                        </div>
+                    `;
+                    document.getElementById('btnRetryChannelsOverview')?.addEventListener('click', () => loadChannelsOverview({ forceRefresh: true }));
+                }
+            }
         }
     }
 
@@ -182,11 +290,22 @@
                     const entLock = channel.entitled === false
                         ? `<div class="channel-card-meta-item" style="color:#b45309;"><span>Plan:</span> <em>Upgrade Required</em></div>`
                         : '';
+                    const missingVars = Array.isArray(channel.missing_env_vars) && channel.missing_env_vars.length > 0
+                        ? channel.missing_env_vars.join(', ')
+                        : '';
+                    const serverOAuthLine = (channel.id === 'email_gmail' || channel.id === 'email_microsoft')
+                        ? (channel.oauth_configured === false
+                            ? `<div class="channel-card-meta-item" style="color:#991b1b;"><span>Server OAuth:</span> <em>Missing (${escapeHtml(missingVars || 'env credentials')})</em></div>`
+                            : (Array.isArray(channel.config_warnings) && channel.config_warnings.length > 0
+                                ? `<div class="channel-card-meta-item" style="color:#b45309;"><span>Config Check:</span> <em>Callback Warning</em></div>`
+                                : `<div class="channel-card-meta-item" style="color:#059669;"><span>Server OAuth:</span> <em>Ready</em></div>`))
+                        : '';
                     metaHtml = `
                         <div class="channel-card-meta">
                             <div class="channel-card-meta-item" style="color:#f59e0b;">
                                 <span>Status:</span> <em>Setup Required</em>
                             </div>
+                            ${serverOAuthLine}
                             ${entLock}
                         </div>
                     `;
@@ -266,34 +385,62 @@
        WEBSITE WIDGET CONFIGURATION
        ========================================================================== */
 
-    async function loadWidgetConfig(botId = null) {
+    async function loadWidgetConfig(botId = null, forceRefresh = false) {
+        const targetBotId = botId ? Number(botId) : null;
+        if (!forceRefresh && !widgetDirty && currentWidgetData && (!targetBotId || Number(currentWidgetData.selected_bot?.id) === targetBotId)) {
+            return currentWidgetData;
+        }
+        if (!forceRefresh && !widgetDirty && widgetInFlightPromise && widgetInFlightBotId === targetBotId) {
+            return widgetInFlightPromise;
+        }
+
         const loading = document.getElementById('widgetLoading');
         const workbench = document.getElementById('widgetWorkbench');
+        const seq = ++widgetReqSeq;
+        if (widgetAbort) widgetAbort.abort();
+        widgetAbort = new AbortController();
 
-        if (loading) loading.hidden = false;
+        if (!currentWidgetData && loading) loading.hidden = false;
         if (workbench) workbench.style.opacity = '0.5';
 
-        try {
-            const url = botId ? `/api/channels/widget/?bot_id=${encodeURIComponent(botId)}` : '/api/channels/widget/';
-            const response = await fetch(url);
-            const data = await response.json();
+        widgetInFlightBotId = targetBotId;
+        widgetInFlightPromise = (async () => {
+            try {
+                const url = targetBotId ? `/api/channels/widget/?bot_id=${encodeURIComponent(targetBotId)}` : '/api/channels/widget/';
+                const response = await fetch(url, { signal: widgetAbort.signal, credentials: 'same-origin' });
+                if (seq !== widgetReqSeq) return null;
+                const data = await response.json();
+                if (seq !== widgetReqSeq) return null;
 
-            if (!response.ok || !data.success) {
-                throw new Error(data.error || 'Failed to load widget configuration.');
+                if (!response.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to load widget configuration.');
+                }
+
+                currentWidgetData = data;
+                widgetDirty = false;
+                if (Array.isArray(data.available_bots)) {
+                    agentsListCache = data.available_bots;
+                }
+                populateAgentDropdown(data.available_bots, data.selected_bot?.id);
+                populateWidgetForm(data);
+                updateLivePreview();
+                return data;
+            } catch (err) {
+                if (err && err.name === 'AbortError') return null;
+                if (seq !== widgetReqSeq) return null;
+                console.error('Widget load error:', err);
+                showToast(err.message || 'Error loading widget settings', 'error');
+                return null;
+            } finally {
+                if (seq === widgetReqSeq) {
+                    widgetInFlightPromise = null;
+                    widgetInFlightBotId = null;
+                    if (loading) loading.hidden = true;
+                    if (workbench) workbench.style.opacity = '1';
+                }
             }
-
-            currentWidgetData = data;
-            populateAgentDropdown(data.available_bots, data.selected_bot?.id);
-            populateWidgetForm(data);
-            updateLivePreview();
-
-        } catch (err) {
-            console.error('Widget load error:', err);
-            showToast(err.message || 'Error loading widget settings', 'error');
-        } finally {
-            if (loading) loading.hidden = true;
-            if (workbench) workbench.style.opacity = '1';
-        }
+        })();
+        return widgetInFlightPromise;
     }
 
     function populateAgentDropdown(bots, selectedBotId) {
@@ -449,7 +596,7 @@
                 throw new Error(resData.error || 'Failed to remove domain');
             }
             showToast(resData.message || 'Domain removed successfully!', 'success');
-            loadWidgetConfig(botId);
+            loadWidgetConfig(botId, true);
         } catch (err) {
             showToast(err.message || 'Error removing domain', 'error');
         }
@@ -620,7 +767,7 @@
                     }
                     showToast(resData.message || 'Domain authorized successfully!', 'success');
                     if (domainInput) domainInput.value = '';
-                    loadWidgetConfig(botId);
+                    loadWidgetConfig(botId, true);
                 } catch (err) {
                     showToast(err.message || 'Error authorizing domain', 'error');
                 } finally {
@@ -836,6 +983,8 @@
             }
 
             showToast('Widget settings saved successfully!', 'success');
+            widgetDirty = false;
+            invalidateChannelsCaches();
 
             if (currentWidgetData && data.widget_settings) {
                 currentWidgetData.widget_settings = data.widget_settings;
@@ -1035,6 +1184,14 @@
         if (disconnectBtn) disconnectBtn.addEventListener('click', handleDisconnectChannel);
     }
 
+    function hasOAuthRedirectQueryParams() {
+        const params = new URLSearchParams(window.location.search);
+        return params.has('ig_connected') || params.has('ig_error') || params.get('ig_select') === '1'
+            || params.has('fb_connected') || params.has('fb_error') || params.get('fb_select') === '1'
+            || params.has('gm_connected') || params.has('gm_error')
+            || params.has('ms_connected') || params.has('ms_error');
+    }
+
     function handleMetaOAuthRedirectParams() {
         const params = new URLSearchParams(window.location.search);
         if (params.has('ig_connected')) {
@@ -1168,6 +1325,7 @@
     async function handleStartGmailOAuth() {
         const botId = parseInt(document.getElementById('channelBotSelect')?.value || '0', 10);
         const btn = document.getElementById('gmOAuthConnectBtn');
+        if (btn?.disabled) return;
         if (!botId) {
             showToast('Please select an AI agent first.', 'error');
             return;
@@ -1400,14 +1558,19 @@
                 throw new Error(data.error || 'Failed to bind Instagram account.');
             }
             showToast(`Connected @${data.ig_username || data.ig_id} successfully!`, 'success');
+            invalidateChannelsCaches();
             await openChannelConfigModal('instagram');
-            loadChannelsOverview();
+            loadChannelsOverview({ forceRefresh: true });
         } catch (err) {
             showToast(err.message || 'Failed to select Instagram account.', 'error');
         }
     }
 
     async function openChannelConfigModal(channelId, opts = {}) {
+        if (channelId === 'slack') {
+            showToast('Slack Workspace App integration is coming soon.', 'info');
+            return;
+        }
         const modal = document.getElementById('channelConfigModal');
         const titleEl = document.getElementById('channelModalTitle');
         const typeInput = document.getElementById('channelConfigType');
@@ -1425,31 +1588,70 @@
 
         typeInput.value = channelId;
 
-        // Fetch configurations and agents concurrently
-        try {
-            const fetches = [
-                fetch('/api/channels/config.php'),
-                fetch('/api/agents/')
-            ];
-            if (channelId === 'instagram') {
-                fetches.push(fetch('/api/channels/instagram/status.php'));
-            } else if (channelId === 'messenger') {
-                fetches.push(fetch('/api/channels/messenger/status.php'));
-            } else if (channelId === 'email_gmail') {
-                fetches.push(fetch('/api/channels/email/gmail/status.php'));
-            } else if (channelId === 'email_microsoft') {
-                fetches.push(fetch('/api/channels/email/microsoft/status.php'));
-            }
-            const responses = await Promise.all(fetches);
-            const configsData = await responses[0].json();
-            const agentsData = await responses[1].json();
-            const igStatusData = channelId === 'instagram' && responses[2] ? await responses[2].json() : null;
-            const fbStatusData = channelId === 'messenger' && responses[2] ? await responses[2].json() : null;
-            const gmStatusData = channelId === 'email_gmail' && responses[2] ? await responses[2].json() : null;
-            const msStatusData = channelId === 'email_microsoft' && responses[2] ? await responses[2].json() : null;
+        const mSeq = ++modalReqSeq;
+        if (modalAbort) modalAbort.abort();
+        modalAbort = new AbortController();
 
-            channelConfigsCache = configsData.configurations || {};
-            const availableBots = agentsData.agents || agentsData.bots || agentsData.data || [];
+        // Fetch configurations and agents only when needed (reusing in-memory caches where clean)
+        try {
+            const needConfigs = configsListDirty || !channelConfigsCache || Object.keys(channelConfigsCache).length === 0;
+            const needAgents = !Array.isArray(agentsListCache) || agentsListCache.length === 0;
+
+            const fetches = [];
+            const keys = [];
+            if (needConfigs) {
+                fetches.push(fetch('/api/channels/config.php', { signal: modalAbort.signal, credentials: 'same-origin' }));
+                keys.push('configs');
+            }
+            if (needAgents) {
+                fetches.push(fetch('/api/agents/', { signal: modalAbort.signal, credentials: 'same-origin' }));
+                keys.push('agents');
+            }
+            if (channelId === 'instagram') {
+                fetches.push(fetch('/api/channels/instagram/status.php', { signal: modalAbort.signal, credentials: 'same-origin' }));
+                keys.push('status');
+            } else if (channelId === 'messenger') {
+                fetches.push(fetch('/api/channels/messenger/status.php', { signal: modalAbort.signal, credentials: 'same-origin' }));
+                keys.push('status');
+            } else if (channelId === 'email_gmail') {
+                fetches.push(fetch('/api/channels/email/gmail/status.php', { signal: modalAbort.signal, credentials: 'same-origin' }));
+                keys.push('status');
+            } else if (channelId === 'email_microsoft') {
+                fetches.push(fetch('/api/channels/email/microsoft/status.php', { signal: modalAbort.signal, credentials: 'same-origin' }));
+                keys.push('status');
+            }
+
+            const responses = await Promise.all(fetches);
+            if (mSeq !== modalReqSeq) return;
+            const resolved = {};
+            const resolvedOk = {};
+            for (let idx = 0; idx < keys.length; idx++) {
+                resolvedOk[keys[idx]] = responses[idx].ok;
+                try {
+                    resolved[keys[idx]] = await responses[idx].json();
+                } catch (_) {
+                    resolved[keys[idx]] = { success: false, error: `HTTP ${responses[idx].status}` };
+                }
+            }
+            if (mSeq !== modalReqSeq) return;
+
+            if (resolved.configs && resolvedOk.configs) {
+                channelConfigsCache = resolved.configs.configurations || {};
+                configsListDirty = false;
+            }
+            if (resolved.agents && resolvedOk.agents) {
+                agentsListCache = resolved.agents.agents || resolved.agents.bots || resolved.agents.data || [];
+            }
+
+            const statusPayload = resolved.status
+                ? { ...resolved.status, _httpOk: Boolean(resolvedOk.status && resolved.status.success !== false) }
+                : null;
+            const igStatusData = channelId === 'instagram' ? statusPayload : null;
+            const fbStatusData = channelId === 'messenger' ? statusPayload : null;
+            const gmStatusData = channelId === 'email_gmail' ? statusPayload : null;
+            const msStatusData = channelId === 'email_microsoft' ? statusPayload : null;
+
+            const availableBots = Array.isArray(agentsListCache) ? agentsListCache : [];
 
             // Populate bot dropdown
             botSelect.innerHTML = '<option value="">Select an agent...</option>' +
@@ -1665,6 +1867,8 @@
                 const entBox = document.getElementById('gmEntitlementNotice');
                 const entText = document.getElementById('gmEntitlementNoticeText');
                 const cfgNotice = document.getElementById('gmOAuthConfigNotice');
+                const cfgNoticeText = document.getElementById('gmOAuthConfigNoticeText');
+                const cfgWarnBox = document.getElementById('gmConfigWarningBox');
                 const oauthBtn = document.getElementById('gmOAuthConnectBtn');
                 const renewBtn = document.getElementById('gmRenewWatchBtn');
                 const syncBtn = document.getElementById('gmSyncNowBtn');
@@ -1680,12 +1884,40 @@
                         entBox.style.display = 'none';
                     }
                 }
-                const googleReady = gmStatusData?.google_oauth_configured !== false;
+                const gmStatusOk = Boolean(gmStatusData && gmStatusData._httpOk === true);
+                const googleReady = gmStatusOk && gmStatusData.google_oauth_configured === true;
                 if (cfgNotice) {
-                    cfgNotice.style.display = googleReady ? 'none' : 'block';
+                    if (!gmStatusOk) {
+                        if (cfgNoticeText) {
+                            cfgNoticeText.textContent = gmStatusData?.error || 'Unable to verify Google Gmail OAuth server configuration.';
+                        }
+                        cfgNotice.style.display = 'block';
+                    } else if (!googleReady) {
+                        const missingList = Array.isArray(gmStatusData.missing_env_vars) && gmStatusData.missing_env_vars.length > 0
+                            ? gmStatusData.missing_env_vars.join(', ')
+                            : 'GOOGLE_GMAIL_CLIENT_ID, GOOGLE_GMAIL_CLIENT_SECRET';
+                        if (cfgNoticeText) {
+                            cfgNoticeText.textContent = `Missing server environment variable(s): ${missingList}. Configure them in .env before connecting a Gmail mailbox.`;
+                        }
+                        cfgNotice.style.display = 'block';
+                    } else {
+                        cfgNotice.style.display = 'none';
+                    }
+                }
+                if (cfgWarnBox) {
+                    const warnings = Array.isArray(gmStatusData?.config_warnings) ? gmStatusData.config_warnings : [];
+                    if (googleReady && warnings.length > 0) {
+                        cfgWarnBox.textContent = warnings.join(' ');
+                        cfgWarnBox.style.display = 'block';
+                    } else {
+                        cfgWarnBox.style.display = 'none';
+                    }
                 }
                 if (oauthBtn) {
-                    oauthBtn.disabled = !entitled || !googleReady;
+                    const canConnect = entitled && googleReady;
+                    oauthBtn.disabled = !canConnect;
+                    oauthBtn.style.opacity = canConnect ? '1' : '0.6';
+                    oauthBtn.style.cursor = canConnect ? 'pointer' : 'not-allowed';
                     oauthBtn.textContent = gmStatusData?.configured
                         ? (gmStatusData.reconnect_required ? 'Reconnect Gmail via Google' : 'Re-authorize Gmail via Google')
                         : 'Connect Gmail via Google';
@@ -1889,6 +2121,8 @@
                 const entBox = document.getElementById('msEntitlementNotice');
                 const entText = document.getElementById('msEntitlementNoticeText');
                 const cfgNotice = document.getElementById('msOAuthConfigNotice');
+                const cfgNoticeText = document.getElementById('msOAuthConfigNoticeText');
+                const cfgWarnBox = document.getElementById('msConfigWarningBox');
                 const oauthBtn = document.getElementById('msOAuthConnectBtn');
                 const renewBtn = document.getElementById('msRenewSubBtn');
                 const syncBtn = document.getElementById('msSyncNowBtn');
@@ -1904,12 +2138,40 @@
                         entBox.style.display = 'none';
                     }
                 }
-                const msReady = msStatusData?.ms_oauth_configured !== false;
+                const msStatusOk = Boolean(msStatusData && msStatusData._httpOk === true);
+                const msReady = msStatusOk && msStatusData.ms_oauth_configured === true;
                 if (cfgNotice) {
-                    cfgNotice.style.display = msReady ? 'none' : 'block';
+                    if (!msStatusOk) {
+                        if (cfgNoticeText) {
+                            cfgNoticeText.textContent = msStatusData?.error || 'Unable to verify Microsoft Entra OAuth server configuration.';
+                        }
+                        cfgNotice.style.display = 'block';
+                    } else if (!msReady) {
+                        const missingList = Array.isArray(msStatusData.missing_env_vars) && msStatusData.missing_env_vars.length > 0
+                            ? msStatusData.missing_env_vars.join(', ')
+                            : 'MS_GRAPH_CLIENT_ID, MS_GRAPH_CLIENT_SECRET';
+                        if (cfgNoticeText) {
+                            cfgNoticeText.textContent = `Missing server environment variable(s): ${missingList}. Configure them in .env before connecting Microsoft 365.`;
+                        }
+                        cfgNotice.style.display = 'block';
+                    } else {
+                        cfgNotice.style.display = 'none';
+                    }
+                }
+                if (cfgWarnBox) {
+                    const warnings = Array.isArray(msStatusData?.config_warnings) ? msStatusData.config_warnings : [];
+                    if (msReady && warnings.length > 0) {
+                        cfgWarnBox.textContent = warnings.join(' ');
+                        cfgWarnBox.style.display = 'block';
+                    } else {
+                        cfgWarnBox.style.display = 'none';
+                    }
                 }
                 if (oauthBtn) {
-                    oauthBtn.disabled = !entitled || !msReady;
+                    const canConnect = entitled && msReady;
+                    oauthBtn.disabled = !canConnect;
+                    oauthBtn.style.opacity = canConnect ? '1' : '0.6';
+                    oauthBtn.style.cursor = canConnect ? 'pointer' : 'not-allowed';
                     oauthBtn.textContent = msStatusData?.configured
                         ? (msStatusData.reconnect_required ? 'Reconnect Microsoft 365' : 'Re-authorize Microsoft 365')
                         : 'Connect Microsoft 365';
@@ -2015,7 +2277,8 @@
                 }
                 showToast(data.message || 'Linked agent updated!', 'success');
                 if (modal) modal.hidden = true;
-                loadChannelsOverview();
+                invalidateChannelsCaches();
+                loadChannelsOverview({ forceRefresh: true });
             } catch (err) {
                 showToast(err.message || 'Failed to save.', 'error');
             } finally {
@@ -2106,7 +2369,8 @@
 
             showToast(data.message || 'Channel configured successfully!', 'success');
             if (modal) modal.hidden = true;
-            loadChannelsOverview();
+            invalidateChannelsCaches();
+            loadChannelsOverview({ forceRefresh: true });
 
         } catch (err) {
             console.error('Save channel config error:', err);
@@ -2162,7 +2426,8 @@
 
             showToast(data.message || 'Channel disconnected successfully.', 'success');
             if (modal) modal.hidden = true;
-            loadChannelsOverview();
+            invalidateChannelsCaches();
+            loadChannelsOverview({ forceRefresh: true });
 
         } catch (err) {
             console.error('Disconnect error:', err);
@@ -2337,10 +2602,16 @@
         const agentSel = document.getElementById('formsAgentSelect');
         if (!agentSel) return desiredBotId;
         try {
-            const res = await fetch('/api/agents/');
-            const data = await res.json();
-            const bots = data.agents || data.bots || data.data || [];
-            if (!res.ok || !Array.isArray(bots) || bots.length === 0) {
+            let bots = Array.isArray(agentsListCache) ? agentsListCache : null;
+            if (!bots || bots.length === 0) {
+                const res = await fetch('/api/agents/');
+                const data = await res.json();
+                bots = data.agents || data.bots || data.data || [];
+                if (res.ok && Array.isArray(bots) && bots.length > 0) {
+                    agentsListCache = bots;
+                }
+            }
+            if (!Array.isArray(bots) || bots.length === 0) {
                 agentSel.innerHTML = '<option value="">No AI agents found</option>';
                 return desiredBotId;
             }

@@ -35,19 +35,40 @@ try {
             u.name,
             u.email,
             om.role_id,
-            r.name AS role_name
+            r.name AS role_name,
+            om.is_available,
+            om.max_active_chats,
+            (
+                SELECT COUNT(*)
+                FROM conversations c
+                INNER JOIN bots b ON b.id = c.bot_id
+                WHERE b.organization_id = om.organization_id
+                  AND c.assigned_user_id = u.id
+                  AND c.status = "human"
+                  AND c.deleted_at IS NULL
+            ) AS active_human_chats
          FROM organization_members om
          INNER JOIN users u
             ON u.id = om.user_id
          INNER JOIN roles r
             ON r.id = om.role_id
          WHERE om.organization_id = ?
+           AND om.member_status = ?
            AND u.status = ?
+           AND u.deleted_at IS NULL
+           AND EXISTS (
+               SELECT 1
+               FROM role_permissions rp
+               INNER JOIN permissions p ON p.id = rp.permission_id
+               WHERE rp.role_id = om.role_id
+                 AND p.permission_key = "conversations.manage"
+           )
          ORDER BY u.name ASC, u.id ASC'
     );
 
     $stmt->execute([
         $organizationId,
+        'active',
         'active'
     ]);
 
@@ -61,6 +82,15 @@ try {
 
         $member['role_id'] =
             (int) $member['role_id'];
+
+        $member['is_available'] =
+            (bool) ((int) ($member['is_available'] ?? 1));
+
+        $member['max_active_chats'] =
+            $member['max_active_chats'] !== null ? max(0, (int) $member['max_active_chats']) : 10;
+
+        $member['active_human_chats'] =
+            (int) ($member['active_human_chats'] ?? 0);
     }
 
     unset($member);
@@ -71,11 +101,11 @@ try {
     ]);
 
 } catch (Throwable $e) {
-
+    error_log('Conversation assignees error: ' . $e->getMessage());
     http_response_code(500);
 
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to load assignees.'
     ]);
 }

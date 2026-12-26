@@ -220,6 +220,7 @@ class AnalyticsService
                 JOIN conversations c ON c.id = m1.conversation_id
                 JOIN bots b ON b.id = c.bot_id
                 WHERE b.organization_id = :org_id
+                  AND c.deleted_at IS NULL
                   AND m1.created_at >= :start AND m1.created_at <= :end
                   AND m1.role = 'user'
                   {$botCondition}
@@ -275,6 +276,7 @@ class AnalyticsService
             FROM conversations c
             JOIN bots b ON b.id = c.bot_id
             WHERE b.organization_id = :org_id
+              AND c.deleted_at IS NULL
               AND c.created_at >= :start AND c.created_at <= :end
               {$botCondition}
         ";
@@ -322,6 +324,7 @@ class AnalyticsService
             JOIN conversations c ON c.id = m.conversation_id
             JOIN bots b ON b.id = c.bot_id
             WHERE b.organization_id = :org_id
+              AND c.deleted_at IS NULL
               AND m.created_at >= :start AND m.created_at <= :end
               {$botCondition}
         ";
@@ -383,6 +386,7 @@ class AnalyticsService
             FROM conversations c
             JOIN bots b ON b.id = c.bot_id
             WHERE b.organization_id = :org_id
+              AND c.deleted_at IS NULL
               AND c.created_at >= :start AND c.created_at <= :end
               {$botCondition}
               AND NOT EXISTS (
@@ -431,6 +435,7 @@ class AnalyticsService
                 JOIN conversations c ON c.id = m.conversation_id
                 JOIN bots b ON b.id = c.bot_id
                 WHERE b.organization_id = :org_id
+                  AND c.deleted_at IS NULL
                   AND m.created_at >= :start AND m.created_at <= :end
                   {$botCondition}
             ";
@@ -570,6 +575,7 @@ class AnalyticsService
             FROM conversations c
             JOIN bots b ON b.id = c.bot_id
             WHERE b.organization_id = :org_id
+              AND c.deleted_at IS NULL
               AND c.created_at >= :start AND c.created_at <= :end
               {$botCondition}
             GROUP BY time_bucket
@@ -646,6 +652,7 @@ class AnalyticsService
                     JOIN conversations c ON c.id = m1.conversation_id
                     JOIN bots b ON b.id = c.bot_id
                     WHERE b.organization_id = :org_id
+                      AND c.deleted_at IS NULL
                       AND m1.created_at >= :start AND m1.created_at <= :end
                       AND m1.role = 'user'
                       {$botCondition}
@@ -752,7 +759,7 @@ class AnalyticsService
             SELECT COUNT(DISTINCT c.session_id) 
             FROM conversations c 
             JOIN bots b ON b.id = c.bot_id 
-            WHERE b.organization_id = :org_id AND c.created_at >= :start AND c.created_at <= :end
+            WHERE b.organization_id = :org_id AND c.deleted_at IS NULL AND c.created_at >= :start AND c.created_at <= :end
             {$botCondition}
         ");
         $stmtSessions->execute($params);
@@ -879,7 +886,7 @@ class AnalyticsService
                 COUNT(DISTINCT l.id) as leads_captured,
                 COUNT(DISTINCT CASE WHEN UPPER(l.status) IN ('QUALIFIED', 'CONVERTED') THEN l.id END) as qualified_leads
             FROM bots b
-            LEFT JOIN conversations c ON c.bot_id = b.id AND c.created_at >= :start1 AND c.created_at <= :end1
+            LEFT JOIN conversations c ON c.bot_id = b.id AND c.deleted_at IS NULL AND c.created_at >= :start1 AND c.created_at <= :end1
             LEFT JOIN leads l ON l.bot_id = b.id AND l.created_at >= :start2 AND l.created_at <= :end2
             WHERE b.organization_id = :org_id
               {$statusCondition}
@@ -978,6 +985,7 @@ class AnalyticsService
             FROM conversations c
             JOIN bots b ON b.id = c.bot_id
             WHERE b.organization_id = :org_id
+              AND c.deleted_at IS NULL
               AND c.created_at >= :start AND c.created_at <= :end
               {$botCondition}
         ";

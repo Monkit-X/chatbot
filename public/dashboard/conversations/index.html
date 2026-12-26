@@ -37,7 +37,16 @@
                         View and manage all customer conversations across connected channels.
                     </p>
                 </div>
-                <div style="flex-shrink: 0;">
+                <div style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+                    <button
+                        type="button"
+                        id="btnSelfAvailabilityToggle"
+                        style="display: none; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 12px; font-weight: 600; cursor: pointer;"
+                        title="Toggle your availability for automated human handovers"
+                    >
+                        <span id="selfAvailDot" style="width: 8px; height: 8px; border-radius: 999px; background: #10b981; display: inline-block;"></span>
+                        <span id="selfAvailLabel">Available</span>
+                    </button>
                     <button type="button" class="btn-add-source" onclick="window.location.href='/dashboard/integrations/'">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -151,6 +160,13 @@
                         <div class="conversations-loading">
                             Loading conversations...
                         </div>
+                    </div>
+
+                    <div id="conversationsPaginationFooter" class="conversations-pagination-footer" hidden>
+                        <span id="conversationsPaginationInfo" class="conversations-pagination-info"></span>
+                        <button type="button" id="loadMoreConversationsBtn" class="btn-load-more-convos">
+                            Load more
+                        </button>
                     </div>
                 </section>
 

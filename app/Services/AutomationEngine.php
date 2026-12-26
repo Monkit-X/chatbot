@@ -657,29 +657,14 @@ class AutomationEngine
 
             case 'assign_conversation':
                 $convId = (int)($payload['conversation_id'] ?? 0);
-                if ($convId <= 0) {
-                    return ['status' => 'skipped', 'reason' => 'No conversation_id in payload'];
-                }
-
-                $assigneeId = self::resolveAssignee($config, $organizationId, "conv_assignment_{$organizationId}", $payload);
-                if ($assigneeId === null) {
-                    return ['status' => 'skipped', 'reason' => 'No eligible assignee found'];
-                }
-
-                $stmt = $db->prepare('
-                    UPDATE conversations c
-                    INNER JOIN bots b ON b.id = c.bot_id
-                    SET c.assigned_user_id = :user_id,
-                        c.updated_at = CURRENT_TIMESTAMP
-                    WHERE c.id = :conv_id AND b.organization_id = :org_id
-                ');
-                $stmt->execute([
-                    ':user_id' => $assigneeId,
-                    ':conv_id' => $convId,
-                    ':org_id' => $organizationId
-                ]);
-
-                return ['status' => 'success', 'assigned_user_id' => $assigneeId, 'conversation_id' => $convId];
+                return self::assignConversationSafely(
+                    $db,
+                    $organizationId,
+                    $convId,
+                    $config,
+                    $payload,
+                    "conv_assignment_{$organizationId}"
+                );
 
             case 'update_lead_status':
                 $leadId = (int)($payload['lead_id'] ?? 0);
@@ -716,17 +701,19 @@ class AutomationEngine
 
             case 'route_by_language':
                 $convId = (int)($payload['conversation_id'] ?? 0);
-                if ($convId <= 0) {
-                    return ['status' => 'skipped', 'reason' => 'No conversation_id in payload'];
-                }
                 $langConfig = array_merge($config, ['mode' => 'language_match']);
-                $assigneeId = self::resolveAssignee($langConfig, $organizationId, "conv_assignment_{$organizationId}", $payload);
-                if ($assigneeId === null) {
-                    return ['status' => 'skipped', 'reason' => 'No eligible assignee found'];
+                $result = self::assignConversationSafely(
+                    $db,
+                    $organizationId,
+                    $convId,
+                    $langConfig,
+                    $payload,
+                    "conv_assignment_{$organizationId}"
+                );
+                if (($result['status'] ?? '') === 'success') {
+                    $result['mode'] = 'language_match';
                 }
-                $stmt = $db->prepare('UPDATE conversations SET assigned_user_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
-                $stmt->execute([$assigneeId, $convId]);
-                return ['status' => 'success', 'assigned_user_id' => $assigneeId, 'mode' => 'language_match'];
+                return $result;
 
             case 'apply_sla_policy':
                 $convId = (int)($payload['conversation_id'] ?? 0);
@@ -771,11 +758,75 @@ class AutomationEngine
                     return ['status' => 'skipped', 'reason' => 'Missing conversation_id or note text'];
                 }
 
-                $nStmt = $db->prepare('
-                    INSERT INTO conversation_notes (conversation_id, author_user_id, note)
-                    VALUES (?, NULL, ?)
+                // Verify conversation belongs to this organization and is not soft-deleted
+                $convStmt = $db->prepare('
+                    SELECT c.id, c.assigned_user_id
+                    FROM conversations c
+                    INNER JOIN bots b ON b.id = c.bot_id
+                    WHERE c.id = ? AND b.organization_id = ? AND c.deleted_at IS NULL
+                    LIMIT 1
                 ');
-                $nStmt->execute([$convId, '[Automation]: ' . $noteText]);
+                $convStmt->execute([$convId, $organizationId]);
+                $convRow = $convStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$convRow) {
+                    return ['status' => 'skipped', 'reason' => 'Conversation not found in organization'];
+                }
+
+                // Resolve a valid active member user_id in this organization (conversation_notes.user_id is NOT NULL FK)
+                $candidateUserIds = array_values(array_unique(array_filter([
+                    (int)($payload['user_id'] ?? 0),
+                    (int)($payload['author_user_id'] ?? 0),
+                    (int)($convRow['assigned_user_id'] ?? 0),
+                ], static fn(int $id): bool => $id > 0)));
+
+                $authorUserId = 0;
+                if (!empty($candidateUserIds)) {
+                    $uStmt = $db->prepare('
+                        SELECT u.id
+                        FROM users u
+                        INNER JOIN organization_members om ON om.user_id = u.id
+                        WHERE om.organization_id = ?
+                          AND u.id = ?
+                          AND om.member_status = "active"
+                          AND u.status = "active"
+                          AND u.deleted_at IS NULL
+                        LIMIT 1
+                    ');
+                    foreach ($candidateUserIds as $candId) {
+                        $uStmt->execute([$organizationId, $candId]);
+                        if ($uStmt->fetchColumn()) {
+                            $authorUserId = $candId;
+                            break;
+                        }
+                    }
+                }
+
+                if ($authorUserId <= 0) {
+                    $fallbackStmt = $db->prepare('
+                        SELECT u.id
+                        FROM users u
+                        INNER JOIN organization_members om ON om.user_id = u.id
+                        INNER JOIN roles r ON r.id = om.role_id
+                        WHERE om.organization_id = ?
+                          AND om.member_status = "active"
+                          AND u.status = "active"
+                          AND u.deleted_at IS NULL
+                        ORDER BY CASE r.name WHEN "owner" THEN 0 WHEN "admin" THEN 1 ELSE 2 END, u.id ASC
+                        LIMIT 1
+                    ');
+                    $fallbackStmt->execute([$organizationId]);
+                    $authorUserId = (int)($fallbackStmt->fetchColumn() ?: 0);
+                }
+
+                if ($authorUserId <= 0) {
+                    return ['status' => 'skipped', 'reason' => 'No active organization member available for note attribution'];
+                }
+
+                $nStmt = $db->prepare('
+                    INSERT INTO conversation_notes (conversation_id, user_id, content)
+                    VALUES (?, ?, ?)
+                ');
+                $nStmt->execute([$convId, $authorUserId, '[Automation]: ' . $noteText]);
 
                 return ['status' => 'success', 'conversation_id' => $convId, 'note_created' => true];
 
@@ -843,20 +894,27 @@ class AutomationEngine
                     return ['status' => 'skipped', 'reason' => 'No conversation_id in payload'];
                 }
 
+                if ($newStatus === 'human') {
+                    return self::handoverConversationSafely($db, $organizationId, $convId, $config, $payload);
+                }
+
                 $stmt = $db->prepare('
                     UPDATE conversations c
                     INNER JOIN bots b ON b.id = c.bot_id
                     SET c.status = :status,
-                        c.resolved_at = IF(:status = "resolved", CURRENT_TIMESTAMP, c.resolved_at),
-                        c.human_handover_at = IF(:status = "human", COALESCE(c.human_handover_at, CURRENT_TIMESTAMP), c.human_handover_at),
+                        c.resolved_at = IF(:status = "resolved", CURRENT_TIMESTAMP, NULL),
+                        c.resolved_by = IF(:status = "resolved", c.resolved_by, NULL),
                         c.updated_at = CURRENT_TIMESTAMP
-                    WHERE c.id = :conv_id AND b.organization_id = :org_id
+                    WHERE c.id = :conv_id AND b.organization_id = :org_id AND c.deleted_at IS NULL
                 ');
                 $stmt->execute([
                     ':status' => $newStatus,
                     ':conv_id' => $convId,
                     ':org_id' => $organizationId
                 ]);
+                if ($stmt->rowCount() === 0) {
+                    return ['status' => 'skipped', 'reason' => 'Conversation not found in organization'];
+                }
 
                 return ['status' => 'success', 'new_status' => $newStatus, 'conversation_id' => $convId];
 
@@ -905,167 +963,634 @@ class AutomationEngine
 
         $mode = $config['mode'] ?? 'specific_user';
         $db = Database::getConnection();
-
-        if ($mode === 'specific_user') {
-            $userId = (int)($config['user_id'] ?? 0);
-            if ($userId <= 0) {
-                return null;
-            }
-
-            // Verify user is an active member of this organization
-            $stmt = $db->prepare('
-                SELECT u.id
-                FROM users u
-                INNER JOIN organization_members om ON om.user_id = u.id
-                WHERE u.id = :user_id
-                  AND om.organization_id = :org_id
-                  AND u.status = "active"
-                LIMIT 1
-            ');
-            $stmt->execute([':user_id' => $userId, ':org_id' => $organizationId]);
-            return $stmt->fetchColumn() ? $userId : null;
-        }
-
-        // Multi-Language matching mode
-        if ($mode === 'language_match') {
-            $targetLang = strtolower((string)($payload['language'] ?? $payload['preferred_language'] ?? 'en'));
-
-            $stmt = $db->prepare('
-                SELECT u.id, om.languages
-                FROM users u
-                INNER JOIN organization_members om ON om.user_id = u.id
-                WHERE om.organization_id = :org_id
-                  AND u.status = "active"
-                  AND om.is_available = 1
-                ORDER BY u.id ASC
-            ');
-            $stmt->execute([':org_id' => $organizationId]);
-            $members = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            $matchedUserIds = [];
-            foreach ($members as $m) {
-                $userLangs = json_decode((string)($m['languages'] ?? '[]'), true) ?: [];
-                if (in_array($targetLang, array_map('strtolower', $userLangs), true)) {
-                    $matchedUserIds[] = (int)$m['id'];
-                }
-            }
-
-            if (!empty($matchedUserIds)) {
-                return self::rotateRoundRobin($organizationId, "lang_{$targetLang}_{$stateKey}", $matchedUserIds);
-            }
-
-            // Fallback: fallback_user_id or round-robin among all available
-            if (!empty($config['fallback_user_id'])) {
-                return (int)$config['fallback_user_id'];
-            }
-            $allIds = array_column($members, 'id');
-            return !empty($allIds) ? self::rotateRoundRobin($organizationId, $stateKey, $allIds) : null;
-        }
-
-        if ($mode === 'round_robin') {
-            $targetUserIds = $config['user_ids'] ?? [];
-            if (!is_array($targetUserIds) || empty($targetUserIds)) {
-                // Pick all active, available members in org
-                $stmt = $db->prepare('
-                    SELECT u.id
-                    FROM users u
-                    INNER JOIN organization_members om ON om.user_id = u.id
-                    WHERE om.organization_id = :org_id
-                      AND u.status = "active"
-                      AND om.is_available = 1
-                    ORDER BY u.id ASC
-                ');
-                $stmt->execute([':org_id' => $organizationId]);
-                $targetUserIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            } else {
-                $sanitizedIds = array_filter(array_map('intval', $targetUserIds));
-                if (empty($sanitizedIds)) {
-                    return null;
-                }
-                $inClause = implode(',', $sanitizedIds);
-                $stmt = $db->prepare("
-                    SELECT u.id
-                    FROM users u
-                    INNER JOIN organization_members om ON om.user_id = u.id
-                    WHERE u.id IN ({$inClause})
-                      AND om.organization_id = :org_id
-                      AND u.status = 'active'
-                    ORDER BY u.id ASC
-                ");
-                $stmt->execute([':org_id' => $organizationId]);
-                $targetUserIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            }
-
-            if (empty($targetUserIds)) {
-                return null;
-            }
-
-            return self::rotateRoundRobin($organizationId, $stateKey, $targetUserIds);
-        }
-
-        return null;
-    }
-
-    /**
-     * Atomically select and advance next user in round-robin sequence
-     */
-    private static function rotateRoundRobin(int $organizationId, string $stateKey, array $userIds): ?int
-    {
-        if (empty($userIds)) {
+        if ($organizationId <= 0) {
             return null;
         }
 
-        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        $botId = (int)($payload['bot_id'] ?? $config['bot_id'] ?? 0);
+        if ($botId > 0) {
+            $botStmt = $db->prepare('SELECT id FROM bots WHERE id = ? AND organization_id = ? AND deleted_at IS NULL LIMIT 1');
+            $botStmt->execute([$botId, $organizationId]);
+            if (!$botStmt->fetchColumn()) {
+                return null;
+            }
+        }
+
+        $assignablePermissionSql = ' AND EXISTS (
+            SELECT 1
+            FROM role_permissions rp_conv
+            INNER JOIN permissions p_conv ON p_conv.id = rp_conv.permission_id
+            WHERE rp_conv.role_id = om.role_id
+              AND p_conv.permission_key = "conversations.manage"
+        )';
+
+        $botAccessFilterSql = $botId > 0
+            ? ' AND (
+                NOT EXISTS (
+                    SELECT 1 FROM organization_member_bot_assignments omba_any
+                    WHERE omba_any.organization_id = om.organization_id
+                      AND omba_any.user_id = om.user_id
+                )
+                OR EXISTS (
+                    SELECT 1 FROM organization_member_bot_assignments omba_match
+                    WHERE omba_match.organization_id = om.organization_id
+                      AND omba_match.user_id = om.user_id
+                      AND omba_match.bot_id = ?
+                )
+            )'
+            : '';
+
+        // Wrap pool locking + capacity counting + round-robin rotation in one transaction so concurrent
+        // assignments serialize cleanly on organization_members row locks without exceeding max_active_chats.
+        $ownTx = !$db->inTransaction();
+        if ($ownTx) {
+            $db->beginTransaction();
+        }
+
+        try {
+            $selectedUserId = null;
+
+            if ($mode === 'specific_user') {
+                $userId = (int)($config['user_id'] ?? 0);
+                if ($userId > 0) {
+                    $capState = TeamService::getMemberCapacityState($db, $organizationId, $userId, true);
+                    if (
+                        $capState !== null
+                        && $capState['is_available']
+                        && !$capState['at_capacity']
+                        && TeamService::userHasRolePermission($db, (int)$capState['role_id'], 'conversations.manage')
+                        && ($botId <= 0 || TeamService::canMemberAccessBot($db, $organizationId, $userId, $botId))
+                    ) {
+                        $selectedUserId = $userId;
+                    }
+                }
+            } elseif ($mode === 'language_match') {
+                $targetLang = strtolower((string)($payload['language'] ?? $payload['preferred_language'] ?? 'en'));
+
+                $sql = '
+                    SELECT u.id, om.languages, om.max_active_chats
+                    FROM users u
+                    INNER JOIN organization_members om ON om.user_id = u.id
+                    WHERE om.organization_id = ?
+                      AND om.member_status = "active"
+                      AND u.status = "active"
+                      AND u.deleted_at IS NULL
+                      AND om.is_available = 1' . $assignablePermissionSql . $botAccessFilterSql . '
+                    ORDER BY u.id ASC
+                    FOR UPDATE
+                ';
+                $params = [$organizationId];
+                if ($botId > 0) {
+                    $params[] = $botId;
+                }
+                $stmt = $db->prepare($sql);
+                $stmt->execute($params);
+                $members = self::filterMembersByCapacity($db, $organizationId, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+                $matchedUserIds = [];
+                foreach ($members as $m) {
+                    $userLangs = json_decode((string)($m['languages'] ?? '[]'), true) ?: [];
+                    if (in_array($targetLang, array_map('strtolower', $userLangs), true)) {
+                        $matchedUserIds[] = (int)$m['id'];
+                    }
+                }
+
+                if (!empty($matchedUserIds)) {
+                    $selectedUserId = self::rotateRoundRobin($organizationId, "lang_{$targetLang}_{$stateKey}", $matchedUserIds);
+                } else {
+                    if (!empty($config['fallback_user_id'])) {
+                        $fallbackId = (int)$config['fallback_user_id'];
+                        if ($fallbackId > 0) {
+                            $fbState = TeamService::getMemberCapacityState($db, $organizationId, $fallbackId, true);
+                            if (
+                                $fbState !== null
+                                && $fbState['is_available']
+                                && !$fbState['at_capacity']
+                                && TeamService::userHasRolePermission($db, (int)$fbState['role_id'], 'conversations.manage')
+                                && ($botId <= 0 || TeamService::canMemberAccessBot($db, $organizationId, $fallbackId, $botId))
+                            ) {
+                                $selectedUserId = $fallbackId;
+                            }
+                        }
+                    }
+                    if ($selectedUserId === null) {
+                        $allIds = array_map(static fn(array $m): int => (int)$m['id'], $members);
+                        if (!empty($allIds)) {
+                            $selectedUserId = self::rotateRoundRobin($organizationId, $stateKey, $allIds);
+                        }
+                    }
+                }
+            } elseif ($mode === 'round_robin') {
+                $targetUserIds = $config['user_ids'] ?? [];
+                $candidateRows = [];
+                if (!is_array($targetUserIds) || empty($targetUserIds)) {
+                    $sql = '
+                        SELECT u.id, om.max_active_chats
+                        FROM users u
+                        INNER JOIN organization_members om ON om.user_id = u.id
+                        WHERE om.organization_id = ?
+                          AND om.member_status = "active"
+                          AND u.status = "active"
+                          AND u.deleted_at IS NULL
+                          AND om.is_available = 1' . $assignablePermissionSql . $botAccessFilterSql . '
+                        ORDER BY u.id ASC
+                        FOR UPDATE
+                    ';
+                    $params = [$organizationId];
+                    if ($botId > 0) {
+                        $params[] = $botId;
+                    }
+                    $stmt = $db->prepare($sql);
+                    $stmt->execute($params);
+                    $candidateRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                } else {
+                    $sanitizedIds = array_values(array_unique(array_filter(
+                        array_map('intval', $targetUserIds),
+                        static fn(int $id): bool => $id > 0
+                    )));
+                    if (!empty($sanitizedIds)) {
+                        $placeholders = implode(',', array_fill(0, count($sanitizedIds), '?'));
+                        $sql = "
+                            SELECT u.id, om.max_active_chats
+                            FROM users u
+                            INNER JOIN organization_members om ON om.user_id = u.id
+                            WHERE u.id IN ({$placeholders})
+                              AND om.organization_id = ?
+                              AND om.member_status = 'active'
+                              AND u.status = 'active'
+                              AND u.deleted_at IS NULL
+                              AND om.is_available = 1" . $assignablePermissionSql . $botAccessFilterSql . '
+                            ORDER BY u.id ASC
+                            FOR UPDATE
+                        ';
+                        $params = array_merge($sanitizedIds, [$organizationId]);
+                        if ($botId > 0) {
+                            $params[] = $botId;
+                        }
+                        $stmt = $db->prepare($sql);
+                        $stmt->execute($params);
+                        $candidateRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                    }
+                }
+
+                $eligibleRows = self::filterMembersByCapacity($db, $organizationId, $candidateRows);
+                $eligibleIds = array_map(static fn(array $r): int => (int)$r['id'], $eligibleRows);
+                if (!empty($eligibleIds)) {
+                    $selectedUserId = self::rotateRoundRobin($organizationId, $stateKey, $eligibleIds);
+                }
+            }
+
+            if ($ownTx && $db->inTransaction()) {
+                $db->commit();
+            }
+
+            return $selectedUserId;
+        } catch (Throwable $e) {
+            if ($ownTx && $db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Filter locked organization member rows strictly to agents below max_active_chats.
+     * Capacity counts strictly status = 'human' AND deleted_at IS NULL.
+     *
+     * @param array<int, array<string, mixed>> $memberRows
+     * @return array<int, array<string, mixed>>
+     */
+    private static function filterMembersByCapacity(PDO $db, int $organizationId, array $memberRows): array
+    {
+        if (empty($memberRows)) {
+            return [];
+        }
+
+        $userIds = array_values(array_unique(array_filter(
+            array_map(static fn(array $r): int => (int)($r['id'] ?? 0), $memberRows),
+            static fn(int $id): bool => $id > 0
+        )));
+        if (empty($userIds)) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($userIds), '?'));
+        $cntStmt = $db->prepare("
+            SELECT c.assigned_user_id, COUNT(*) AS active_human_chats
+            FROM conversations c
+            INNER JOIN bots b ON b.id = c.bot_id
+            WHERE b.organization_id = ?
+              AND c.status = 'human'
+              AND c.deleted_at IS NULL
+              AND c.assigned_user_id IN ({$placeholders})
+            GROUP BY c.assigned_user_id
+        ");
+        $cntStmt->execute(array_merge([$organizationId], $userIds));
+        $activeCounts = [];
+        foreach ($cntStmt->fetchAll(PDO::FETCH_ASSOC) as $cntRow) {
+            $activeCounts[(int)$cntRow['assigned_user_id']] = (int)$cntRow['active_human_chats'];
+        }
+
+        $eligible = [];
+        foreach ($memberRows as $row) {
+            $uid = (int)($row['id'] ?? 0);
+            if ($uid <= 0) {
+                continue;
+            }
+            $maxChats = $row['max_active_chats'] !== null ? max(0, (int)$row['max_active_chats']) : 10;
+            $active = $activeCounts[$uid] ?? 0;
+            if ($active < $maxChats) {
+                $eligible[] = $row;
+            }
+        }
+
+        return $eligible;
+    }
+
+    /**
+     * Transition a conversation to human mode atomically; when auto-assignment finds no available/under-capacity agent,
+     * retain status = 'human' and assigned_user_id = NULL (unassigned human queue fallback).
+     *
+     * @return array<string, mixed>
+     */
+    private static function handoverConversationSafely(
+        PDO $db,
+        int $organizationId,
+        int $convId,
+        array $config,
+        array $payload
+    ): array {
+        if ($convId <= 0 || $organizationId <= 0) {
+            return ['status' => 'skipped', 'reason' => 'No conversation_id in payload'];
+        }
+
+        $ownTx = !$db->inTransaction();
+        if ($ownTx) {
+            $db->beginTransaction();
+        }
+
+        try {
+            $convStmt = $db->prepare('
+                SELECT c.id, c.bot_id, c.status, c.assigned_user_id
+                FROM conversations c
+                INNER JOIN bots b ON b.id = c.bot_id
+                WHERE c.id = ?
+                  AND b.organization_id = ?
+                  AND c.deleted_at IS NULL
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $convStmt->execute([$convId, $organizationId]);
+            $conv = $convStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$conv) {
+                if ($ownTx && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['status' => 'skipped', 'reason' => 'Conversation not found in organization'];
+            }
+
+            $previousStatus = (string)($conv['status'] ?? 'open');
+            $previousAssignee = $conv['assigned_user_id'] !== null ? (int)$conv['assigned_user_id'] : null;
+            $targetAssignee = $previousAssignee !== null && $previousAssignee > 0 ? $previousAssignee : null;
+            $wantsAutoAssign = !empty($config['auto_assign'])
+                || !empty($config['mode'])
+                || !empty($config['user_id'])
+                || !empty($config['user_ids'])
+                || !empty($config['fallback_user_id']);
+
+            $unassignedFallback = false;
+            if ($targetAssignee === null && $wantsAutoAssign) {
+                $assignConfig = $config;
+                if (empty($assignConfig['mode'])) {
+                    $assignConfig['mode'] = 'round_robin';
+                }
+                $scopedPayload = array_merge($payload, ['bot_id' => (int)$conv['bot_id']]);
+                $resolved = self::resolveAssignee($assignConfig, $organizationId, "conv_handover_{$organizationId}", $scopedPayload);
+                if ($resolved !== null) {
+                    $targetAssignee = $resolved;
+                } else {
+                    $unassignedFallback = true;
+                }
+            }
+
+            $updStmt = $db->prepare('
+                UPDATE conversations c
+                INNER JOIN bots b ON b.id = c.bot_id
+                SET c.status = "human",
+                    c.assigned_user_id = :assigned_user_id,
+                    c.resolved_at = NULL,
+                    c.resolved_by = NULL,
+                    c.human_handover_at = COALESCE(c.human_handover_at, CURRENT_TIMESTAMP),
+                    c.updated_at = CURRENT_TIMESTAMP
+                WHERE c.id = :conv_id
+                  AND b.organization_id = :org_id
+                  AND c.deleted_at IS NULL
+            ');
+            $updStmt->execute([
+                ':assigned_user_id' => $targetAssignee,
+                ':conv_id' => $convId,
+                ':org_id' => $organizationId,
+            ]);
+            if ($updStmt->rowCount() !== 1) {
+                if ($ownTx && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['status' => 'skipped', 'reason' => 'Conversation state changed concurrently'];
+            }
+
+            if ($ownTx && $db->inTransaction()) {
+                $db->commit();
+            }
+
+            if ($previousStatus !== 'human') {
+                SettingsService::logAudit($db, $organizationId, null, 'conversation.handover', 'conversation', $convId, [
+                    'conversation_id' => $convId,
+                    'bot_id' => (int)$conv['bot_id'],
+                    'previous_status' => $previousStatus,
+                    'assigned_user_id' => $targetAssignee,
+                    'unassigned_fallback' => $unassignedFallback,
+                    'source' => 'automation_handover',
+                ]);
+            }
+            if ($unassignedFallback) {
+                NotificationService::notifyUnassignedHumanHandover(
+                    $db,
+                    $organizationId,
+                    $convId,
+                    (int)$conv['bot_id'],
+                    null,
+                    null,
+                    'automation_handover',
+                    $previousStatus,
+                    $previousAssignee
+                );
+            } elseif ($targetAssignee !== null && $targetAssignee !== $previousAssignee) {
+                NotificationService::notifyConversationAssigned(
+                    $db,
+                    $organizationId,
+                    $convId,
+                    (int)$conv['bot_id'],
+                    null,
+                    $targetAssignee,
+                    $previousAssignee,
+                    null,
+                    'automation_handover'
+                );
+            }
+
+            return [
+                'status' => 'success',
+                'new_status' => 'human',
+                'conversation_id' => $convId,
+                'assigned_user_id' => $targetAssignee,
+                'unassigned_fallback' => $unassignedFallback,
+            ];
+        } catch (Throwable $e) {
+            if ($ownTx && $db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Atomically lock and assign an unassigned open conversation while protecting manual and human assignments.
+     *
+     * @return array<string, mixed>
+     */
+    private static function assignConversationSafely(
+        PDO $db,
+        int $organizationId,
+        int $convId,
+        array $config,
+        array $payload,
+        string $stateKey
+    ): array {
+        if ($convId <= 0 || $organizationId <= 0) {
+            return ['status' => 'skipped', 'reason' => 'No conversation_id in payload'];
+        }
+
+        $ownTransaction = !$db->inTransaction();
+        if ($ownTransaction) {
+            $db->beginTransaction();
+        }
+
+        try {
+            $convStmt = $db->prepare('
+                SELECT c.id, c.bot_id, c.status, c.assigned_user_id
+                FROM conversations c
+                INNER JOIN bots b ON b.id = c.bot_id
+                WHERE c.id = ?
+                  AND b.organization_id = ?
+                  AND c.deleted_at IS NULL
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $convStmt->execute([$convId, $organizationId]);
+            $conv = $convStmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$conv) {
+                if ($ownTransaction && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['status' => 'skipped', 'reason' => 'Conversation not found in organization'];
+            }
+
+            if ((string)($conv['status'] ?? '') !== 'open') {
+                if ($ownTransaction && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['status' => 'skipped', 'reason' => 'Conversation is not open for automated assignment'];
+            }
+
+            if ($conv['assigned_user_id'] !== null && (int)$conv['assigned_user_id'] > 0) {
+                if ($ownTransaction && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['status' => 'skipped', 'reason' => 'Conversation already has an assigned owner'];
+            }
+
+            $scopedPayload = array_merge($payload, ['bot_id' => (int)$conv['bot_id']]);
+            $assigneeId = self::resolveAssignee($config, $organizationId, $stateKey, $scopedPayload);
+            if ($assigneeId === null) {
+                if ($ownTransaction && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['status' => 'skipped', 'reason' => 'No eligible assignee found'];
+            }
+
+            // DB-level guard ensures active human, resolved, deleted, and already-assigned rows are never overwritten
+            $stmt = $db->prepare('
+                UPDATE conversations c
+                INNER JOIN bots b ON b.id = c.bot_id
+                SET c.assigned_user_id = :user_id,
+                    c.updated_at = CURRENT_TIMESTAMP
+                WHERE c.id = :conv_id
+                  AND b.organization_id = :org_id
+                  AND c.deleted_at IS NULL
+                  AND c.status = "open"
+                  AND c.assigned_user_id IS NULL
+            ');
+            $stmt->execute([
+                ':user_id' => $assigneeId,
+                ':conv_id' => $convId,
+                ':org_id' => $organizationId,
+            ]);
+
+            if ($stmt->rowCount() !== 1) {
+                if ($ownTransaction && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['status' => 'skipped', 'reason' => 'Conversation state changed concurrently'];
+            }
+
+            if ($ownTransaction && $db->inTransaction()) {
+                $db->commit();
+            }
+
+            $assignSource = (($config['mode'] ?? '') === 'language_match')
+                ? 'automation_route_by_language'
+                : 'automation_assign_conversation';
+            NotificationService::notifyConversationAssigned(
+                $db,
+                $organizationId,
+                $convId,
+                (int)$conv['bot_id'],
+                null,
+                $assigneeId,
+                null,
+                null,
+                $assignSource
+            );
+
+            return ['status' => 'success', 'assigned_user_id' => $assigneeId, 'conversation_id' => $convId];
+        } catch (Throwable $e) {
+            if ($ownTransaction && $db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Atomically select and advance next user in round-robin sequence.
+     */
+    private static function rotateRoundRobin(int $organizationId, string $stateKey, array $userIds): ?int
+    {
+        if ($organizationId <= 0 || empty($userIds)) {
+            return null;
+        }
+
+        $userIds = array_values(array_unique(array_filter(
+            array_map('intval', $userIds),
+            static fn(int $id): bool => $id > 0
+        )));
+        if (empty($userIds)) {
+            return null;
+        }
         sort($userIds);
 
-        $db = Database::getConnection();
+        $stateKey = trim($stateKey);
+        if ($stateKey === '') {
+            $stateKey = 'default_assignment';
+        }
+        if (strlen($stateKey) > 150) {
+            $stateKey = substr($stateKey, 0, 150);
+        }
 
-        // Fetch last assigned user
-        $stmt = $db->prepare('
-            SELECT state_value
+        $db = Database::getConnection();
+        $ownTransaction = !$db->inTransaction();
+
+        // Ensure (organization_id, key_name) exists in autocommit BEFORE acquiring FOR UPDATE inside a transaction,
+        // avoiding MySQL InnoDB gap-lock / S->X upgrade deadlocks on concurrent first-time initialization.
+        $existsStmt = $db->prepare('
+            SELECT 1
             FROM automation_state
             WHERE organization_id = :org_id AND key_name = :key_name
             LIMIT 1
         ');
-        $stmt->execute([':org_id' => $organizationId, ':key_name' => $stateKey]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        $lastAssignedId = null;
-        if ($row && !empty($row['state_value'])) {
-            $state = json_decode((string)$row['state_value'], true);
-            $lastAssignedId = $state['last_assigned_user_id'] ?? null;
-        }
-
-        $nextIndex = 0;
-        if ($lastAssignedId !== null) {
-            $currentIndex = array_search((int)$lastAssignedId, $userIds, true);
-            if ($currentIndex !== false) {
-                $nextIndex = ($currentIndex + 1) % count($userIds);
+        $existsStmt->execute([':org_id' => $organizationId, ':key_name' => $stateKey]);
+        if (!$existsStmt->fetchColumn()) {
+            $initDb = $ownTransaction ? $db : Database::createFreshConnection();
+            try {
+                $initStmt = $initDb->prepare('
+                    INSERT IGNORE INTO automation_state (organization_id, key_name, state_value)
+                    VALUES (:org_id, :key_name, :state_value)
+                ');
+                $initStmt->execute([
+                    ':org_id' => $organizationId,
+                    ':key_name' => $stateKey,
+                    ':state_value' => '{}',
+                ]);
+            } finally {
+                if (!$ownTransaction) {
+                    $initDb = null;
+                }
             }
         }
 
-        $selectedUserId = $userIds[$nextIndex];
+        if ($ownTransaction) {
+            $db->beginTransaction();
+        }
 
-        // Save state atomically
-        $stateJson = json_encode([
-            'last_assigned_user_id' => $selectedUserId,
-            'updated_at' => gmdate('Y-m-d\TH:i:s\Z')
-        ]);
+        try {
+            // Acquire row-level lock before reading current rotation cursor
+            $stmt = $db->prepare('
+                SELECT state_value
+                FROM automation_state
+                WHERE organization_id = :org_id AND key_name = :key_name
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $stmt->execute([':org_id' => $organizationId, ':key_name' => $stateKey]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        $upsertStmt = $db->prepare('
-            INSERT INTO automation_state (organization_id, key_name, state_value)
-            VALUES (:org_id, :key_name, :state_value)
-            ON DUPLICATE KEY UPDATE
-                state_value = VALUES(state_value),
-                updated_at = CURRENT_TIMESTAMP
-        ');
-        $upsertStmt->execute([
-            ':org_id' => $organizationId,
-            ':key_name' => $stateKey,
-            ':state_value' => $stateJson
-        ]);
+            $lastAssignedId = null;
+            if ($row && !empty($row['state_value'])) {
+                $state = json_decode((string)$row['state_value'], true);
+                if (is_array($state) && isset($state['last_assigned_user_id'])) {
+                    $lastAssignedId = (int)$state['last_assigned_user_id'];
+                }
+            }
 
-        return $selectedUserId;
+            $selectedUserId = $userIds[0];
+            if ($lastAssignedId !== null && $lastAssignedId > 0) {
+                foreach ($userIds as $candidateId) {
+                    if ($candidateId > $lastAssignedId) {
+                        $selectedUserId = $candidateId;
+                        break;
+                    }
+                }
+            }
+
+            $stateJson = json_encode([
+                'last_assigned_user_id' => $selectedUserId,
+                'updated_at' => gmdate('Y-m-d\TH:i:s\Z')
+            ], JSON_UNESCAPED_SLASHES);
+
+            $updStmt = $db->prepare('
+                UPDATE automation_state
+                SET state_value = :state_value,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE organization_id = :org_id AND key_name = :key_name
+            ');
+            $updStmt->execute([
+                ':state_value' => $stateJson,
+                ':org_id' => $organizationId,
+                ':key_name' => $stateKey,
+            ]);
+
+            if ($ownTransaction && $db->inTransaction()) {
+                $db->commit();
+            }
+
+            return $selectedUserId;
+        } catch (Throwable $e) {
+            if ($ownTransaction && $db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -1206,19 +1731,34 @@ class AutomationEngine
                     u.email,
                     r.name AS role_name,
                     om.languages,
-                    om.is_available
+                    om.is_available,
+                    om.max_active_chats,
+                    (
+                        SELECT COUNT(*)
+                        FROM conversations c
+                        INNER JOIN bots b ON b.id = c.bot_id
+                        WHERE b.organization_id = om.organization_id
+                          AND c.assigned_user_id = u.id
+                          AND c.status = "human"
+                          AND c.deleted_at IS NULL
+                    ) AS active_human_chats
                 FROM users u
                 INNER JOIN organization_members om ON om.user_id = u.id
                 INNER JOIN roles r ON r.id = om.role_id
                 WHERE om.organization_id = :org_id
+                  AND om.member_status = "active"
                   AND u.status = "active"
+                  AND u.deleted_at IS NULL
                 ORDER BY u.name ASC
             ');
             $stmt->execute([':org_id' => $organizationId]);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as &$r) {
+                $r['id'] = (int)$r['id'];
                 $r['languages'] = json_decode((string)($r['languages'] ?? '[]'), true) ?: [];
                 $r['is_available'] = (bool)($r['is_available'] ?? true);
+                $r['max_active_chats'] = $r['max_active_chats'] !== null ? max(0, (int)$r['max_active_chats']) : 10;
+                $r['active_human_chats'] = (int)($r['active_human_chats'] ?? 0);
             }
             return $rows;
         } catch (Throwable $e) {

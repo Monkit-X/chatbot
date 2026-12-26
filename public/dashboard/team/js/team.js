@@ -48,6 +48,8 @@
     const editMemberEmail = document.getElementById('editMemberEmail');
     const editRoleSelect = document.getElementById('editRoleSelect');
     const editStatusSelect = document.getElementById('editStatusSelect');
+    const editAvailableSelect = document.getElementById('editAvailableSelect');
+    const editMaxChatsInput = document.getElementById('editMaxChatsInput');
     const editImpactWarning = document.getElementById('editImpactWarning');
 
     const modalRemoveMember = document.getElementById('modalRemoveMember');
@@ -71,17 +73,22 @@
 
     async function checkSession() {
         try {
-            const res = await fetch('/api/auth/session.php', {
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: { 'Accept': 'application/json' }
-            });
-            if (!res.ok) {
-                window.location.replace('/login/');
-                return;
+            let data = null;
+            if (typeof window.__getSaasSession === 'function') {
+                data = await window.__getSaasSession();
+            } else {
+                const res = await fetch('/api/auth/session.php', {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (!res.ok) {
+                    window.location.replace('/login/');
+                    return;
+                }
+                data = await res.json();
             }
-            const data = await res.json();
-            if (!data.success || !data.authenticated) {
+            if (!data || !data.success || !data.authenticated) {
                 window.location.replace('/login/');
                 return;
             }
@@ -352,6 +359,9 @@
             const roleClass = `role-${m.role_name.toLowerCase()}`;
             const statusClass = m.status === 'active' ? 'status-active' : 'status-inactive';
             const statusLabel = m.status === 'active' ? 'Active' : 'Inactive';
+            const availLabel = m.is_available !== false ? 'Available' : 'Away';
+            const activeCount = Number(m.active_human_chats ?? 0);
+            const maxCap = Number(m.max_active_chats ?? 10);
             const lastLogin = m.last_login_at ? formatDate(m.last_login_at) : 'Never';
             const joinedDate = formatDate(m.joined_at);
 
@@ -374,6 +384,7 @@
                     </td>
                     <td>
                         <span class="status-badge ${statusClass}">${statusLabel}</span>
+                        <div style="font-size:0.75rem; color:#64748b; margin-top:4px;">${availLabel} (${activeCount}/${maxCap})</div>
                     </td>
                     <td>${escapeHtml(lastLogin)}</td>
                     <td>${escapeHtml(joinedDate)}</td>
@@ -556,6 +567,12 @@
         editMemberEmail.textContent = member.email;
         editRoleSelect.value = String(member.role_id);
         editStatusSelect.value = member.status;
+        if (editAvailableSelect) {
+            editAvailableSelect.value = member.is_available !== false ? '1' : '0';
+        }
+        if (editMaxChatsInput) {
+            editMaxChatsInput.value = String(member.max_active_chats ?? 10);
+        }
 
         // Fetch impact assessment
         editImpactWarning.classList.add('hidden');
@@ -619,7 +636,32 @@
                 }
             }
 
+            // Update availability and/or max_active_chats if changed
+            const newAvail = editAvailableSelect ? (editAvailableSelect.value === '1') : (member.is_available !== false);
+            const newMaxChats = editMaxChatsInput ? Number(editMaxChatsInput.value) : Number(member.max_active_chats ?? 10);
+            const origAvail = member.is_available !== false;
+            const origMaxChats = Number(member.max_active_chats ?? 10);
+            if (newAvail !== origAvail || newMaxChats !== origMaxChats) {
+                const resAvail = await fetch('/api/team/availability.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        is_available: newAvail,
+                        max_active_chats: newMaxChats
+                    })
+                });
+                const dataAvail = await resAvail.json();
+                if (!dataAvail.success) {
+                    if (window.showDashboardToast) window.showDashboardToast(dataAvail.error || 'Failed to update availability or capacity.', 'error');
+                    return;
+                }
+            }
+
             closeModal('modalEditMember');
+            if (typeof window.__invalidateSaasCache === 'function') {
+                window.__invalidateSaasCache('role');
+            }
             if (window.showDashboardToast) window.showDashboardToast('Member updated successfully.', 'success');
             await loadOverview();
             await loadMembers();

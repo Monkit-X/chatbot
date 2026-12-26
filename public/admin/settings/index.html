@@ -1093,9 +1093,20 @@
                                 </div>
                             </div>
 
-                            <div class="settings-card" data-search="health php mysql qdrant ollama queue storage cache redis webhook">
-                                <div class="card-title-row"><div class="card-title-left"><div class="card-icon-badge">🩺</div><div class="card-title-wrap"><h3>Infrastructure &amp; Subsystem Health</h3><p>Zero hardcoded service states. Missing components (e.g. Redis) reported accurately.</p></div></div></div>
+                            <div class="settings-card" data-search="health php mysql qdrant ollama queue storage cache redis webhook worker scheduler oauth renewal">
+                                <div class="card-title-row">
+                                    <div class="card-title-left"><div class="card-icon-badge">🩺</div><div class="card-title-wrap"><h3>Infrastructure &amp; Subsystem Health</h3><p>Live dependency checks, worker heartbeat, and fallback telemetry without hardcoded states.</p></div></div>
+                                    <span id="monitoringOverallBadge" class="cfg-badge badge-neutral">Checking...</span>
+                                </div>
                                 <div id="monitoringHealthGrid" class="health-status-grid"></div>
+                            </div>
+
+                            <div class="settings-card" id="monitoringChannelOpsPanel" data-search="worker scheduler heartbeat recovery_sweep gmail_maintenance microsoft_maintenance scheduled_deletion_purge oauth renewal">
+                                <div class="card-title-row">
+                                    <div class="card-title-left"><div class="card-icon-badge">⏱️</div><div class="card-title-wrap"><h3>Scheduler Tasks, OAuth &amp; Email Renewal Health</h3><p>UTC scheduler cadences, failure backoffs, OAuth refresh cooldowns, and push subscription renewal states (sanitized, read-only).</p></div></div>
+                                </div>
+                                <div id="monitoringSchedulerTableWrap" class="settings-table-wrap" style="margin-bottom:14px;"></div>
+                                <div id="monitoringOAuthRenewalWrap" class="settings-table-wrap"></div>
                             </div>
 
                             <div class="settings-card" data-search="debug_log_level audit search pagination">

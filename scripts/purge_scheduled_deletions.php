@@ -22,12 +22,23 @@ require_once __DIR__ . '/../app/Services/QdrantService.php';
 
 use App\Database\Database;
 use App\Services\AdminLifecycleService;
+use App\Services\Channels\ChannelSchedulerService;
 
 $pdo = Database::getConnection();
-$limit = isset($argv[1]) ? max(1, (int) $argv[1]) : 50;
-$results = AdminLifecycleService::purgeDueDeletions($pdo, $limit);
+$lockName = ChannelSchedulerService::TASKS['scheduled_deletion_purge']['lock_name'];
+if (!ChannelSchedulerService::acquireTaskLock($pdo, $lockName)) {
+    echo '[' . gmdate('Y-m-d\TH:i:s\Z') . "] Scheduled deletion purge lock held by another worker; skipping.\n";
+    exit(0);
+}
 
-echo '[' . gmdate('Y-m-d\TH:i:s\Z') . '] Processed ' . count($results) . " due deletion(s).\n";
-foreach ($results as $r) {
-    echo '  - Queue #' . $r['queue_id'] . ' (' . $r['entity_type'] . ' #' . $r['entity_id'] . '): ' . $r['status'] . "\n";
+try {
+    $limit = isset($argv[1]) ? max(1, (int) $argv[1]) : 50;
+    $results = AdminLifecycleService::purgeDueDeletions($pdo, $limit);
+
+    echo '[' . gmdate('Y-m-d\TH:i:s\Z') . '] Processed ' . count($results) . " due deletion(s).\n";
+    foreach ($results as $r) {
+        echo '  - Queue #' . $r['queue_id'] . ' (' . $r['entity_type'] . ' #' . $r['entity_id'] . '): ' . $r['status'] . "\n";
+    }
+} finally {
+    ChannelSchedulerService::releaseTaskLock($pdo, $lockName);
 }

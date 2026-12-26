@@ -53,6 +53,9 @@ try {
     $db = Database::getConnection();
     $organizationId = SaaSAuth::organizationId();
     SubscriptionEntitlementService::enforceFeatureAccess($db, $organizationId, 'widget_customization');
+    if (!empty($input['handover_enabled'])) {
+        SubscriptionEntitlementService::enforceFeatureAccess($db, $organizationId, 'human_handover');
+    }
 
     // Input sanitization & validation via WidgetSettingsService
     $stmtBotName = $db->prepare('SELECT name, welcome_message, widget_settings FROM bots WHERE id = ? AND organization_id = ? LIMIT 1');

@@ -58,7 +58,7 @@ try {
          FROM messages m
          JOIN conversations c ON c.id = m.conversation_id
          JOIN bots b ON b.id = c.bot_id
-         WHERE m.id = ? AND b.organization_id = ?
+         WHERE m.id = ? AND b.organization_id = ? AND c.deleted_at IS NULL
          LIMIT 1'
     );
     $vStmt->execute([$messageId, $organizationId]);
@@ -76,6 +76,21 @@ try {
     // Translate message preserving original
     $result = TranslationService::translateMessage($pdo, $messageId, $targetLanguage);
 
+    if (empty($result['success'])) {
+        http_response_code(503);
+        echo json_encode([
+            'success' => false,
+            'error' => $result['error'] ?? 'Translation service temporarily unavailable',
+            'message_id' => $messageId,
+            'conversation_id' => $result['conversation_id'],
+            'detected_language' => $result['source_language'] ?? null,
+            'target_language' => $result['target_language'] ?? $targetLanguage,
+            'provider' => $result['provider'] ?? 'fallback',
+            'cached' => false
+        ]);
+        exit;
+    }
+
     echo json_encode([
         'success' => true,
         'message_id' => $messageId,
@@ -89,10 +104,11 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    error_log('Conversation translate error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to translate message.'
     ]);
 }
 

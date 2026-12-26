@@ -177,6 +177,7 @@ class SLAService
             FROM conversations c
             INNER JOIN bots b ON b.id = c.bot_id
             WHERE b.organization_id = ?
+              AND c.deleted_at IS NULL
               AND c.status IN ("open", "human")
             ORDER BY c.id DESC
             LIMIT 100
@@ -254,7 +255,7 @@ class SLAService
         $upd = $pdo->prepare('
             UPDATE conversations
             SET sla_status = "breached", sla_breached_at = CURRENT_TIMESTAMP
-            WHERE id = ?
+            WHERE id = ? AND deleted_at IS NULL
         ');
         $upd->execute([$convoId]);
 

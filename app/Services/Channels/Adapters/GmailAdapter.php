@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Channels\Adapters;
 
 use App\Services\Channels\ChannelEmailMailboxService;
+use App\Services\Channels\ChannelErrorSanitizer;
 use App\Services\Channels\ChannelIntegrationService;
 use App\Services\Channels\EmailChannelAdapterInterface;
 use App\Services\Channels\EmailHtmlSanitizer;
+use App\Services\Channels\EmailOAuthRenewalPolicy;
 use App\Services\Channels\EmailThreadResolver;
 use App\Services\Channels\GoogleEmailOAuthService;
 use App\Services\Channels\NormalizedEmailMessage;
@@ -21,6 +23,52 @@ class GmailAdapter implements EmailChannelAdapterInterface
 {
     public const INITIAL_BASELINE_MAX_MESSAGES = 10;
     public const MAX_HISTORY_PAGES = 10;
+    public const WATCH_RENEW_THRESHOLD_SECONDS = 129600; // 36 hours
+
+    /**
+     * Classify persisted Gmail watch & renewal health accurately (never marks expired as active).
+     *
+     * @param array<string, mixed> $mailbox
+     */
+    public static function classifyWatchState(PDO $pdo, array $mailbox, ?int $nowTs = null): string
+    {
+        $mailboxId = (int) ($mailbox['id'] ?? 0);
+        $orgId = (int) ($mailbox['organization_id'] ?? 0);
+        $intId = (int) ($mailbox['channel_integration_id'] ?? 0);
+
+        if ($mailboxId > 0) {
+            $state = EmailOAuthRenewalPolicy::readRuntimeState(
+                $pdo,
+                EmailOAuthRenewalPolicy::renewalStateSettingKey('gmail', $mailboxId)
+            );
+            if ($state !== null) {
+                if (!empty($state['permanent'])) {
+                    return 'permanent_failed';
+                }
+                if (($state['status'] ?? '') === 'cooldown') {
+                    return 'renewal_failed';
+                }
+            }
+        }
+
+        if ($orgId > 0 && ($mailboxId > 0 || $intId > 0)) {
+            $lockName = EmailOAuthRenewalPolicy::renewalLockName('gmail', $orgId, $mailboxId, $intId);
+            try {
+                $stmt = $pdo->prepare('SELECT IS_FREE_LOCK(?)');
+                $stmt->execute([$lockName]);
+                if (((int) $stmt->fetchColumn()) === 0) {
+                    return 'renewal_in_progress';
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return EmailOAuthRenewalPolicy::classifyExpiryState(
+            isset($mailbox['watch_expires_at']) ? (string) $mailbox['watch_expires_at'] : null,
+            self::WATCH_RENEW_THRESHOLD_SECONDS,
+            $nowTs
+        );
+    }
 
     public function getChannelType(): string
     {
@@ -509,57 +557,198 @@ class GmailAdapter implements EmailChannelAdapterInterface
 
     public function renewPushSubscription(PDO $pdo, array $integration, array $mailbox): array
     {
-        $topic = GoogleEmailOAuthService::getPubSubTopic();
-        if ($topic === '') {
-            return ['success' => false, 'error' => 'GOOGLE_PUBSUB_TOPIC is not configured.'];
+        $mailboxId = (int) ($mailbox['id'] ?? 0);
+        $integrationId = (int) ($integration['id'] ?? ($mailbox['channel_integration_id'] ?? 0));
+        $intOrgId = (int) ($integration['organization_id'] ?? 0);
+        $mbOrgId = (int) ($mailbox['organization_id'] ?? $intOrgId);
+        $orgId = $intOrgId > 0 ? $intOrgId : $mbOrgId;
+
+        if ($intOrgId > 0 && $mbOrgId > 0 && $intOrgId !== $mbOrgId) {
+            return ['success' => false, 'permanent' => true, 'state' => 'permanent_failed', 'error' => 'Cross-tenant mailbox renewal rejected.'];
+        }
+
+        $cooldownKey = $mailboxId > 0 ? EmailOAuthRenewalPolicy::renewalStateSettingKey('gmail', $mailboxId) : '';
+        $expiryState = EmailOAuthRenewalPolicy::classifyExpiryState(
+            isset($mailbox['watch_expires_at']) ? (string) $mailbox['watch_expires_at'] : null,
+            self::WATCH_RENEW_THRESHOLD_SECONDS
+        );
+
+        $lockKey = EmailOAuthRenewalPolicy::renewalLockName('gmail', $orgId, $mailboxId, $integrationId);
+        $lockRes = EmailOAuthRenewalPolicy::acquireAdvisoryLock($pdo, $lockKey, 0);
+        if (!$lockRes['acquired']) {
+            return [
+                'success' => false,
+                'lock_busy' => ($lockRes['status'] === 'timeout'),
+                'lock_error' => ($lockRes['status'] === 'error'),
+                'retryable' => true,
+                'state' => $lockRes['status'] === 'timeout' ? 'renewal_in_progress' : $expiryState,
+                'error' => $lockRes['status'] === 'timeout'
+                    ? 'Gmail watch renewal already in progress for this mailbox.'
+                    : 'Unable to acquire Gmail mailbox renewal lock.',
+            ];
         }
 
         try {
-            $accessToken = GoogleEmailOAuthService::ensureValidAccessToken($pdo, $integration);
-        } catch (\Throwable $e) {
-            $expired = ((int) $e->getCode() === 401);
-            if ($expired && !empty($integration['id'])) {
-                ChannelIntegrationService::markHealth($pdo, (int) $integration['id'], 'token_expired', $e->getMessage());
+            if ($cooldownKey !== '') {
+                $cd = EmailOAuthRenewalPolicy::checkCooldown($pdo, $cooldownKey);
+                if (!empty($cd['blocked'])) {
+                    $st = $cd['state'] ?? [];
+                    $isPerm = !empty($cd['permanent']);
+                    return [
+                        'success' => false,
+                        'cooldown_active' => true,
+                        'permanent' => $isPerm,
+                        'retry_after' => (int) ($cd['retry_after'] ?? 0),
+                        'state' => $isPerm ? 'permanent_failed' : ($expiryState === 'expired' ? 'expired' : 'renewal_failed'),
+                        'error' => (string) ($st['last_error'] ?? 'Gmail watch renewal cooldown active.'),
+                    ];
+                }
             }
-            return ['success' => false, 'error' => $e->getMessage(), 'mark_token_expired' => $expired];
-        }
 
-        $res = GoogleEmailOAuthService::request(
-            'POST',
-            GoogleEmailOAuthService::GMAIL_API_BASE . '/users/me/watch',
-            ['Authorization: Bearer ' . $accessToken, 'Content-Type: application/json'],
-            json_encode(['topicName' => $topic, 'labelIds' => ['INBOX']], JSON_UNESCAPED_SLASHES)
-        );
-        $json = json_decode($res['body'], true);
+            $topic = GoogleEmailOAuthService::getPubSubTopic();
+            if ($topic === '') {
+                return ['success' => false, 'state' => $expiryState, 'error' => 'GOOGLE_PUBSUB_TOPIC is not configured.'];
+            }
 
-        $mailboxId = (int) ($mailbox['id'] ?? 0);
-        $integrationId = (int) ($integration['id'] ?? 0);
+            try {
+                $accessToken = GoogleEmailOAuthService::ensureValidAccessToken($pdo, $integration);
+            } catch (\Throwable $e) {
+                $expired = ((int) $e->getCode() === 401);
+                $safeErr = ChannelErrorSanitizer::sanitize($e->getMessage(), [], 300);
+                if ($cooldownKey !== '') {
+                    EmailOAuthRenewalPolicy::recordFailure(
+                        $pdo,
+                        $cooldownKey,
+                        ['provider' => 'gmail', 'mailbox_id' => $mailboxId, 'integration_id' => $integrationId, 'organization_id' => $orgId, 'category' => $expired ? 'token_expired' : 'oauth_error'],
+                        $expired,
+                        null,
+                        EmailOAuthRenewalPolicy::RENEWAL_MIN_COOLDOWN_SECONDS,
+                        EmailOAuthRenewalPolicy::RENEWAL_MAX_COOLDOWN_SECONDS,
+                        $safeErr
+                    );
+                }
+                if ($mailboxId > 0) {
+                    ChannelEmailMailboxService::updateWatchExpiry($pdo, $mailboxId, null, null, $safeErr);
+                }
+                if ($integrationId > 0) {
+                    ChannelIntegrationService::markHealth($pdo, $integrationId, $expired ? 'token_expired' : 'degraded', $safeErr);
+                }
+                return [
+                    'success' => false,
+                    'error' => $safeErr,
+                    'mark_token_expired' => $expired,
+                    'permanent' => $expired,
+                    'state' => $expired ? 'permanent_failed' : ($expiryState === 'expired' ? 'expired' : 'renewal_failed'),
+                ];
+            }
 
-        if ($res['code'] >= 200 && $res['code'] < 300 && is_array($json) && !empty($json['expiration'])) {
-            $expSec = intdiv((int) $json['expiration'], 1000);
-            $expUtc = gmdate('Y-m-d H:i:s', $expSec > 0 ? $expSec : (time() + 7 * 86400));
-            $histId = !empty($json['historyId']) ? (string) $json['historyId'] : null;
+            $res = GoogleEmailOAuthService::request(
+                'POST',
+                GoogleEmailOAuthService::GMAIL_API_BASE . '/users/me/watch',
+                ['Authorization: Bearer ' . $accessToken, 'Content-Type: application/json'],
+                json_encode(['topicName' => $topic, 'labelIds' => ['INBOX']], JSON_UNESCAPED_SLASHES)
+            );
+            $json = json_decode($res['body'], true);
 
+            if ($res['code'] >= 200 && $res['code'] < 300) {
+                $rawExp = is_array($json) ? ($json['expiration'] ?? null) : null;
+                $expValid = is_array($json)
+                    && (is_int($rawExp) || (is_string($rawExp) && ctype_digit(trim($rawExp))))
+                    && ($expSec = intdiv((int) $rawExp, 1000)) > time();
+
+                if ($expValid) {
+                    $expUtc = gmdate('Y-m-d H:i:s', $expSec);
+                    $histId = !empty($json['historyId']) ? (string) $json['historyId'] : null;
+
+                    if ($mailboxId > 0) {
+                        ChannelEmailMailboxService::updateWatchExpiry($pdo, $mailboxId, $expUtc, $histId, null);
+                    }
+                    if ($cooldownKey !== '') {
+                        EmailOAuthRenewalPolicy::deleteRuntimeState($pdo, $cooldownKey);
+                    }
+                    if ($integrationId > 0) {
+                        ChannelIntegrationService::markHealth($pdo, $integrationId, 'healthy', null);
+                    }
+
+                    return ['success' => true, 'state' => 'active', 'expires_at' => $expUtc, 'history_id' => $histId];
+                }
+
+                // Do NOT invent expiration timestamp or mark healthy when provider omits/malforms `expiration`
+                $malformedErr = 'Gmail watch response missing valid future expiration timestamp.';
+                if ($cooldownKey !== '') {
+                    EmailOAuthRenewalPolicy::recordFailure(
+                        $pdo,
+                        $cooldownKey,
+                        ['provider' => 'gmail', 'mailbox_id' => $mailboxId, 'integration_id' => $integrationId, 'organization_id' => $orgId, 'category' => 'malformed_expiration'],
+                        false,
+                        null,
+                        EmailOAuthRenewalPolicy::RENEWAL_MIN_COOLDOWN_SECONDS,
+                        EmailOAuthRenewalPolicy::RENEWAL_MAX_COOLDOWN_SECONDS,
+                        $malformedErr
+                    );
+                }
+                if ($mailboxId > 0) {
+                    ChannelEmailMailboxService::updateWatchExpiry($pdo, $mailboxId, null, null, $malformedErr);
+                }
+                if ($integrationId > 0) {
+                    ChannelIntegrationService::markHealth($pdo, $integrationId, 'degraded', 'Watch renewal failed: ' . $malformedErr);
+                }
+                return [
+                    'success' => false,
+                    'error' => $malformedErr,
+                    'state' => $expiryState === 'expired' ? 'expired' : 'renewal_failed',
+                    'retryable' => true,
+                ];
+            }
+
+            $classified = EmailOAuthRenewalPolicy::classifyRenewalFailure(
+                'gmail',
+                (int) $res['code'],
+                is_array($json) ? $json : null,
+                (string) $res['body'],
+                is_array($res['headers'] ?? null) ? $res['headers'] : [],
+                [$accessToken]
+            );
+            $safeErr = $classified['sanitized_error'];
+            $isAuthErr = $classified['token_expired'];
+            $isPerm = $classified['permanent'];
+
+            if ($cooldownKey !== '') {
+                EmailOAuthRenewalPolicy::recordFailure(
+                    $pdo,
+                    $cooldownKey,
+                    ['provider' => 'gmail', 'mailbox_id' => $mailboxId, 'integration_id' => $integrationId, 'organization_id' => $orgId, 'last_http_code' => (int) $res['code'], 'category' => $classified['category']],
+                    $isPerm,
+                    $classified['retry_after'],
+                    EmailOAuthRenewalPolicy::RENEWAL_MIN_COOLDOWN_SECONDS,
+                    EmailOAuthRenewalPolicy::RENEWAL_MAX_COOLDOWN_SECONDS,
+                    $safeErr
+                );
+            }
             if ($mailboxId > 0) {
-                ChannelEmailMailboxService::updateWatchExpiry($pdo, $mailboxId, $expUtc, $histId, null);
+                ChannelEmailMailboxService::updateWatchExpiry($pdo, $mailboxId, null, null, $safeErr);
             }
             if ($integrationId > 0) {
-                ChannelIntegrationService::markHealth($pdo, $integrationId, 'healthy', null);
+                ChannelIntegrationService::markHealth(
+                    $pdo,
+                    $integrationId,
+                    $isAuthErr ? 'token_expired' : 'degraded',
+                    ChannelErrorSanitizer::sanitize('Watch renewal failed: ' . $safeErr, [$accessToken], 240)
+                );
             }
 
-            return ['success' => true, 'expires_at' => $expUtc, 'history_id' => $histId];
+            return [
+                'success' => false,
+                'error' => $safeErr,
+                'mark_token_expired' => $isAuthErr,
+                'permanent' => $isPerm,
+                'retryable' => !$isPerm,
+                'retry_after' => $classified['retry_after'],
+                'state' => $isPerm ? 'permanent_failed' : ($expiryState === 'expired' ? 'expired' : 'renewal_failed'),
+            ];
+        } finally {
+            EmailOAuthRenewalPolicy::releaseAdvisoryLock($pdo, $lockKey);
         }
-
-        $errDesc = is_array($json['error'] ?? null) ? (string) ($json['error']['message'] ?? 'Gmail watch failed') : "HTTP {$res['code']}";
-        $isAuthErr = ($res['code'] === 401);
-        if ($mailboxId > 0) {
-            ChannelEmailMailboxService::updateWatchExpiry($pdo, $mailboxId, null, null, $errDesc);
-        }
-        if ($integrationId > 0) {
-            ChannelIntegrationService::markHealth($pdo, $integrationId, $isAuthErr ? 'token_expired' : 'degraded', 'Watch renewal failed: ' . $errDesc);
-        }
-
-        return ['success' => false, 'error' => $errDesc, 'mark_token_expired' => $isAuthErr];
     }
 
     /**

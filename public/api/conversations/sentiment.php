@@ -44,7 +44,7 @@ try {
             FROM messages m
             INNER JOIN conversations c ON c.id = m.conversation_id
             INNER JOIN bots b ON b.id = c.bot_id
-            WHERE c.id = ? AND b.organization_id = ? AND m.role = "user"
+            WHERE c.id = ? AND b.organization_id = ? AND c.deleted_at IS NULL AND m.role = "user"
             ORDER BY m.id DESC
             LIMIT 1
         ');
@@ -69,7 +69,7 @@ try {
             SET c.sentiment = :sentiment,
                 c.sentiment_score = :score,
                 c.updated_at = CURRENT_TIMESTAMP
-            WHERE c.id = :conv_id AND b.organization_id = :org_id
+            WHERE c.id = :conv_id AND b.organization_id = :org_id AND c.deleted_at IS NULL
         ');
         $upd->execute([
             ':sentiment' => $analysis['sentiment'],

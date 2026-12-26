@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../vendor/autoload.php';
 
 use App\Auth\SaaSAuth;
 use App\Database\Database;
+use App\Services\SettingsService;
 
 header('Content-Type: application/json');
 
@@ -47,6 +48,8 @@ try {
     $organizationId = SaaSAuth::organizationId();
     $userId = SaaSAuth::userId();
 
+    $pdo->beginTransaction();
+
     $checkStmt = $pdo->prepare(
         'SELECT c.id, c.bot_id
          FROM conversations c
@@ -54,12 +57,14 @@ try {
          WHERE c.id = ?
            AND b.organization_id = ?
            AND c.deleted_at IS NULL
-         LIMIT 1'
+         LIMIT 1
+         FOR UPDATE'
     );
     $checkStmt->execute([$conversationId, $organizationId]);
     $conversation = $checkStmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$conversation) {
+        $pdo->rollBack();
         http_response_code(404);
         echo json_encode([
             'success' => false,
@@ -78,14 +83,36 @@ try {
     );
     $deleteStmt->execute([$userId, $conversationId]);
 
+    if ($deleteStmt->rowCount() !== 1) {
+        $pdo->rollBack();
+        http_response_code(409);
+        echo json_encode([
+            'success' => false,
+            'error' => 'Conversation was already deleted'
+        ]);
+        exit;
+    }
+
+    $pdo->commit();
+
+    SettingsService::logAudit($pdo, $organizationId, $userId, 'conversation.deleted', 'conversation', $conversationId, [
+        'conversation_id' => $conversationId,
+        'bot_id' => (int) ($conversation['bot_id'] ?? 0),
+        'source' => 'manual_delete',
+    ]);
+
     echo json_encode([
         'success' => true,
         'deleted_conversation_id' => $conversationId
     ]);
 } catch (Throwable $e) {
+    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    error_log('Conversation delete error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => $e->getMessage()
+        'error' => 'Failed to delete conversation.'
     ]);
 }

@@ -349,6 +349,21 @@
                         <small class="form-hint">Inactive members cannot log in or perform workspace actions.</small>
                     </div>
 
+                    <div class="form-group">
+                        <label for="editAvailableSelect">Handover Availability</label>
+                        <select id="editAvailableSelect" required>
+                            <option value="1">Available for automated assignments</option>
+                            <option value="0">Away / Unavailable</option>
+                        </select>
+                        <small class="form-hint">Unavailable members are skipped during automated assignment.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="editMaxChatsInput">Max Active Human Chats</label>
+                        <input type="number" id="editMaxChatsInput" min="1" max="500" value="10" required>
+                        <small class="form-hint">Active human handover limit before automated assignment skips this member.</small>
+                    </div>
+
                     <div id="editImpactWarning" class="impact-warning-box hidden"></div>
                 </div>
 

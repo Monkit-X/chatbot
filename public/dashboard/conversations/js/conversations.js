@@ -24,12 +24,119 @@ let assignDialogConversationId = null;
 let renderedDrawerConversationId = null;
 let isSubmittingNote = false;
 
+const CONVERSATIONS_PAGE_LIMIT = 25;
+let paginationState = {
+    limit: CONVERSATIONS_PAGE_LIMIT,
+    hasMore: false,
+    nextCursor: null,
+    total: 0,
+    isLoading: false,
+    isLoadingMore: false,
+    lastError: null
+};
+let listAbortController = null;
+let listRequestSeq = 0;
+let searchDebounceTimer = null;
+let canManageConversationsFlag = true;
+
+async function initViewerPermissions() {
+    try {
+        if (typeof window.__getSaasSession === 'function') {
+            const session = await window.__getSaasSession();
+            const perms = Array.isArray(session?.permissions) ? session.permissions : [];
+            canManageConversationsFlag = perms.includes('conversations.manage');
+        }
+    } catch (_) {}
+    if (!canManageConversationsFlag) {
+        const composerBar = document.querySelector('.conversation-sticky-bottom');
+        if (composerBar) composerBar.style.display = 'none';
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     initFilters();
     initMenusAndDrawer();
-    await loadTeamMembers();
+    await initViewerPermissions();
+    await initSelfAvailabilityToggle();
+    if (canManageConversationsFlag) {
+        await loadTeamMembers();
+    }
     await loadConversations();
 });
+
+async function initSelfAvailabilityToggle() {
+    const btn = document.getElementById('btnSelfAvailabilityToggle');
+    const dot = document.getElementById('selfAvailDot');
+    const label = document.getElementById('selfAvailLabel');
+    if (!btn || !dot || !label) return;
+
+    let currentAvailable = true;
+    let currentLoad = 0;
+    let currentMax = 10;
+
+    const renderToggle = () => {
+        dot.style.background = currentAvailable ? '#10b981' : '#94a3b8';
+        btn.style.borderColor = currentAvailable ? '#a7f3d0' : '#cbd5e1';
+        btn.style.background = currentAvailable ? '#ecfdf5' : '#f8fafc';
+        label.textContent = currentAvailable
+            ? `Available (${currentLoad}/${currentMax})`
+            : `Away (${currentLoad}/${currentMax})`;
+        btn.setAttribute('aria-pressed', currentAvailable ? 'true' : 'false');
+    };
+
+    try {
+        const sessData = typeof window.__getSaasSession === 'function'
+            ? await window.__getSaasSession()
+            : await fetch('/api/auth/session.php', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null);
+        const myId = Number(sessData?.user?.id || 0);
+        const perms = Array.isArray(sessData?.permissions) ? sessData.permissions : [];
+        if (!myId || (!perms.includes('conversations.manage') && !perms.includes('team.manage'))) {
+            return;
+        }
+
+        const availRes = await fetch('/api/team/availability.php', { credentials: 'same-origin' });
+        if (!availRes.ok) return;
+        const availData = await availRes.json().catch(() => null);
+        const members = Array.isArray(availData?.members) ? availData.members : [];
+        const selfMember = members.find(m => Number(m.id) === myId);
+        if (!selfMember) return;
+
+        currentAvailable = selfMember.is_available !== false;
+        currentLoad = Number(selfMember.active_human_chats || 0);
+        currentMax = Number(selfMember.max_active_chats ?? 10);
+        renderToggle();
+        btn.style.display = 'inline-flex';
+
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/team/availability.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: myId, is_available: !currentAvailable })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to update availability.');
+                }
+                currentAvailable = Boolean(data.is_available);
+                currentLoad = Number(data.active_human_chats ?? currentLoad);
+                currentMax = Number(data.max_active_chats ?? currentMax);
+                renderToggle();
+                await loadTeamMembers();
+                if (window.showDashboardToast) {
+                    window.showDashboardToast(`Availability set to ${currentAvailable ? 'Available' : 'Away'}.`, 'success');
+                }
+            } catch (err) {
+                if (window.showDashboardToast) window.showDashboardToast(err.message || 'Error updating availability', 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    } catch (e) {
+        console.error('Failed to initialize self availability toggle:', e);
+    }
+}
 
 /* ==========================================================================
    Filter, Search, Menus & Drawer Initialization
@@ -46,7 +153,13 @@ function initFilters() {
     if (searchInput) {
         searchInput.addEventListener('input', (e) => {
             searchQuery = e.target.value.trim().toLowerCase();
-            applyFilters();
+            if (searchDebounceTimer) {
+                clearTimeout(searchDebounceTimer);
+            }
+            searchDebounceTimer = setTimeout(() => {
+                resetConversationPagination();
+                loadConversations(true, { skipThreadReload: true, keepSelectedOnFilter: true });
+            }, 250);
         });
     }
 
@@ -54,9 +167,24 @@ function initFilters() {
     if (channelSelect) {
         channelSelect.addEventListener('change', (e) => {
             activeChannel = e.target.value.toLowerCase();
-            applyFilters();
+            resetConversationPagination();
+            loadConversations(true, { skipThreadReload: true, keepSelectedOnFilter: true });
         });
     }
+
+    const loadMoreBtn = document.getElementById('loadMoreConversationsBtn');
+    if (loadMoreBtn) {
+        loadMoreBtn.addEventListener('click', () => {
+            loadConversations(true, { append: true, skipThreadReload: true, keepSelectedOnFilter: true });
+        });
+    }
+}
+
+function resetConversationPagination() {
+    paginationState.hasMore = false;
+    paginationState.nextCursor = null;
+    paginationState.total = 0;
+    paginationState.lastError = null;
 }
 
 function setActiveFilter(filterName) {
@@ -65,7 +193,8 @@ function setActiveFilter(filterName) {
         const isMatch = (btn.getAttribute('data-filter') || 'all') === activeFilter;
         btn.classList.toggle('active', isMatch);
     });
-    applyFilters();
+    resetConversationPagination();
+    loadConversations(true, { skipThreadReload: true, keepSelectedOnFilter: true });
 }
 
 function initMenusAndDrawer() {
@@ -378,7 +507,8 @@ async function setSortOrder(sortVal) {
         }
     }
 
-    await loadConversations(true);
+    resetConversationPagination();
+    await loadConversations(true, { keepSelectedOnFilter: true, skipThreadReload: true });
 }
 
 /* ==========================================================================
@@ -399,18 +529,78 @@ async function loadTeamMembers() {
 /* ==========================================================================
    Conversations API Loading
    ========================================================================== */
+function renderPaginationFooter() {
+    const footer = document.getElementById('conversationsPaginationFooter');
+    const infoEl = document.getElementById('conversationsPaginationInfo');
+    const btnEl = document.getElementById('loadMoreConversationsBtn');
+    if (!footer || !infoEl || !btnEl) return;
+
+    const total = Number(paginationState.total || conversations.length || 0);
+    const loadedCount = conversations.length;
+    const shouldShow = paginationState.hasMore || paginationState.isLoadingMore;
+
+    footer.hidden = !shouldShow;
+    if (!shouldShow) {
+        return;
+    }
+
+    if (paginationState.lastError) {
+        infoEl.textContent = 'Unable to load more conversations.';
+    } else if (total > 0) {
+        infoEl.textContent = `Showing ${loadedCount} of ${total}`;
+    } else {
+        infoEl.textContent = `Showing ${loadedCount}`;
+    }
+
+    btnEl.disabled = paginationState.isLoadingMore;
+    btnEl.textContent = paginationState.isLoadingMore ? 'Loading more...' : 'Load more';
+}
+
 async function loadConversations(preserveSelected = true, options = {}) {
     const list = document.getElementById('conversationsList');
     if (!list) return;
 
-    if (!conversations.length) {
-        list.innerHTML = `<div class="conversations-loading">Loading conversations...</div>`;
+    const isAppend = Boolean(options.append);
+    if (isAppend) {
+        if (paginationState.isLoading || paginationState.isLoadingMore || !paginationState.hasMore || !paginationState.nextCursor) {
+            return;
+        }
+        paginationState.isLoadingMore = true;
+        paginationState.lastError = null;
+        renderPaginationFooter();
+    } else {
+        if (listAbortController) {
+            listAbortController.abort();
+        }
+        listAbortController = new AbortController();
+        paginationState.isLoading = true;
+        paginationState.isLoadingMore = false;
+        paginationState.lastError = null;
+        if (!conversations.length) {
+            list.innerHTML = `<div class="conversations-loading">Loading conversations...</div>`;
+        }
     }
 
+    const reqSeq = ++listRequestSeq;
+    const signal = (!isAppend && listAbortController) ? listAbortController.signal : undefined;
+
     try {
-        const query = activeSort ? `?sort=${encodeURIComponent(activeSort)}` : '';
-        const response = await fetch(`/api/conversations/${query}`);
+        const params = new URLSearchParams();
+        params.set('limit', String(paginationState.limit || CONVERSATIONS_PAGE_LIMIT));
+        if (activeSort) params.set('sort', activeSort);
+        if (activeFilter && activeFilter !== 'all') params.set('tab', activeFilter);
+        if (activeChannel && activeChannel !== 'all') params.set('channel', activeChannel);
+        if (searchQuery) params.set('search', searchQuery);
+        if (isAppend && paginationState.nextCursor) {
+            params.set('cursor', paginationState.nextCursor);
+        }
+
+        const response = await fetch(`/api/conversations/?${params.toString()}`, signal ? { signal } : undefined);
         const data = await response.json();
+
+        if (reqSeq !== listRequestSeq) {
+            return;
+        }
 
         if (!response.ok || !data.success) {
             throw new Error(data.error || 'Failed to load conversations.');
@@ -426,10 +616,29 @@ async function loadConversations(preserveSelected = true, options = {}) {
             updatePillCount('countLeads', data.counts.leads);
         }
 
-        conversations = Array.isArray(data.conversations) ? data.conversations : [];
-        applyFilters();
+        const incomingRows = Array.isArray(data.conversations) ? data.conversations : [];
+        if (isAppend) {
+            const seenIds = new Set(conversations.map(c => Number(c.id)));
+            incomingRows.forEach(row => {
+                if (!seenIds.has(Number(row.id))) {
+                    seenIds.add(Number(row.id));
+                    conversations.push(row);
+                }
+            });
+        } else {
+            conversations = incomingRows;
+        }
 
-        if (options.skipAutoSelect) {
+        const pg = data.pagination || {};
+        paginationState.hasMore = Boolean(pg.has_more && pg.next_cursor);
+        paginationState.nextCursor = pg.next_cursor || null;
+        paginationState.total = Number(pg.total ?? conversations.length);
+        paginationState.lastError = null;
+
+        applyFilters();
+        renderPaginationFooter();
+
+        if (isAppend || options.skipAutoSelect) {
             return;
         }
 
@@ -447,7 +656,7 @@ async function loadConversations(preserveSelected = true, options = {}) {
                         skipMarkRead: Boolean(options.skipMarkRead)
                     });
                 }
-            } else {
+            } else if (!options.keepSelectedOnFilter) {
                 clearSelectedConversation();
                 if (conversations.length > 0 && window.innerWidth > 900) {
                     await selectConversation(Number(conversations[0].id));
@@ -459,16 +668,39 @@ async function loadConversations(preserveSelected = true, options = {}) {
             await selectConversation(Number(conversations[0].id));
         }
     } catch (error) {
+        if (error && error.name === 'AbortError') {
+            return;
+        }
+        if (reqSeq !== listRequestSeq) {
+            return;
+        }
         console.error('Conversation load error:', error);
-        list.innerHTML = `
-            <div class="conversations-error">
-                Failed to load conversations.
-                <br>
-                <button type="button" class="btn-link-retry" onclick="loadConversations()">
-                    Try again
-                </button>
-            </div>
-        `;
+        if (isAppend) {
+            paginationState.lastError = error.message || 'Failed to load more conversations.';
+            renderPaginationFooter();
+            if (window.showDashboardToast) {
+                window.showDashboardToast(paginationState.lastError, 'error');
+            }
+        } else {
+            paginationState.hasMore = false;
+            paginationState.nextCursor = null;
+            renderPaginationFooter();
+            list.innerHTML = `
+                <div class="conversations-error">
+                    Failed to load conversations.
+                    <br>
+                    <button type="button" class="btn-link-retry" onclick="loadConversations()">
+                        Try again
+                    </button>
+                </div>
+            `;
+        }
+    } finally {
+        if (reqSeq === listRequestSeq) {
+            paginationState.isLoading = false;
+            paginationState.isLoadingMore = false;
+            renderPaginationFooter();
+        }
     }
 }
 
@@ -509,7 +741,7 @@ function applyFilters() {
         if (activeFilter === 'resolved' && convo.status !== 'resolved') return false;
         if (activeFilter === 'unassigned' && (convo.assigned_user_id !== null && convo.assigned_user_id !== '')) return false;
         if (activeFilter === 'human') {
-            const isHumanRequired = convo.status === 'human' || (convo.status === 'open' && convo.assigned_user_id !== null && convo.assigned_user_id !== '');
+            const isHumanRequired = convo.status === 'human';
             if (!isHumanRequired) return false;
         }
         if (activeFilter === 'leads' && !convo.has_lead) return false;
@@ -693,7 +925,7 @@ function toggleRowActionMenu(conversationId, triggerEl) {
     const isUnread = convo.is_read === false;
     const isResolved = convo.status === 'resolved';
 
-    menu.innerHTML = `
+    menu.innerHTML = canManageConversationsFlag ? `
         <button type="button" class="inbox-menu-item" role="menuitem" data-row-action="toggle-read">
             <span>${isUnread ? 'Mark as read' : 'Mark as unread'}</span>
         </button>
@@ -709,6 +941,10 @@ function toggleRowActionMenu(conversationId, triggerEl) {
         <div class="inbox-menu-divider" role="separator"></div>
         <button type="button" class="inbox-menu-item danger" role="menuitem" data-row-action="delete">
             <span>Delete</span>
+        </button>
+    ` : `
+        <button type="button" class="inbox-menu-item" role="menuitem" data-row-action="view-profile">
+            <span>View profile</span>
         </button>
     `;
 
@@ -763,6 +999,13 @@ async function handleRowMenuAction(action, conversationId) {
     }
 }
 
+function formatMemberOptionLabel(m) {
+    const load = Number(m.active_human_chats ?? 0);
+    const max = Number(m.max_active_chats ?? 10);
+    const availTag = m.is_available === false ? ' • Away' : '';
+    return `${m.name} (${load}/${max}${availTag})`;
+}
+
 function openAssignDialog(convo) {
     const dialog = document.getElementById('convoAssignDialog');
     const select = document.getElementById('convoAssignSelect');
@@ -781,7 +1024,7 @@ function openAssignDialog(convo) {
         <option value="">Unassigned</option>
         ${teamMembers.map(m => `
             <option value="${m.id}" ${String(convo.assigned_user_id) === String(m.id) ? 'selected' : ''}>
-                ${escapeHtml(m.name)}
+                ${escapeHtml(formatMemberOptionLabel(m))}
             </option>
         `).join('')}
     `;
@@ -1049,7 +1292,7 @@ function toggleThreadHeaderMenu(triggerEl) {
     activeThreadMenuTrigger = triggerEl;
     triggerEl.setAttribute('aria-expanded', 'true');
 
-    menu.innerHTML = `
+    menu.innerHTML = canManageConversationsFlag ? `
         <button type="button" class="inbox-menu-item" role="menuitem" data-thread-action="toggle-read">
             <span class="inbox-menu-item-main">${getMenuIconSvg('read')}<span>${isUnread ? 'Mark as Read' : 'Mark as Unread'}</span></span>
         </button>
@@ -1068,6 +1311,10 @@ function toggleThreadHeaderMenu(triggerEl) {
         <div class="inbox-menu-divider" role="separator"></div>
         <button type="button" class="inbox-menu-item danger" role="menuitem" data-thread-action="delete">
             <span class="inbox-menu-item-main">${getMenuIconSvg('delete')}<span>Delete</span></span>
+        </button>
+    ` : `
+        <button type="button" class="inbox-menu-item" role="menuitem" data-thread-action="view-profile">
+            <span class="inbox-menu-item-main">${getMenuIconSvg('profile')}<span>View Profile</span></span>
         </button>
     `;
 
@@ -1231,13 +1478,18 @@ function renderMessages(messages) {
             </div>
         ` : '';
 
-        const translateBtn = isVisitor ? `
+        const translateBtn = (isVisitor && canManageConversationsFlag) ? `
             <div style="display:flex; justify-content:flex-end;">
                 <button type="button" class="btn-translate-toggle" id="transBtn_${m.id}" onclick="toggleTranslation(${m.id})">
                     🌐 Translate
                 </button>
             </div>
         ` : '';
+
+        const statusBadgeHtml = !isVisitor ? getDeliveryStatusBadgeHtml(m) : '';
+        const statusErrHtml = (!isVisitor && String(m.delivery_status || '').toLowerCase() === 'failed' && m.delivery_error)
+            ? `<div class="msg-delivery-error-note">${escapeHtml(m.delivery_error)}</div>`
+            : '';
 
         return `
             <div class="message-row ${roleClass}" id="msgRow_${m.id}">
@@ -1246,12 +1498,41 @@ function renderMessages(messages) {
                     ${escapeHtml(m.content || '')}
                 </div>
                 ${translateBtn}
+                ${statusErrHtml}
                 <div class="message-time">
-                    ${formattedTime}
+                    ${formattedTime}${statusBadgeHtml}
                 </div>
             </div>
         `;
     }).join('');
+}
+
+function getDeliveryStatusBadgeHtml(message) {
+    if (!message) return '';
+    const status = String(message.delivery_status || '').toLowerCase();
+    if (!status) return '';
+
+    const channelStr = String((currentConversation && (currentConversation.channel_type || currentConversation.channel)) || 'website').toLowerCase();
+    const isWebsite = channelStr === 'website' || channelStr === 'website chat';
+    if (isWebsite && status === 'sent') {
+        return '';
+    }
+
+    const labelMap = {
+        pending: '⏳ Pending',
+        retrying: '↻ Retrying',
+        sent: '✓ Sent',
+        delivered: '✓✓ Delivered',
+        failed: '⚠ Failed'
+    };
+    const label = labelMap[status];
+    if (!label) return '';
+
+    const titleAttr = (status === 'failed' && message.delivery_error)
+        ? ` title="${escapeHtml(message.delivery_error)}"`
+        : '';
+
+    return `<span class="msg-delivery-badge status-${escapeHtml(status)}"${titleAttr}>${label}</span>`;
 }
 
 /* ==========================================================================
@@ -1416,7 +1697,7 @@ function renderConversationDetailsSidebar(convo) {
                             <option value="">Unassigned</option>
                             ${teamMembers.map(m => `
                                 <option value="${m.id}" ${String(convo.assigned_user_id) === String(m.id) ? 'selected' : ''}>
-                                    ${escapeHtml(m.name)}
+                                    ${escapeHtml(formatMemberOptionLabel(m))}
                                 </option>
                             `).join('')}
                         </select>
@@ -1456,6 +1737,7 @@ function renderConversationDetailsSidebar(convo) {
                     </div>
                 </div>
 
+                ${canManageConversationsFlag ? `
                 <div class="details-actions">
                     <button type="button" class="btn-resolve-main" onclick="updateConversationStatus(${convo.id}, '${nextAction}')">
                         ${statusBtnLabel}
@@ -1470,8 +1752,10 @@ function renderConversationDetailsSidebar(convo) {
                         </button>
                     ` : '')}
                 </div>
+                ` : ''}
             </div>
 
+            ${canManageConversationsFlag ? `
             <section class="details-notes-section" aria-label="Internal Notes">
                 <div class="details-notes-header">
                     <div class="details-notes-title-wrap">
@@ -1500,6 +1784,7 @@ function renderConversationDetailsSidebar(convo) {
                     </div>
                 </form>
             </section>
+            ` : ''}
         </div>
     `;
 
@@ -1508,12 +1793,14 @@ function renderConversationDetailsSidebar(convo) {
         metaScrollEl.scrollTop = prevMetaScroll;
     }
 
-    const drawerNoteInput = document.getElementById('drawerNoteInput');
-    if (drawerNoteInput && prevDraft) {
-        drawerNoteInput.value = prevDraft;
-    }
+    if (canManageConversationsFlag) {
+        const drawerNoteInput = document.getElementById('drawerNoteInput');
+        if (drawerNoteInput && prevDraft) {
+            drawerNoteInput.value = prevDraft;
+        }
 
-    loadInternalNotes(convo.id, { scrollToLatest: false });
+        loadInternalNotes(convo.id, { scrollToLatest: false });
+    }
 }
 
 function parseContactTags(rawTags) {
@@ -1764,6 +2051,16 @@ async function handleComposerSubmit(event) {
             }
 
             input.value = '';
+            if (data.delivery_status === 'retrying') {
+                if (window.showDashboardToast) {
+                    window.showDashboardToast('Reply saved; external delivery queued for automatic retry.', 'warning');
+                }
+            } else if (data.delivery_status === 'failed') {
+                const safeErr = data.delivery_error ? `: ${data.delivery_error}` : '.';
+                if (window.showDashboardToast) {
+                    window.showDashboardToast(`Reply saved in inbox, but external delivery failed${safeErr}`, 'warning');
+                }
+            }
             await selectConversation(selectedConversationId, { preserveScroll: false });
             await loadConversations(true, { skipThreadReload: true });
         } else {
@@ -1818,6 +2115,14 @@ async function updateConversationStatus(conversationId, action) {
             currentConversation.is_read = action === 'mark_read';
         }
 
+        if ((data.capacity_warning || data.warning || data.unassigned_fallback) && window.showDashboardToast) {
+            window.showDashboardToast(
+                data.warning || data.capacity_warning?.message || 'Conversation placed in Unassigned Human Queue.',
+                'warning'
+            );
+        }
+
+        await loadTeamMembers();
         await loadConversations(true, {
             skipThreadReload: isReadAction || selectedConversationId !== targetId,
             skipMarkRead: action === 'mark_unread'
@@ -1856,6 +2161,11 @@ async function assignConversation(conversationId, userId) {
             throw new Error(data.error || 'Failed to update assignee.');
         }
 
+        if ((data.capacity_warning || data.warning) && window.showDashboardToast) {
+            window.showDashboardToast(data.warning || data.capacity_warning?.message, 'warning');
+        }
+
+        await loadTeamMembers();
         if (currentConversation && Number(currentConversation.id) === targetId && data.conversation) {
             currentConversation.assigned_user_id = data.conversation.assigned_user_id;
             currentConversation.assigned_user_name = data.conversation.assigned_user_name;

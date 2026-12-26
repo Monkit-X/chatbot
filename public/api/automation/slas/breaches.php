@@ -38,6 +38,7 @@ try {
         INNER JOIN conversations c ON c.id = sb.conversation_id
         LEFT JOIN users u ON u.id = c.assigned_user_id
         WHERE sb.organization_id = ?
+          AND c.deleted_at IS NULL
         ORDER BY sb.id DESC
         LIMIT 100
     ');
@@ -49,10 +50,11 @@ try {
         'breaches' => $breaches
     ]);
 } catch (Throwable $e) {
+    error_log('SLA breaches list error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Failed to load SLA breaches: ' . $e->getMessage()
+        'error' => 'Failed to load SLA breaches.'
     ]);
 }
 

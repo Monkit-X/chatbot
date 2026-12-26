@@ -395,7 +395,7 @@ class OnboardingService
             $defaultWelcome = "Hello and welcome to {$businessName}! How can I help you today?";
         }
 
-        $languageRule = strtolower($language) !== 'english'
+        $languageRule = !PromptBuilder::isEnglishLanguage($language)
             ? "\n4. Respond primarily in {$language} unless the visitor writes in another language."
             : '';
 

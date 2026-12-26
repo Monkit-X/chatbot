@@ -29,9 +29,10 @@ try {
         'sla' => $policy
     ]);
 } catch (Throwable $e) {
+    error_log('SLA policy load error: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Failed to load SLA policy: ' . $e->getMessage()
+        'error' => 'Failed to load SLA policy.'
     ]);
 }

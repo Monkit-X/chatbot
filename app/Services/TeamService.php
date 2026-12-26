@@ -143,6 +143,18 @@ class TeamService
                 om.id AS member_id,
                 om.organization_id,
                 om.created_at AS joined_at,
+                om.is_available,
+                om.max_active_chats,
+                om.member_status,
+                (
+                    SELECT COUNT(*)
+                    FROM conversations c
+                    INNER JOIN bots b ON b.id = c.bot_id
+                    WHERE b.organization_id = om.organization_id
+                      AND c.assigned_user_id = u.id
+                      AND c.status = 'human'
+                      AND c.deleted_at IS NULL
+                ) AS active_human_chats,
                 u.id AS user_id,
                 u.name AS user_name,
                 u.email,
@@ -164,12 +176,17 @@ class TeamService
 
         $members = [];
         foreach ($rows as $row) {
+            $maxActiveChats = $row['max_active_chats'] !== null ? max(0, (int) $row['max_active_chats']) : 10;
             $members[] = [
                 'member_id' => (int) $row['member_id'],
                 'user_id' => (int) $row['user_id'],
                 'name' => $row['user_name'],
                 'email' => $row['email'],
                 'status' => $row['user_status'],
+                'member_status' => (string) ($row['member_status'] ?? 'active'),
+                'is_available' => (bool) ((int) ($row['is_available'] ?? 1)),
+                'max_active_chats' => $maxActiveChats,
+                'active_human_chats' => (int) ($row['active_human_chats'] ?? 0),
                 'role_id' => (int) $row['role_id'],
                 'role_name' => $row['role_name'],
                 'role_description' => $row['role_description'],
@@ -1082,6 +1099,378 @@ class TeamService
         }
 
         return self::getMemberBots($pdo, $organizationId, $targetUserId);
+    }
+
+    /**
+     * Enforce Decision 2 Option B bot access policy for an organization member.
+     *
+     * Rules:
+     * - Member and bot must both belong to the organization, with active member/user status and non-deleted records.
+     * - If the member has 0 rows in organization_member_bot_assignments, organization-wide bot access is preserved.
+     * - If the member has >= 1 row in organization_member_bot_assignments, only assigned bot_id rows are permitted.
+     */
+    public static function canMemberAccessBot(PDO $pdo, int $organizationId, int $userId, int $botId): bool
+    {
+        if ($organizationId <= 0 || $userId <= 0 || $botId <= 0) {
+            return false;
+        }
+
+        $validStmt = $pdo->prepare('
+            SELECT 1
+            FROM organization_members om
+            INNER JOIN users u ON u.id = om.user_id
+            INNER JOIN bots b ON b.organization_id = om.organization_id
+            WHERE om.organization_id = ?
+              AND om.user_id = ?
+              AND om.member_status = "active"
+              AND u.status = "active"
+              AND u.deleted_at IS NULL
+              AND b.id = ?
+              AND b.deleted_at IS NULL
+            LIMIT 1
+        ');
+        $validStmt->execute([$organizationId, $userId, $botId]);
+        if (!$validStmt->fetchColumn()) {
+            return false;
+        }
+
+        $stmt = $pdo->prepare('
+            SELECT
+                COUNT(*) AS total_assignments,
+                COALESCE(SUM(CASE WHEN bot_id = ? THEN 1 ELSE 0 END), 0) AS matching_assignments
+            FROM organization_member_bot_assignments
+            WHERE organization_id = ?
+              AND user_id = ?
+        ');
+        $stmt->execute([$botId, $organizationId, $userId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        $total = (int) ($row['total_assignments'] ?? 0);
+        if ($total === 0) {
+            return true;
+        }
+
+        return ((int) ($row['matching_assignments'] ?? 0)) > 0;
+    }
+
+    /**
+     * Count active human-handled conversations for capacity enforcement.
+     * Strictly uses status = 'human' AND deleted_at IS NULL.
+     */
+    public static function countActiveHumanChats(PDO $pdo, int $organizationId, int $userId, ?int $excludeConversationId = null): int
+    {
+        if ($organizationId <= 0 || $userId <= 0) {
+            return 0;
+        }
+
+        $sql = '
+            SELECT COUNT(*)
+            FROM conversations c
+            INNER JOIN bots b ON b.id = c.bot_id
+            WHERE b.organization_id = ?
+              AND c.assigned_user_id = ?
+              AND c.status = "human"
+              AND c.deleted_at IS NULL
+        ';
+        $params = [$organizationId, $userId];
+        if ($excludeConversationId !== null && $excludeConversationId > 0) {
+            $sql .= ' AND c.id != ?';
+            $params[] = $excludeConversationId;
+        }
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Check whether a role ID holds a specific permission key in role_permissions.
+     */
+    public static function userHasRolePermission(PDO $pdo, int $roleId, string $permissionKey): bool
+    {
+        if ($roleId <= 0 || $permissionKey === '') {
+            return false;
+        }
+        $stmt = $pdo->prepare('
+            SELECT 1
+            FROM role_permissions rp
+            INNER JOIN permissions p ON p.id = rp.permission_id
+            WHERE rp.role_id = ?
+              AND p.permission_key = ?
+            LIMIT 1
+        ');
+        $stmt->execute([$roleId, $permissionKey]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    /**
+     * Read (and optionally lock via FOR UPDATE) an active organization member's availability and capacity state.
+     *
+     * @return array{
+     *   user_id:int,
+     *   is_available:bool,
+     *   max_active_chats:int,
+     *   active_human_chats:int,
+     *   at_capacity:bool,
+     *   role_id:int,
+     *   role_name:string,
+     *   hierarchy_rank:int
+     * }|null
+     */
+    public static function getMemberCapacityState(
+        PDO $pdo,
+        int $organizationId,
+        int $userId,
+        bool $lockMember = false,
+        ?int $excludeConversationId = null
+    ): ?array {
+        if ($organizationId <= 0 || $userId <= 0) {
+            return null;
+        }
+
+        $sql = '
+            SELECT
+                om.user_id,
+                om.is_available,
+                om.max_active_chats,
+                om.role_id,
+                r.name AS role_name,
+                r.hierarchy_rank
+            FROM organization_members om
+            INNER JOIN users u ON u.id = om.user_id
+            INNER JOIN roles r ON r.id = om.role_id
+            WHERE om.organization_id = ?
+              AND om.user_id = ?
+              AND om.member_status = "active"
+              AND u.status = "active"
+              AND u.deleted_at IS NULL
+            LIMIT 1
+        ';
+        if ($lockMember) {
+            $sql .= ' FOR UPDATE';
+        }
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$organizationId, $userId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+
+        $maxChats = $row['max_active_chats'] !== null ? max(0, (int) $row['max_active_chats']) : 10;
+        $activeChats = self::countActiveHumanChats($pdo, $organizationId, $userId, $excludeConversationId);
+
+        return [
+            'user_id' => (int) $row['user_id'],
+            'is_available' => (bool) ((int) ($row['is_available'] ?? 1)),
+            'max_active_chats' => $maxChats,
+            'active_human_chats' => $activeChats,
+            'at_capacity' => $activeChats >= $maxChats,
+            'role_id' => (int) $row['role_id'],
+            'role_name' => (string) ($row['role_name'] ?? 'Agent'),
+            'hierarchy_rank' => (int) ($row['hierarchy_rank'] ?? 0),
+        ];
+    }
+
+    /**
+     * Validate active membership + check capacity for manual assignment or handover inside an active transaction.
+     *
+     * Supervisors (Owner/Admin/Manager, hierarchy_rank >= 60) are permitted to override capacity and receive an
+     * explicit warning structure + audit log entry; non-supervisors are rejected with code 409.
+     *
+     * @return array<string, mixed>|null Warning payload when supervisor override was used, or null when under capacity.
+     */
+    public static function validateManualAssigneeCapacity(
+        PDO $pdo,
+        int $organizationId,
+        int $actorUserId,
+        int $actorRoleId,
+        int $targetUserId,
+        int $conversationId,
+        string $source = 'assign',
+        ?int $excludeConversationId = null
+    ): ?array {
+        $capState = self::getMemberCapacityState($pdo, $organizationId, $targetUserId, true, $excludeConversationId);
+        if ($capState === null) {
+            throw new \RuntimeException('User is not an active member of this organization', 403);
+        }
+
+        if (!$capState['at_capacity']) {
+            return null;
+        }
+
+        $actorRank = self::getRoleRank($pdo, $actorRoleId);
+        if ($actorRank < 60) {
+            throw new \RuntimeException(
+                "Assignee has reached maximum active chat capacity ({$capState['active_human_chats']}/{$capState['max_active_chats']}). Supervisor override is required.",
+                409
+            );
+        }
+
+        self::logAudit($pdo, $organizationId, $actorUserId, 'conversation.capacity_override', 'conversation', $conversationId, [
+            'assigned_user_id' => $targetUserId,
+            'active_human_chats' => $capState['active_human_chats'],
+            'max_active_chats' => $capState['max_active_chats'],
+            'source' => $source,
+        ]);
+
+        return [
+            'override_used' => true,
+            'agent_user_id' => $targetUserId,
+            'active_human_chats' => $capState['active_human_chats'],
+            'max_active_chats' => $capState['max_active_chats'],
+            'message' => "Capacity override: assignee currently has {$capState['active_human_chats']}/{$capState['max_active_chats']} active human chats.",
+        ];
+    }
+
+    /**
+     * Update availability, languages, and (with team.manage) max_active_chats for an active org member.
+     * Enforces tenant ownership, self-vs-other boundaries, and row-level locking.
+     *
+     * @param array<string, mixed> $updates
+     * @return array<string, mixed>
+     */
+    public static function updateMemberAvailability(
+        PDO $pdo,
+        int $organizationId,
+        int $actorUserId,
+        int $targetUserId,
+        array $updates,
+        bool $canManageTeam = false
+    ): array {
+        if ($organizationId <= 0 || $actorUserId <= 0 || $targetUserId <= 0) {
+            throw new \InvalidArgumentException('Valid organization_id and user_id are required.', 400);
+        }
+
+        if ($targetUserId !== $actorUserId && !$canManageTeam) {
+            throw new \RuntimeException('Permission denied: you can only update your own availability.', 403);
+        }
+
+        if (array_key_exists('max_active_chats', $updates) && !$canManageTeam) {
+            throw new \RuntimeException('Permission denied: managing chat capacity requires team management access.', 403);
+        }
+
+        $ownTx = !$pdo->inTransaction();
+        if ($ownTx) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            $stmt = $pdo->prepare('
+                SELECT
+                    om.id,
+                    om.is_available,
+                    om.max_active_chats,
+                    om.languages,
+                    om.member_status,
+                    u.status AS user_status,
+                    u.deleted_at
+                FROM organization_members om
+                INNER JOIN users u ON u.id = om.user_id
+                WHERE om.organization_id = ?
+                  AND om.user_id = ?
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $stmt->execute([$organizationId, $targetUserId]);
+            $member = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$member) {
+                throw new \RuntimeException('Team member not found in this organization.', 404);
+            }
+
+            if (
+                ($member['member_status'] ?? 'active') !== 'active'
+                || ($member['user_status'] ?? '') !== 'active'
+                || $member['deleted_at'] !== null
+            ) {
+                throw new \RuntimeException('Cannot update availability for an inactive or deleted member.', 403);
+            }
+
+            $setParts = [];
+            $params = [];
+
+            $newIsAvailable = (bool) ((int) ($member['is_available'] ?? 1));
+            if (array_key_exists('is_available', $updates)) {
+                $newIsAvailable = (bool) $updates['is_available'];
+                $setParts[] = 'is_available = ?';
+                $params[] = $newIsAvailable ? 1 : 0;
+            }
+
+            $newMaxActiveChats = $member['max_active_chats'] !== null ? max(0, (int) $member['max_active_chats']) : 10;
+            if (array_key_exists('max_active_chats', $updates)) {
+                $rawCap = $updates['max_active_chats'];
+                if ($rawCap === null || $rawCap === '' || filter_var($rawCap, FILTER_VALIDATE_INT) === false) {
+                    throw new \InvalidArgumentException('max_active_chats must be a valid integer between 1 and 500.', 400);
+                }
+                $capVal = (int) $rawCap;
+                if ($capVal < 1 || $capVal > 500) {
+                    throw new \InvalidArgumentException('max_active_chats must be between 1 and 500.', 400);
+                }
+                $newMaxActiveChats = $capVal;
+                $setParts[] = 'max_active_chats = ?';
+                $params[] = $newMaxActiveChats;
+            }
+
+            $newLanguages = json_decode((string) ($member['languages'] ?? '[]'), true);
+            if (!is_array($newLanguages)) {
+                $newLanguages = [];
+            }
+            if (array_key_exists('languages', $updates) && $updates['languages'] !== null) {
+                $rawLangs = $updates['languages'];
+                $langList = is_array($rawLangs)
+                    ? $rawLangs
+                    : array_filter(array_map('trim', explode(',', (string) $rawLangs)));
+                $cleanLangs = [];
+                foreach ($langList as $lang) {
+                    $code = strtolower(trim((string) $lang));
+                    if ($code !== '' && preg_match('/^[a-z0-9_-]{2,10}$/', $code)) {
+                        $cleanLangs[$code] = $code;
+                    }
+                }
+                $newLanguages = array_values($cleanLangs);
+                $setParts[] = 'languages = ?';
+                $params[] = json_encode($newLanguages, JSON_UNESCAPED_SLASHES);
+            }
+
+            if (empty($setParts)) {
+                throw new \InvalidArgumentException('No valid availability fields provided.', 400);
+            }
+
+            $params[] = $targetUserId;
+            $params[] = $organizationId;
+            $updStmt = $pdo->prepare(
+                'UPDATE organization_members SET ' . implode(', ', $setParts) . ' WHERE user_id = ? AND organization_id = ?'
+            );
+            $updStmt->execute($params);
+
+            $activeChats = self::countActiveHumanChats($pdo, $organizationId, $targetUserId);
+
+            self::logAudit($pdo, $organizationId, $actorUserId, 'team.availability_updated', 'organization_members', $targetUserId, [
+                'target_user_id' => $targetUserId,
+                'is_available' => $newIsAvailable,
+                'max_active_chats' => $newMaxActiveChats,
+                'active_human_chats' => $activeChats,
+                'updated_by' => $actorUserId,
+            ]);
+
+            if ($ownTx) {
+                $pdo->commit();
+            }
+
+            return [
+                'user_id' => $targetUserId,
+                'is_available' => $newIsAvailable,
+                'max_active_chats' => $newMaxActiveChats,
+                'active_human_chats' => $activeChats,
+                'languages' => $newLanguages,
+            ];
+        } catch (Throwable $e) {
+            if ($ownTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

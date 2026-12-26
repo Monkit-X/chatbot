@@ -84,7 +84,7 @@
         return sessionId;
     }
 
-    const sessionId = getSessionId();
+    let sessionId = getSessionId();
 
     /*
      * ==========================================
@@ -704,6 +704,47 @@
             font-family: inherit;
         }
 
+        .ai-chatbot-handover-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .ai-chatbot-human-btn {
+            border-color: var(--ai-chatbot-primary, #111827);
+            color: var(--ai-chatbot-primary, #111827);
+        }
+
+        .ai-chatbot-handover-status-banner {
+            padding: 7px 12px;
+            font-size: 11.5px;
+            font-weight: 600;
+            line-height: 1.35;
+            border-bottom: 1px solid var(--ai-chatbot-border, #e5e7eb);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .ai-chatbot-status-waiting {
+            background: #fffbeb;
+            color: #92400e;
+        }
+
+        .ai-chatbot-status-connected {
+            background: #ecfdf5;
+            color: #065f46;
+        }
+
+        .ai-chatbot-status-resolved {
+            background: #f3f4f6;
+            color: #374151;
+        }
+
+        .ai-chatbot-status-error {
+            background: #fef2f2;
+            color: #991b1b;
+        }
+
         .ai-chatbot-feedback-row {
             display: flex;
             align-items: center;
@@ -821,11 +862,13 @@
             </div>
         </div>
 
+        <div class="ai-chatbot-handover-status-banner" style="display:none;" role="status" aria-live="polite"></div>
         <div class="ai-chatbot-messages" role="log" aria-live="polite"></div>
 
         <div class="ai-chatbot-quick-replies" style="display:none;"></div>
 
         <div class="ai-chatbot-handover-bar" style="display:none;">
+            <button type="button" class="ai-chatbot-handover-btn ai-chatbot-human-btn" style="display:none;">Request Human Agent</button>
             <a class="ai-chatbot-handover-btn ai-chatbot-wa-btn" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">WhatsApp</a>
             <button type="button" class="ai-chatbot-handover-btn ai-chatbot-callback-btn" style="display:none;">Request Callback</button>
             <button type="button" class="ai-chatbot-handover-btn ai-chatbot-lead-trigger">Get in Touch</button>
@@ -925,6 +968,8 @@
     const messagesContainer = chatWindow.querySelector(".ai-chatbot-messages");
     const quickRepliesBox = chatWindow.querySelector(".ai-chatbot-quick-replies");
     const handoverBar = chatWindow.querySelector(".ai-chatbot-handover-bar");
+    const handoverHumanBtn = chatWindow.querySelector(".ai-chatbot-human-btn");
+    const handoverStatusBanner = chatWindow.querySelector(".ai-chatbot-handover-status-banner");
     const waBtn = chatWindow.querySelector(".ai-chatbot-wa-btn");
     const callbackBtn = chatWindow.querySelector(".ai-chatbot-callback-btn");
     const input = chatWindow.querySelector(".ai-chatbot-input");
@@ -952,6 +997,13 @@
     let currentSubmissionToken = "";
     let proactiveTimer = null;
     let visitorData = null;
+    let currentConversationStatus = "open";
+    let currentHandoverState = "ai";
+    let currentAgentConnected = false;
+    let isRequestingHandover = false;
+    let handoverErrorMessage = "";
+    const renderedMessageIds = new Set();
+    const HANDOVER_API_URL = new URL("handover.php", CONFIG_API_URL).href;
     const VISITOR_STORAGE_KEY = "ai_chatbot_visitor_" + botApiKey;
     const DRAG_STORAGE_KEY = "ai_chatbot_drag_pos_" + botApiKey;
     const PROACTIVE_STORAGE_KEY = "ai_chatbot_proactive_" + botApiKey;
@@ -1128,12 +1180,16 @@
         quickRepliesBox.style.display = "flex";
     }
 
-    function saveHistory(role, text, messageId) {
+    function saveHistory(role, text, messageId, authorName) {
         if (widgetConfig.persist_history === false) return;
         try {
             const store = widgetConfig.persist_history ? localStorage : sessionStorage;
             const existing = JSON.parse(store.getItem(HISTORY_STORAGE_KEY) || "[]");
-            existing.push({ role, text, messageId: messageId || null, ts: Date.now() });
+            if (messageId) {
+                const dup = existing.some((it) => Number(it.messageId || 0) === Number(messageId));
+                if (dup) return;
+            }
+            existing.push({ role, text, messageId: messageId || null, authorName: authorName || null, ts: Date.now() });
             store.setItem(HISTORY_STORAGE_KEY, JSON.stringify(existing.slice(-50)));
         } catch (_) {}
     }
@@ -1144,7 +1200,15 @@
             const raw = localStorage.getItem(HISTORY_STORAGE_KEY) || sessionStorage.getItem(HISTORY_STORAGE_KEY);
             const items = raw ? JSON.parse(raw) : [];
             if (Array.isArray(items) && items.length > 0) {
-                items.forEach((it) => addMessage(it.text, it.role === "user" ? "user" : "bot", null, it.messageId || 0, true));
+                items.forEach((it) => {
+                    const mid = Number(it.messageId || 0);
+                    if (mid > 0) {
+                        renderedMessageIds.add(mid);
+                        if (mid > lastPolledMessageId) lastPolledMessageId = mid;
+                    }
+                    const msgType = it.role === "user" ? "user" : (it.role === "agent" ? "agent" : "bot");
+                    addMessage(it.text, msgType, it.authorName || null, mid, true);
+                });
                 greetingMessageShown = true;
             }
         } catch (_) {}
@@ -1362,10 +1426,11 @@
         positionLauncherAndWindow(config);
         applyCustomLauncherCss(config);
 
-        // Handover bar (WhatsApp, Callback, Lead Form)
+        // Handover bar (Request Human Agent, WhatsApp, Callback, Lead Form)
         if (handoverBar) {
             const hasWa = Boolean(config.whatsapp_enabled && config.whatsapp_number);
             const hasCb = Boolean(config.callback_enabled);
+            const hasHuman = Boolean(config.handover_enabled);
             if (waBtn) {
                 waBtn.style.display = hasWa ? "inline-flex" : "none";
                 if (hasWa) waBtn.href = "https://wa.me/" + encodeURIComponent(String(config.whatsapp_number).replace(/[^0-9]/g, ""));
@@ -1373,6 +1438,10 @@
             if (callbackBtn) {
                 callbackBtn.style.display = hasCb ? "inline-flex" : "none";
             }
+            if (handoverHumanBtn) {
+                handoverHumanBtn.style.display = hasHuman ? "inline-flex" : "none";
+            }
+            syncHandoverUi();
             handoverBar.style.display = "flex";
         }
 
@@ -1538,18 +1607,13 @@
         } else {
             showChatView();
         }
+        syncHandoverUi();
         pollLiveMessages();
-        if (!livePollingInterval) {
-            livePollingInterval = setInterval(pollLiveMessages, 8000);
-        }
     }
 
     function closeChatWindow() {
         chatWindow.style.display = "none";
-        if (livePollingInterval) {
-            clearInterval(livePollingInterval);
-            livePollingInterval = null;
-        }
+        stopLivePolling();
     }
 
     let dragState = null;
@@ -1628,12 +1692,22 @@
             try {
                 localStorage.removeItem(HISTORY_STORAGE_KEY);
                 sessionStorage.removeItem(HISTORY_STORAGE_KEY);
-                const newSess = crypto.randomUUID();
+                const newSess = (window.crypto && typeof window.crypto.randomUUID === "function")
+                    ? window.crypto.randomUUID()
+                    : ("sess_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10));
+                sessionId = newSess;
                 localStorage.setItem(STORAGE_KEY, newSess);
             } catch (_) {}
             messagesContainer.innerHTML = "";
             greetingMessageShown = false;
             lastPolledMessageId = 0;
+            renderedMessageIds.clear();
+            pollRequestSeq++;
+            currentConversationStatus = "open";
+            currentHandoverState = "ai";
+            currentAgentConnected = false;
+            handoverErrorMessage = "";
+            syncHandoverUi();
             if (widgetConfig.greeting_message) {
                 addMessage(sanitizeGreeting(widgetConfig.greeting_message), "bot", null, 0, true);
                 greetingMessageShown = true;
@@ -1865,9 +1939,141 @@
     });
 
     let lastPolledMessageId = 0;
-    let livePollingInterval = null;
+    let livePollTimer = null;
     let pollBackoffUntil = 0;
     let pollDelayMs = 8000;
+    let pollRequestSeq = 0;
+
+    function basePollDelayMs() {
+        return currentConversationStatus === "human" ? 3500 : 8000;
+    }
+
+    function stopLivePolling() {
+        if (livePollTimer) {
+            clearTimeout(livePollTimer);
+            livePollTimer = null;
+        }
+    }
+
+    function scheduleLivePolling(delayOverrideMs) {
+        stopLivePolling();
+        if (!chatWindow || chatWindow.style.display !== "flex") return;
+        const waitMs = typeof delayOverrideMs === "number" ? Math.max(400, delayOverrideMs) : pollDelayMs;
+        livePollTimer = setTimeout(pollLiveMessages, waitMs);
+    }
+
+    function syncHandoverUi() {
+        if (handoverHumanBtn) {
+            const baseLabel = (widgetConfig && widgetConfig.handover_button_label && String(widgetConfig.handover_button_label).trim())
+                || "Request Human Agent";
+            const enabled = Boolean(widgetConfig && widgetConfig.handover_enabled);
+            handoverHumanBtn.style.display = enabled ? "inline-flex" : "none";
+            if (isRequestingHandover) {
+                handoverHumanBtn.disabled = true;
+                handoverHumanBtn.textContent = "Connecting...";
+            } else if (currentConversationStatus === "human") {
+                handoverHumanBtn.disabled = true;
+                handoverHumanBtn.textContent = currentAgentConnected ? "Agent Connected" : "Human Requested";
+            } else {
+                handoverHumanBtn.disabled = false;
+                handoverHumanBtn.textContent = baseLabel;
+            }
+        }
+
+        if (handoverStatusBanner) {
+            handoverStatusBanner.className = "ai-chatbot-handover-status-banner";
+            if (handoverErrorMessage) {
+                handoverStatusBanner.classList.add("ai-chatbot-status-error");
+                handoverStatusBanner.textContent = handoverErrorMessage;
+                handoverStatusBanner.style.display = "flex";
+            } else if (currentConversationStatus === "human") {
+                if (currentAgentConnected) {
+                    handoverStatusBanner.classList.add("ai-chatbot-status-connected");
+                    handoverStatusBanner.textContent = "A support agent is connected to this conversation.";
+                } else {
+                    handoverStatusBanner.classList.add("ai-chatbot-status-waiting");
+                    handoverStatusBanner.textContent = "Waiting for an available support agent...";
+                }
+                handoverStatusBanner.style.display = "flex";
+            } else if (currentConversationStatus === "resolved") {
+                handoverStatusBanner.classList.add("ai-chatbot-status-resolved");
+                handoverStatusBanner.textContent = "This conversation is resolved. Send a message anytime to reopen.";
+                handoverStatusBanner.style.display = "flex";
+            } else {
+                handoverStatusBanner.style.display = "none";
+                handoverStatusBanner.textContent = "";
+            }
+        }
+    }
+
+    function applyServerConversationState(data) {
+        if (!data || typeof data !== "object") return;
+        const nextStatus = data.status ? String(data.status) : currentConversationStatus;
+        const nextHandoverState = data.handover_state ? String(data.handover_state) : (
+            nextStatus === "human" ? (data.agent_connected ? "agent_connected" : "waiting_for_agent") : (nextStatus === "resolved" ? "resolved" : "ai")
+        );
+        const nextConnected = nextStatus === "human" && Boolean(data.agent_connected);
+
+        const changed = (nextStatus !== currentConversationStatus)
+            || (nextHandoverState !== currentHandoverState)
+            || (nextConnected !== currentAgentConnected);
+
+        currentConversationStatus = nextStatus;
+        currentHandoverState = nextHandoverState;
+        currentAgentConnected = nextConnected;
+        handoverErrorMessage = "";
+
+        if (changed) {
+            pollDelayMs = basePollDelayMs();
+        }
+        syncHandoverUi();
+    }
+
+    async function requestHumanHandover() {
+        if (isRequestingHandover || currentConversationStatus === "human") {
+            return;
+        }
+        if (!widgetConfig || !widgetConfig.handover_enabled) {
+            return;
+        }
+
+        isRequestingHandover = true;
+        handoverErrorMessage = "";
+        syncHandoverUi();
+
+        try {
+            const res = await fetch(HANDOVER_API_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    api_key: botApiKey,
+                    session_id: sessionId
+                })
+            });
+            let data = null;
+            try { data = await res.json(); } catch (_) {}
+
+            if (!res.ok || !data || !data.success) {
+                handoverErrorMessage = (data && data.error) ? String(data.error) : "Unable to request a human agent right now.";
+                if (data && data.code === "HANDOVER_DISABLED") {
+                    widgetConfig.handover_enabled = false;
+                }
+            } else {
+                applyServerConversationState(data);
+                pollDelayMs = 3500;
+                scheduleLivePolling(1200);
+            }
+        } catch (_) {
+            handoverErrorMessage = "Network error while requesting a human agent. Please retry.";
+        } finally {
+            isRequestingHandover = false;
+            syncHandoverUi();
+        }
+    }
+
+    if (handoverHumanBtn) {
+        handoverHumanBtn.addEventListener("click", requestHumanHandover);
+    }
 
     function pingPresence() {
         try {
@@ -1885,31 +2091,69 @@
     }
 
     async function pollLiveMessages() {
-        if (!chatWindow || chatWindow.style.display !== "flex" || isStreaming) return;
-        if (Date.now() < pollBackoffUntil) return;
+        if (!chatWindow || chatWindow.style.display !== "flex") {
+            stopLivePolling();
+            return;
+        }
+        if (isStreaming) {
+            scheduleLivePolling();
+            return;
+        }
+        if (Date.now() < pollBackoffUntil) {
+            scheduleLivePolling(Math.max(1000, pollBackoffUntil - Date.now()));
+            return;
+        }
+
+        const mySeq = ++pollRequestSeq;
         try {
             const url = `${MESSAGES_API_URL}?key=${encodeURIComponent(botApiKey)}&session_id=${encodeURIComponent(sessionId)}&after_id=${lastPolledMessageId}`;
             const res = await fetch(url);
-            if (res.status === 429) {
-                pollDelayMs = Math.min(60000, pollDelayMs * 2);
-                pollBackoffUntil = Date.now() + pollDelayMs;
+            if (mySeq !== pollRequestSeq || chatWindow.style.display !== "flex") {
                 return;
             }
-            if (!res.ok) return;
-            pollDelayMs = 8000;
+            if (res.status === 429) {
+                pollDelayMs = Math.min(60000, Math.max(8000, pollDelayMs * 2));
+                pollBackoffUntil = Date.now() + pollDelayMs;
+                scheduleLivePolling(pollDelayMs);
+                return;
+            }
+            if (!res.ok) {
+                pollDelayMs = Math.min(60000, Math.max(basePollDelayMs(), pollDelayMs * 1.5));
+                scheduleLivePolling(pollDelayMs);
+                return;
+            }
             const data = await res.json();
-            if (data && data.success && Array.isArray(data.messages)) {
-                for (const msg of data.messages) {
-                    const id = Number(msg.id);
-                    if (id > lastPolledMessageId) {
-                        lastPolledMessageId = id;
+            if (mySeq !== pollRequestSeq || chatWindow.style.display !== "flex") {
+                return;
+            }
+            if (data && data.success) {
+                applyServerConversationState(data);
+                pollDelayMs = basePollDelayMs();
+                if (Array.isArray(data.messages)) {
+                    for (const msg of data.messages) {
+                        const id = Number(msg.id);
+                        if (id > 0 && renderedMessageIds.has(id)) {
+                            continue;
+                        }
+                        if (id > lastPolledMessageId) {
+                            lastPolledMessageId = id;
+                        }
+                        if (id > 0) {
+                            renderedMessageIds.add(id);
+                        }
                         if (msg.role === "agent" || (msg.is_human && msg.role !== "user")) {
-                            addMessage(msg.content, "agent", msg.author_name);
+                            addMessage(msg.content, "agent", msg.author_name, id);
                         }
                     }
                 }
             }
-        } catch (_) {}
+        } catch (_) {
+            pollDelayMs = Math.min(60000, Math.max(basePollDelayMs(), pollDelayMs * 1.5));
+        } finally {
+            if (mySeq === pollRequestSeq && chatWindow && chatWindow.style.display === "flex") {
+                scheduleLivePolling(pollDelayMs);
+            }
+        }
     }
 
     pingPresence();
@@ -1973,8 +2217,10 @@
             if (!skipHistory) saveHistory("user", text, null);
         } else if (type === "agent") {
             message.className = "ai-chatbot-message ai-chatbot-bot ai-chatbot-agent";
-            const badge = `<div style="font-size:10px;font-weight:700;color:#4f46e5;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#10b981;"></span> ${escapeHtml(authorName || "Live Agent")}</div>`;
+            const safeAuthor = authorName || "Support Agent";
+            const badge = `<div style="font-size:10px;font-weight:700;color:#4f46e5;margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#10b981;"></span> ${escapeHtml(safeAuthor)}</div>`;
             message.innerHTML = badge + renderMarkdown(text);
+            if (!skipHistory) saveHistory("agent", text, messageId || null, safeAuthor);
             if (chatWindow.style.display !== "flex") {
                 updateUnreadBadge(unreadCount + 1);
                 playChime();
@@ -2255,12 +2501,37 @@
                             scheduleRender();
                         }
 
+                        if (data.type === "mode") {
+                            if (data.mode === "human") {
+                                clearTimeout(timer1);
+                                clearTimeout(timer2);
+                                if (typingIndicator && typingIndicator.parentNode) {
+                                    typingIndicator.parentNode.removeChild(typingIndicator);
+                                }
+                                applyServerConversationState({
+                                    status: "human",
+                                    handover_state: data.handover_state || (data.agent_connected ? "agent_connected" : "waiting_for_agent"),
+                                    agent_connected: Boolean(data.agent_connected)
+                                });
+                                scheduleLivePolling(1200);
+                            }
+                            continue;
+                        }
+
                         if (data.type === "done") {
+                            if (data.mode === "human") {
+                                continue;
+                            }
                             if (botMessage && accumulatedText) {
                                 botMessage.innerHTML = renderMarkdown(accumulatedText);
-                                saveHistory("bot", accumulatedText, data.message_id || 0);
-                                if (data.message_id) {
-                                    attachFeedbackControls(botMessage, Number(data.message_id));
+                                const doneMsgId = Number(data.message_id || 0);
+                                if (doneMsgId > 0) {
+                                    renderedMessageIds.add(doneMsgId);
+                                    if (doneMsgId > lastPolledMessageId) lastPolledMessageId = doneMsgId;
+                                }
+                                saveHistory("bot", accumulatedText, doneMsgId);
+                                if (doneMsgId > 0) {
+                                    attachFeedbackControls(botMessage, doneMsgId);
                                 }
                                 playChime();
                                 if (chatWindow.style.display !== "flex") {

@@ -162,12 +162,71 @@ class WhatsAppAdapter implements ChannelAdapterInterface
             ];
         }
 
-        $ok = WhatsAppService::sendMessage($phoneNumberId, $accessToken, $recipient, $text);
+        $res = WhatsAppService::sendMessageWithResult($phoneNumberId, $accessToken, $recipient, $text);
         return [
-            'success' => $ok,
-            'external_message_id' => null,
-            'error' => $ok ? null : 'WhatsApp Graph API send failed.',
-            'retryable' => !$ok,
+            'success' => !empty($res['success']),
+            'external_message_id' => $res['external_message_id'] ?? null,
+            'error' => $res['error'] ?? null,
+            'retryable' => !empty($res['retryable']),
+            'mark_token_expired' => !empty($res['mark_token_expired']),
         ];
+    }
+
+    /**
+     * Extract delivery status callbacks from Meta WhatsApp `entry[].changes[].value.statuses[]`.
+     *
+     * @return array<int, array{phone_number_id:string, external_message_id:string, delivery_status:string, error:?string}>
+     */
+    public static function parseStatusUpdates(array $payload): array
+    {
+        $entries = $payload['entry'] ?? null;
+        if (!is_array($entries)) {
+            return [];
+        }
+
+        $updates = [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry) || empty($entry['changes']) || !is_array($entry['changes'])) {
+                continue;
+            }
+            foreach ($entry['changes'] as $change) {
+                $val = is_array($change['value'] ?? null) ? $change['value'] : null;
+                if (!$val || empty($val['statuses']) || !is_array($val['statuses'])) {
+                    continue;
+                }
+                $phoneNumberId = trim((string) ($val['metadata']['phone_number_id'] ?? ''));
+                foreach ($val['statuses'] as $st) {
+                    if (!is_array($st)) {
+                        continue;
+                    }
+                    $extId = trim((string) ($st['id'] ?? ''));
+                    $rawStatus = strtolower(trim((string) ($st['status'] ?? '')));
+                    if ($phoneNumberId === '' || $extId === '') {
+                        continue;
+                    }
+                    $mapped = match ($rawStatus) {
+                        'delivered', 'read' => 'delivered',
+                        'sent' => 'sent',
+                        'failed' => 'failed',
+                        default => null,
+                    };
+                    if ($mapped === null) {
+                        continue;
+                    }
+                    $errMsg = null;
+                    if ($mapped === 'failed' && !empty($st['errors'][0]) && is_array($st['errors'][0])) {
+                        $errObj = $st['errors'][0];
+                        $errMsg = trim((string) ($errObj['error_data']['details'] ?? ($errObj['message'] ?? ($errObj['title'] ?? 'WhatsApp delivery failed'))));
+                    }
+                    $updates[] = [
+                        'phone_number_id' => $phoneNumberId,
+                        'external_message_id' => $extId,
+                        'delivery_status' => $mapped,
+                        'error' => $errMsg,
+                    ];
+                }
+            }
+        }
+        return $updates;
     }
 }

@@ -28,9 +28,21 @@ try {
         if (!empty($_GET['ticket_id'])) {
             $ticketId = (int) $_GET['ticket_id'];
 
-            // Tenant isolation: ensure ticket belongs to this customer organization
+            // Tenant isolation: ensure ticket belongs to this customer organization (explicit columns exclude admin internal_notes)
             $tStmt = $pdo->prepare(
-                'SELECT t.*, u.name as customer_name, u.email as customer_email
+                'SELECT
+                    t.id,
+                    t.organization_id,
+                    t.user_id,
+                    t.ticket_number,
+                    t.subject,
+                    t.category,
+                    t.priority,
+                    t.status,
+                    t.created_at,
+                    t.updated_at,
+                    u.name as customer_name,
+                    u.email as customer_email
                  FROM support_tickets t
                  JOIN users u ON u.id = t.user_id
                  WHERE t.id = ? AND t.organization_id = ?
@@ -79,7 +91,16 @@ try {
 
         $query = '
             SELECT 
-                t.*,
+                t.id,
+                t.organization_id,
+                t.user_id,
+                t.ticket_number,
+                t.subject,
+                t.category,
+                t.priority,
+                t.status,
+                t.created_at,
+                t.updated_at,
                 u.name as user_name,
                 (SELECT COUNT(*) FROM support_ticket_replies r WHERE r.ticket_id = t.id AND r.is_internal = 0) as reply_count
             FROM support_tickets t

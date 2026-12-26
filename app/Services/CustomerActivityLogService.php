@@ -39,6 +39,7 @@ class CustomerActivityLogService
         'channels'      => ['channels.'],
         'agents'        => ['agents.', 'bot.'],
         'automation'    => ['automation.'],
+        'conversations' => ['conversation.'],
     ];
 
     /**

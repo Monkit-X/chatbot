@@ -9,6 +9,15 @@ use App\Services\TenantApiService;
 
 header('Content-Type: application/json; charset=utf-8');
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+    http_response_code(405);
+    echo json_encode([
+        'success' => false,
+        'error' => 'Method not allowed'
+    ]);
+    exit;
+}
+
 $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['HTTP_X_API_KEY'] ?? '';
 $auth = TenantApiService::authenticate($authHeader, ['conversations.read']);
 
@@ -29,7 +38,7 @@ try {
     $offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
     $status = trim((string)($_GET['status'] ?? ''));
 
-    $where = ['b.organization_id = :org_id'];
+    $where = ['b.organization_id = :org_id', 'c.deleted_at IS NULL'];
     $params = [':org_id' => $orgId];
 
     if ($status !== '') {

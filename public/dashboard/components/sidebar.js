@@ -2,6 +2,11 @@
 
     'use strict';
 
+    if (window.__monkSidebarScriptBooted) {
+        return;
+    }
+    window.__monkSidebarScriptBooted = true;
+
     if (!document.querySelector('script[src*="/assets/js/runtime-renderer.js"]')) {
         const rs = document.createElement('script');
         rs.src = '/assets/js/runtime-renderer.js';
@@ -229,9 +234,139 @@
     }
     window.escapeText = escapeText;
 
+    const CACHE_PREFIX = 'monk_dash_';
+    const CACHE_KEYS = {
+        SESSION: 'monk_dash_session_v1',
+        ENTITLEMENTS: 'monk_dash_entitlements_v1',
+        TOPBAR_HTML: 'monk_dash_topbar_html_v1',
+        NOTIF_BADGE: 'monk_dash_notif_badge_v1',
+        INTEGRATIONS: 'monk_dash_integrations_v1',
+        CHANNELS: 'monk_dash_channels_overview_v1',
+    };
+    const CACHE_EPOCH_KEY = 'monk_dash_cache_epoch';
+    const TTL_SESSION_MS = 15000;
+    const TTL_ENTITLEMENTS_MS = 60000;
+    const TTL_TOPBAR_MS = 600000;
+    const TTL_NOTIF_BADGE_MS = 15000;
+
+    function getCacheEpoch() {
+        try {
+            return String(window.localStorage.getItem(CACHE_EPOCH_KEY) || '0');
+        } catch (_) {
+            return '0';
+        }
+    }
+
+    function bumpCacheEpoch() {
+        const next = String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6);
+        try {
+            window.localStorage.setItem(CACHE_EPOCH_KEY, next);
+        } catch (_) {}
+        return next;
+    }
+
+    function buildSessionScopeKey(session) {
+        if (!session || !session.user) return '';
+        const uid = Number(session.user.id || 0);
+        const oid = Number((session.organization && session.organization.id) || 0);
+        const rid = Number((session.role && session.role.id) || 0);
+        const permList = Array.isArray(session.permissions) ? session.permissions : [];
+        const perms = permList.join(',');
+        let hash = 2166136261;
+        for (let i = 0; i < perms.length; i++) {
+            hash ^= perms.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return `${uid}:${oid}:${rid}:${permList.length}:${(hash >>> 0).toString(36)}`;
+    }
+
+    function readScopedCache(key, ttlMs, expectedScopeKey = null) {
+        try {
+            const raw = window.sessionStorage.getItem(key);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return null;
+            if (String(parsed.epoch || '') !== getCacheEpoch()) return null;
+            const age = Date.now() - Number(parsed.ts || 0);
+            if (age < 0 || age > ttlMs) return null;
+            if (expectedScopeKey !== null && String(parsed.scope || '') !== String(expectedScopeKey)) {
+                return null;
+            }
+            return parsed.data !== undefined ? parsed.data : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function writeScopedCache(key, data, scopeKey = '') {
+        try {
+            const payload = {
+                ts: Date.now(),
+                epoch: getCacheEpoch(),
+                scope: String(scopeKey || ''),
+                data,
+            };
+            window.sessionStorage.setItem(key, JSON.stringify(payload));
+        } catch (_) {}
+    }
+
+    function clearScopedCaches(clearEpochBump = false) {
+        if (clearEpochBump) {
+            bumpCacheEpoch();
+        }
+        try {
+            const toRemove = [];
+            for (let i = 0; i < window.sessionStorage.length; i++) {
+                const k = window.sessionStorage.key(i);
+                if (k && k.startsWith(CACHE_PREFIX)) {
+                    toRemove.push(k);
+                }
+            }
+            toRemove.forEach((k) => window.sessionStorage.removeItem(k));
+        } catch (_) {}
+    }
+
+    window.__saasCache = {
+        KEYS: CACHE_KEYS,
+        getScopeKey: () => buildSessionScopeKey(window.__saasSession),
+        read: readScopedCache,
+        write: writeScopedCache,
+        clearAll: (bump = true) => {
+            window.__clearSaasSession();
+            clearScopedCaches(bump);
+        },
+        invalidateKey: (key) => {
+            try { window.sessionStorage.removeItem(key); } catch (_) {}
+        },
+    };
+
+    window.__invalidateSaasCache = function(scope = 'all') {
+        if (scope === 'all' || scope === 'session' || scope === 'role' || scope === 'org') {
+            window.__saasCache.clearAll(true);
+            return;
+        }
+        if (scope === 'entitlements' || scope === 'billing') {
+            window.__cachedEntitlements = null;
+            window.__entitlementsPromise = null;
+            window.__saasCache.invalidateKey(CACHE_KEYS.ENTITLEMENTS);
+            return;
+        }
+        if (scope === 'integrations') {
+            window.__saasCache.invalidateKey(CACHE_KEYS.INTEGRATIONS);
+            return;
+        }
+        if (scope === 'channels') {
+            window.__saasCache.invalidateKey(CACHE_KEYS.CHANNELS);
+            return;
+        }
+        if (scope === 'notifications') {
+            window.__saasCache.invalidateKey(CACHE_KEYS.NOTIF_BADGE);
+        }
+    };
+
     /**
-     * Fetch authenticated session once and cache it in window.__saasSession
-     * Pass forceRefresh = true to bypass in-memory cache and fetch fresh session data
+     * Fetch authenticated session once and cache it in window.__saasSession + short-TTL sessionStorage
+     * Pass forceRefresh = true to bypass cache and fetch fresh session data
      */
     window.__clearSaasSession = function() {
         window.__saasSession = null;
@@ -239,6 +374,7 @@
         window.__cachedEntitlements = null;
         window.__entitlementsPromise = null;
         window.__csrfToken = '';
+        clearScopedCaches(false);
     };
 
     function setDashboardVisibility(visible) {
@@ -268,6 +404,7 @@
             console.error('Logout error:', e);
         } finally {
             window.__clearSaasSession();
+            bumpCacheEpoch();
             try {
                 if (window.firebase && typeof window.firebase.auth === 'function') {
                     await window.firebase.auth().signOut();
@@ -281,14 +418,31 @@
         if (forceRefresh) {
             window.__saasSession = null;
             window.__saasSessionPromise = null;
+            window.__saasCache.invalidateKey(CACHE_KEYS.SESSION);
         }
 
         if (window.__saasSession) {
             return Promise.resolve(window.__saasSession);
         }
+
+        if (!forceRefresh) {
+            const stored = readScopedCache(CACHE_KEYS.SESSION, TTL_SESSION_MS, null);
+            if (stored && stored.success && stored.authenticated !== false && stored.user) {
+                window.__saasSession = stored;
+                if (stored.csrf_token) {
+                    window.__csrfToken = stored.csrf_token;
+                }
+                setDashboardVisibility(true);
+                return Promise.resolve(stored);
+            }
+        }
+
         if (window.__saasSessionPromise) {
             return window.__saasSessionPromise;
         }
+
+        const prevScope = readScopedCache(CACHE_KEYS.SESSION, 3600000, null);
+        const prevScopeKey = prevScope ? buildSessionScopeKey(prevScope) : '';
 
         window.__saasSessionPromise = fetch('/api/auth/session.php', {
             method: 'GET',
@@ -302,6 +456,7 @@
         .then(res => {
             if (!res.ok) {
                 window.__clearSaasSession();
+                bumpCacheEpoch();
                 if (window.location.pathname.startsWith('/dashboard')) {
                     setDashboardVisibility(false);
                     window.location.replace('/login/');
@@ -312,14 +467,22 @@
         })
         .then(data => {
             if (data && data.success && data.authenticated !== false && data.user) {
+                const newScopeKey = buildSessionScopeKey(data);
+                if (prevScopeKey && prevScopeKey !== newScopeKey) {
+                    clearScopedCaches(true);
+                    window.__cachedEntitlements = null;
+                    window.__entitlementsPromise = null;
+                }
                 window.__saasSession = data;
                 if (data.csrf_token) {
                     window.__csrfToken = data.csrf_token;
                 }
+                writeScopedCache(CACHE_KEYS.SESSION, data, newScopeKey);
                 setDashboardVisibility(true);
                 return data;
             }
             window.__clearSaasSession();
+            bumpCacheEpoch();
             if (window.location.pathname.startsWith('/dashboard')) {
                 setDashboardVisibility(false);
                 window.location.replace('/login/');
@@ -375,12 +538,18 @@
                 }
             }
             const res = await _nativeFetch.call(this, resource, options);
-            if (res && res.status === 401 && window.location.pathname.startsWith('/dashboard')) {
+            if (res && (res.status === 401 || res.status === 403) && window.location.pathname.startsWith('/dashboard')) {
                 const urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
                 const isSameOriginApi = urlStr.startsWith('/api/') || urlStr.startsWith(window.location.origin + '/api/');
                 const isAuthEndpoint = urlStr.includes('/api/auth/');
                 if (isSameOriginApi && !isAuthEndpoint) {
-                    window.location.replace('/login/?reason=account_deleted');
+                    if (res.status === 401) {
+                        window.__clearSaasSession();
+                        bumpCacheEpoch();
+                        window.location.replace('/login/?reason=account_deleted');
+                    } else if (res.status === 403) {
+                        clearScopedCaches(true);
+                    }
                 }
             }
             return res;
@@ -761,6 +930,26 @@
         let hasMore = true;
         let lastKnownUnreadCount = null;
         let isInitialLoad = true;
+        let notifFetchSeq = 0;
+        let notifAbortController = null;
+        let notifPollSeq = 0;
+
+        function updateUnreadIndicators(unreadVal) {
+            const unread = Math.max(0, Number(unreadVal || 0));
+            lastKnownUnreadCount = unread;
+            if (notifCountBadge) {
+                if (unread > 0) {
+                    notifCountBadge.textContent = `${unread} new`;
+                    notifCountBadge.classList.remove('zero');
+                } else {
+                    notifCountBadge.textContent = '0 new';
+                    notifCountBadge.classList.add('zero');
+                }
+            }
+            if (notifBadgeDot) {
+                notifBadgeDot.style.display = unread > 0 ? 'block' : 'none';
+            }
+        }
 
         function renderEmptyState() {
             if (notifList) {
@@ -856,7 +1045,17 @@
         }
 
         async function fetchNotifications(append = false) {
-            if (isLoading) return;
+            if (append && isLoading) return;
+
+            if (!append) {
+                if (notifAbortController) {
+                    notifAbortController.abort();
+                }
+                notifAbortController = new AbortController();
+            }
+
+            const reqSeq = ++notifFetchSeq;
+            const signal = (!append && notifAbortController) ? notifAbortController.signal : undefined;
             isLoading = true;
 
             if (btnViewMore) {
@@ -869,9 +1068,15 @@
             }
 
             try {
-                // Fetch unread notifications only so when read, the notification area clears and becomes blank
-                const res = await fetch(`/api/notifications/?unread_only=1&limit=${NOTIF_LIMIT}&offset=${notifOffset}`);
+                const res = await fetch(
+                    `/api/notifications/?limit=${NOTIF_LIMIT}&offset=${notifOffset}`,
+                    signal ? { signal } : undefined
+                );
                 const data = await res.json();
+
+                if (reqSeq !== notifFetchSeq) {
+                    return;
+                }
 
                 if (!res.ok || !data.success) {
                     throw new Error(data.error || 'Failed to load notifications');
@@ -880,20 +1085,7 @@
                 hasMore = Boolean(data.has_more);
 
                 if (!append) {
-                    const unread = Number(data.unread_count || 0);
-                    lastKnownUnreadCount = unread;
-                    if (notifCountBadge) {
-                        if (unread > 0) {
-                            notifCountBadge.textContent = `${unread} new`;
-                            notifCountBadge.classList.remove('zero');
-                        } else {
-                            notifCountBadge.textContent = '0 new';
-                            notifCountBadge.classList.add('zero');
-                        }
-                    }
-                    if (notifBadgeDot) {
-                        notifBadgeDot.style.display = unread > 0 ? 'block' : 'none';
-                    }
+                    updateUnreadIndicators(data.unread_count || 0);
                 }
 
                 const items = Array.isArray(data.notifications) ? data.notifications : [];
@@ -903,21 +1095,33 @@
                     return;
                 }
 
-                const html = items.map(n => `
-                    <div class="notif-item ${n.unread ? 'unread' : ''}" data-id="${escapeText(n.id)}" data-link="${escapeText(n.link)}" role="button" tabindex="0">
-                        ${getNotifIconSvg(n.type)}
-                        <div class="notif-content">
-                            <div class="notif-title">${escapeText(n.title)}</div>
-                            <div class="notif-desc">${escapeText(n.description)}</div>
-                            <div class="notif-time">${escapeText(n.time_ago)}</div>
+                const renderNotifRow = (n) => {
+                    const isUnread = Boolean(n.unread);
+                    const toggleTitle = isUnread ? 'Mark as read' : 'Mark as unread';
+                    const toggleText = isUnread ? 'Mark read' : 'Unread';
+                    return `
+                        <div class="notif-item ${isUnread ? 'unread' : 'read'}" data-id="${escapeText(n.id)}" data-link="${escapeText(n.link)}" data-unread="${isUnread ? '1' : '0'}" role="button" tabindex="0">
+                            ${getNotifIconSvg(n.type)}
+                            <div class="notif-content">
+                                <div class="notif-title">${escapeText(n.title)}</div>
+                                <div class="notif-desc">${escapeText(n.description)}</div>
+                                <div class="notif-time">${escapeText(n.time_ago)}</div>
+                            </div>
+                            <div class="notif-item-actions">
+                                <span class="notif-unread-dot" aria-hidden="true"></span>
+                                <button type="button" class="notif-toggle-read-btn" data-notif-toggle="${escapeText(n.id)}" title="${toggleTitle}" aria-label="${toggleTitle}">${toggleText}</button>
+                            </div>
                         </div>
-                        <span class="notif-unread-dot"></span>
-                    </div>
-                `).join('');
+                    `;
+                };
+
+                const html = items.map(renderNotifRow).join('');
 
                 if (notifList) {
                     if (append) {
-                        notifList.insertAdjacentHTML('beforeend', html);
+                        const existingIds = new Set(Array.from(notifList.querySelectorAll('.notif-item')).map(el => el.getAttribute('data-id')));
+                        const dedupHtml = items.filter(n => !existingIds.has(String(n.id))).map(renderNotifRow).join('');
+                        notifList.insertAdjacentHTML('beforeend', dedupHtml);
                     } else {
                         notifList.innerHTML = html;
                     }
@@ -936,12 +1140,20 @@
                 }
 
             } catch (err) {
+                if (err && err.name === 'AbortError') {
+                    return;
+                }
+                if (reqSeq !== notifFetchSeq) {
+                    return;
+                }
                 console.error('Notifications load error:', err);
                 if (!append && notifList) {
                     notifList.innerHTML = `<div style="padding: 20px; text-align: center; color: #dc2626; font-size: 13px;">Failed to load notifications</div>`;
                 }
             } finally {
-                isLoading = false;
+                if (reqSeq === notifFetchSeq) {
+                    isLoading = false;
+                }
             }
         }
 
@@ -950,43 +1162,76 @@
             const items = notifList.querySelectorAll('.notif-item:not([data-bound-click="true"])');
             items.forEach(item => {
                 item.dataset.boundClick = 'true';
+
+                const toggleBtn = item.querySelector('.notif-toggle-read-btn');
+                if (toggleBtn) {
+                    toggleBtn.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        const id = item.getAttribute('data-id');
+                        if (!id || toggleBtn.disabled) return;
+                        const currentlyUnread = item.getAttribute('data-unread') === '1';
+                        const action = currentlyUnread ? 'mark_read' : 'mark_unread';
+                        toggleBtn.disabled = true;
+                        try {
+                            const res = await fetch('/api/notifications/', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action, id })
+                            });
+                            const data = await res.json().catch(() => null);
+                            if (res.ok && data && data.success) {
+                                const nextUnread = action === 'mark_unread';
+                                item.setAttribute('data-unread', nextUnread ? '1' : '0');
+                                item.classList.toggle('unread', nextUnread);
+                                item.classList.toggle('read', !nextUnread);
+                                toggleBtn.textContent = nextUnread ? 'Mark read' : 'Unread';
+                                toggleBtn.title = nextUnread ? 'Mark as read' : 'Mark as unread';
+                                toggleBtn.setAttribute('aria-label', toggleBtn.title);
+                                if (typeof data.unread_count === 'number') {
+                                    updateUnreadIndicators(data.unread_count);
+                                    const sk = buildSessionScopeKey(window.__saasSession);
+                                    if (sk) {
+                                        writeScopedCache(CACHE_KEYS.NOTIF_BADGE, { count: data.unread_count }, sk);
+                                    }
+                                }
+                            }
+                        } catch (_) {}
+                        finally {
+                            toggleBtn.disabled = false;
+                        }
+                    });
+                }
+
                 const handleClick = async () => {
                     const id = item.getAttribute('data-id');
                     const link = item.getAttribute('data-link');
+                    const currentlyUnread = item.getAttribute('data-unread') === '1';
 
-                    // Mark as read in backend
-                    try {
-                        fetch('/api/notifications/', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ action: 'mark_read', id: id })
-                        }).catch(() => {});
-                    } catch (e) {}
+                    if (currentlyUnread && id) {
+                        try {
+                            const res = await fetch('/api/notifications/', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'mark_read', id })
+                            });
+                            const data = await res.json().catch(() => null);
+                            if (res.ok && data && data.success && typeof data.unread_count === 'number') {
+                                updateUnreadIndicators(data.unread_count);
+                                const sk = buildSessionScopeKey(window.__saasSession);
+                                if (sk) {
+                                    writeScopedCache(CACHE_KEYS.NOTIF_BADGE, { count: data.unread_count }, sk);
+                                }
+                            }
+                        } catch (e) {}
+                    }
 
-                    // Remove read item from list so it becomes blank when read
-                    item.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
-                    item.style.opacity = '0';
-                    item.style.transform = 'translateX(10px)';
-                    setTimeout(() => {
-                        item.remove();
-                        const remainingItems = notifList.querySelectorAll('.notif-item');
-                        const remainingCount = remainingItems.length;
-                        if (remainingCount === 0) {
-                            renderEmptyState();
-                            if (notifCountBadge) {
-                                notifCountBadge.textContent = '0 new';
-                                notifCountBadge.classList.add('zero');
-                            }
-                            if (notifBadgeDot) {
-                                notifBadgeDot.style.display = 'none';
-                            }
-                        } else {
-                            if (notifCountBadge) {
-                                notifCountBadge.textContent = `${remainingCount} new`;
-                                notifCountBadge.classList.remove('zero');
-                            }
-                        }
-                    }, 200);
+                    item.setAttribute('data-unread', '0');
+                    item.classList.remove('unread');
+                    item.classList.add('read');
+                    if (toggleBtn) {
+                        toggleBtn.textContent = 'Unread';
+                        toggleBtn.title = 'Mark as unread';
+                    }
 
                     if (link) {
                         notifDropdown.classList.remove('show');
@@ -1037,19 +1282,27 @@
             });
         }
 
-        // Mark all as read: clears all notifications and displays blank state
+        // Mark all as read: updates all visible items to read and resets unread counter
         if (markAllNotifsRead) {
             markAllNotifsRead.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                renderEmptyState();
-                if (notifCountBadge) {
-                    notifCountBadge.textContent = '0 new';
-                    notifCountBadge.classList.add('zero');
+                updateUnreadIndicators(0);
+                const skAll = buildSessionScopeKey(window.__saasSession);
+                if (skAll) {
+                    writeScopedCache(CACHE_KEYS.NOTIF_BADGE, { count: 0 }, skAll);
                 }
-                if (notifBadgeDot) {
-                    notifBadgeDot.style.display = 'none';
+                if (notifList) {
+                    notifList.querySelectorAll('.notif-item').forEach(el => {
+                        el.setAttribute('data-unread', '0');
+                        el.classList.remove('unread');
+                        el.classList.add('read');
+                        const tBtn = el.querySelector('.notif-toggle-read-btn');
+                        if (tBtn) {
+                            tBtn.textContent = 'Unread';
+                            tBtn.title = 'Mark as unread';
+                        }
+                    });
                 }
-                lastKnownUnreadCount = 0;
 
                 try {
                     await fetch('/api/notifications/', {
@@ -1080,8 +1333,10 @@
 
         // Background polling for new notifications & soft audio alert
         async function checkIncomingNotifications() {
+            const pSeq = ++notifPollSeq;
             try {
                 const res = await fetch('/api/notifications/?unread_only=1&limit=1');
+                if (pSeq !== notifPollSeq) return;
                 if (res.status === 401) {
                     if (typeof window.__saasPerformLogout === 'function') {
                         window.__saasPerformLogout('/login/?reason=account_deleted');
@@ -1091,6 +1346,7 @@
                     return;
                 }
                 const data = await res.json();
+                if (pSeq !== notifPollSeq) return;
                 if (!res.ok || !data.success) return;
 
                 const currentUnread = Number(data.unread_count || 0);
@@ -1109,30 +1365,39 @@
                     }
                 }
 
-                lastKnownUnreadCount = currentUnread;
-
-                if (notifCountBadge) {
-                    if (currentUnread > 0) {
-                        notifCountBadge.textContent = `${currentUnread} new`;
-                        notifCountBadge.classList.remove('zero');
-                    } else {
-                        notifCountBadge.textContent = '0 new';
-                        notifCountBadge.classList.add('zero');
-                    }
-                }
-                if (notifBadgeDot) {
-                    notifBadgeDot.style.display = currentUnread > 0 ? 'block' : 'none';
+                updateUnreadIndicators(currentUnread);
+                const skPoll = buildSessionScopeKey(window.__saasSession);
+                if (skPoll) {
+                    writeScopedCache(CACHE_KEYS.NOTIF_BADGE, { count: currentUnread }, skPoll);
                 }
             } catch (e) {}
         }
 
-        // Initial fetch to get badge dot and count
+        // Hydrate unread badge from short-TTL scoped cache when bell is closed instead of running a full 5-row query on every navigation
         window.addEventListener('notifications:refresh', checkIncomingNotifications);
-        fetchNotifications(false);
+        (async () => {
+            try {
+                const session = await window.__getSaasSession();
+                const sk = buildSessionScopeKey(session);
+                const cachedBadge = sk ? readScopedCache(CACHE_KEYS.NOTIF_BADGE, TTL_NOTIF_BADGE_MS, sk) : null;
+                if (cachedBadge && typeof cachedBadge.count === 'number') {
+                    updateUnreadIndicators(cachedBadge.count);
+                    isInitialLoad = false;
+                } else {
+                    await checkIncomingNotifications();
+                }
+            } catch (_) {}
+        })();
 
-        // Check for new notifications / session validity every 10 seconds and on tab focus
-        setInterval(checkIncomingNotifications, 10000);
+        // Check for new notifications / session validity every 15 seconds and on tab focus
+        const pollTimer = setInterval(checkIncomingNotifications, 15000);
         window.addEventListener('focus', checkIncomingNotifications);
+        window.addEventListener('pagehide', () => {
+            clearInterval(pollTimer);
+            if (notifAbortController) {
+                notifAbortController.abort();
+            }
+        });
     }
 
     /**
@@ -1162,9 +1427,15 @@
     }
 
     /**
-     * Shared Entitlements Cache & Fetcher
+     * Shared Entitlements Cache & Fetcher (tenant-scoped via sessionStorage across navigations)
      */
     window.__getEntitlements = function(force = false) {
+        if (force) {
+            window.__cachedEntitlements = null;
+            window.__entitlementsPromise = null;
+            window.__saasCache.invalidateKey(CACHE_KEYS.ENTITLEMENTS);
+        }
+
         if (!force && window.__cachedEntitlements) {
             return Promise.resolve(window.__cachedEntitlements);
         }
@@ -1172,26 +1443,50 @@
             return window.__entitlementsPromise;
         }
 
-        window.__entitlementsPromise = fetch('/api/billing/entitlements.php', {
-            credentials: 'same-origin',
-            cache: 'no-store',
-            headers: { 'Accept': 'application/json' }
-        })
-        .then(res => {
+        window.__entitlementsPromise = (async () => {
+            let scopeKey = '';
+            try {
+                const sess = await window.__getSaasSession(false);
+                scopeKey = buildSessionScopeKey(sess);
+            } catch (_) {}
+
+            const isBillingPage = ((window.location.pathname || '').replace(/\/index\.html$/i, '').replace(/\/+$/, '')) === '/dashboard/billing';
+            if (!force && scopeKey && !isBillingPage) {
+                const cachedEnt = readScopedCache(CACHE_KEYS.ENTITLEMENTS, TTL_ENTITLEMENTS_MS, scopeKey);
+                if (cachedEnt && cachedEnt.subscription && cachedEnt.subscription.is_operational) {
+                    window.__cachedEntitlements = cachedEnt;
+                    return cachedEnt;
+                }
+            }
+
+            const res = await fetch('/api/billing/entitlements.php', {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json' }
+            });
             if (!res.ok) {
-                // Safe failure: Do NOT treat network or 5xx server errors as subscription expiry
                 throw new Error('Entitlements HTTP error: ' + res.status);
             }
-            return res.json();
-        })
-        .then(data => {
+            const data = await res.json();
             if (data && data.success && data.data) {
+                const resScope = (data.user_id && data.organization_id && window.__saasSession)
+                    ? buildSessionScopeKey({
+                        user: { id: data.user_id },
+                        organization: { id: data.organization_id },
+                        role: window.__saasSession.role,
+                        permissions: window.__saasSession.permissions
+                    })
+                    : scopeKey;
+                if (scopeKey && resScope && scopeKey !== resScope) {
+                    window.__invalidateSaasCache('all');
+                } else if (resScope) {
+                    writeScopedCache(CACHE_KEYS.ENTITLEMENTS, data.data, resScope);
+                }
                 window.__cachedEntitlements = data.data;
                 return data.data;
             }
             throw new Error('Invalid entitlements response structure');
-        })
-        .catch(err => {
+        })().catch(err => {
             window.__entitlementsPromise = null;
             throw err;
         });
@@ -1482,25 +1777,32 @@
     });
 
     /**
-     * Mounts shared topbar HTML into #topbar-container
+     * Mounts shared topbar HTML into #topbar-container (cached cleanly in sessionStorage across navigations)
      */
     async function mountSharedTopbar() {
         const container = document.getElementById('topbar-container');
         if (container && (!container.firstElementChild || container.children.length === 0)) {
-            try {
-                const res = await fetch('/dashboard/components/topbar.html', {
-                    headers: { 'Accept': 'text/html' }
-                });
-                if (res.ok) {
-                    const html = await res.text();
-                    container.innerHTML = html;
-                } else {
-                    console.warn('Failed to fetch /dashboard/components/topbar.html (HTTP ' + res.status + '), using embedded template');
+            const cachedHtml = readScopedCache(CACHE_KEYS.TOPBAR_HTML, TTL_TOPBAR_MS, 'global');
+            if (typeof cachedHtml === 'string' && cachedHtml.trim() !== '') {
+                container.innerHTML = cachedHtml;
+            } else {
+                try {
+                    const res = await fetch('/dashboard/components/topbar.html', {
+                        headers: { 'Accept': 'text/html' }
+                    });
+                    if (res.ok) {
+                        const html = await res.text();
+                        container.innerHTML = html;
+                        writeScopedCache(CACHE_KEYS.TOPBAR_HTML, html, 'global');
+                    } else {
+                        console.warn('Failed to fetch /dashboard/components/topbar.html (HTTP ' + res.status + '), using embedded template');
+                        container.innerHTML = TOPBAR_TEMPLATE;
+                        writeScopedCache(CACHE_KEYS.TOPBAR_HTML, TOPBAR_TEMPLATE, 'global');
+                    }
+                } catch (err) {
+                    console.warn('Network error loading /dashboard/components/topbar.html, using embedded template:', err);
                     container.innerHTML = TOPBAR_TEMPLATE;
                 }
-            } catch (err) {
-                console.warn('Network error loading /dashboard/components/topbar.html, using embedded template:', err);
-                container.innerHTML = TOPBAR_TEMPLATE;
             }
         }
 
@@ -1735,19 +2037,28 @@
         }
     });
 
+    let sidebarInitialized = false;
+
     async function init() {
+        if (sidebarInitialized) return;
+        sidebarInitialized = true;
+
+        const storedSession = readScopedCache(CACHE_KEYS.SESSION, TTL_SESSION_MS, null);
+        const hasOperationalCache = Boolean(storedSession && storedSession.success && storedSession.user);
+
         if (window.location.pathname.startsWith('/dashboard')) {
-            setDashboardVisibility(false);
+            setDashboardVisibility(hasOperationalCache);
         }
         renderSidebar();
-        mountSharedTopbar();
+        await mountSharedTopbar();
         await enforceSubscriptionRouteGuard();
     }
 
-    // Early route guard check: If running on a protected dashboard page, verify session & guard immediately
+    // Early route guard check: use cached session when fresh to prevent blanking flash, otherwise verify immediately
     const earlyPath = (window.location.pathname || '').replace(/\/index\.html$/i, '').replace(/\/+$/, '');
     if (earlyPath.startsWith('/dashboard')) {
-        setDashboardVisibility(false);
+        const earlySession = readScopedCache(CACHE_KEYS.SESSION, TTL_SESSION_MS, null);
+        setDashboardVisibility(Boolean(earlySession && earlySession.success && earlySession.user));
         window.__getSaasSession().catch(() => {});
         if (earlyPath !== '/dashboard/billing') {
             enforceSubscriptionRouteGuard();

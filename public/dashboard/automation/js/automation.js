@@ -108,10 +108,17 @@
     // Initialize
     async function checkAutomationEntitlements() {
         try {
-            const res = await fetch('/api/billing/entitlements.php');
-            const data = await res.json();
-            if (data && data.success && data.data) {
-                const canAutomate = data.data.features && data.data.features.automations;
+            let ent = null;
+            if (typeof window.__getEntitlements === 'function') {
+                ent = await window.__getEntitlements();
+            } else {
+                const res = await fetch('/api/billing/entitlements.php');
+                const data = await res.json();
+                ent = (data && data.success) ? data.data : null;
+            }
+            if (ent) {
+                const canAutomate = ent.features && ent.features.automations;
+                const planName = (ent.plan && ent.plan.name) || 'Current';
                 if (!canAutomate) {
                     const notice = document.getElementById('automationFeatureNotice');
                     if (notice) {
@@ -121,7 +128,7 @@
                                 <div style="display:flex; align-items:center; gap:12px; color:#92400e;">
                                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                                     <div>
-                                        <div style="font-weight:700; font-size:14px;">Automation Engine is locked on your ${data.data.plan.name} plan</div>
+                                        <div style="font-weight:700; font-size:14px;">Automation Engine is locked on your ${planName} plan</div>
                                         <div style="font-size:13px; color:#b45309; margin-top:2px;">Upgrade your subscription to enable automated triggers, routing, and workflows.</div>
                                     </div>
                                 </div>
@@ -133,7 +140,7 @@
                     if (btnCreateRule) {
                         btnCreateRule.addEventListener('click', (e) => {
                             e.stopImmediatePropagation();
-                            if (window.showDashboardToast) window.showDashboardToast(`The Automation Engine is not included in your ${data.data.plan.name} plan. Please upgrade to unlock automations.`, 'warning');
+                            if (window.showDashboardToast) window.showDashboardToast(`The Automation Engine is not included in your ${planName} plan. Please upgrade to unlock automations.`, 'warning');
                             setTimeout(() => { window.location.href = '/dashboard/billing/'; }, 900);
                         }, true);
                     }

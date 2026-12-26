@@ -266,7 +266,8 @@
                 apiFetch('/api/admin/usage/index.php'),
                 apiFetch('/api/admin/integrations/index.php'),
                 apiFetch('/api/admin/team/index.php'),
-                apiFetch('/api/admin/notifications/index.php?limit=5')
+                apiFetch('/api/admin/notifications/index.php?limit=5'),
+                apiFetch('/api/admin/health.php')
             ];
 
             if (state.isSuperAdmin) {
@@ -288,10 +289,11 @@
             const intRes = getRes(5);
             const teamRes = getRes(6);
             const notifRes = getRes(7);
+            const adminHealthRes = getRes(8);
 
-            const regRes = state.isSuperAdmin ? getRes(8) : null;
-            const effRes = state.isSuperAdmin ? getRes(9) : null;
-            const diagRes = state.isSuperAdmin ? getRes(10) : null;
+            const regRes = state.isSuperAdmin ? getRes(9) : null;
+            const effRes = state.isSuperAdmin ? getRes(10) : null;
+            const diagRes = state.isSuperAdmin ? getRes(11) : null;
 
             if (!snapRes || !snapRes.ok || !snapRes.data?.success) {
                 if (errBanner && errText) {
@@ -303,6 +305,7 @@
             }
 
             state.health = healthRes?.data || null;
+            state.adminHealth = adminHealthRes?.data?.success ? adminHealthRes.data : null;
             state.integrations = intRes?.data || null;
             state.plans = plansRes?.data?.plans || [];
             state.registry = regRes?.ok ? regRes.data.registry : null;
@@ -320,7 +323,7 @@
             SettingsModules.renderChannels(state.integrations, state.diagnostics);
             SettingsModules.renderSmtpDiagnostics(state.diagnostics, state.effectiveConfig);
             SettingsModules.renderNotifications(notifRes?.data);
-            SettingsModules.renderMonitoringHealth(state.health, state.diagnostics, state.integrations);
+            SettingsModules.renderMonitoringHealth(state.adminHealth || state.health, state.diagnostics, state.integrations);
             SettingsModules.renderFeatureFlags(state.effectiveConfig, state.plans, state.integrations);
             SettingsModules.renderEffectiveConfigMatrix(state.effectiveConfig);
 

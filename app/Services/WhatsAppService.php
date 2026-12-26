@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Database\Database;
+use App\Services\Channels\ChannelErrorSanitizer;
 use App\Services\Channels\ChannelIntegrationService;
 use App\Services\Channels\ChannelPipelineService;
 use App\Services\Channels\InboundChannelMessage;
@@ -12,6 +13,16 @@ use PDO;
 
 class WhatsAppService
 {
+    /** @var callable|null */
+    private static $httpTransport = null;
+
+    /**
+     * Inject a mock HTTP transport for automated tests (`function(string $method, string $url, array $meta = []): array{code:int, body:string, error?:string}`).
+     */
+    public static function setHttpTransport(?callable $transport): void
+    {
+        self::$httpTransport = $transport;
+    }
     /**
      * Verify incoming webhook challenge from Meta Cloud API.
      */
@@ -71,12 +82,36 @@ class WhatsAppService
         string $recipientPhone,
         string $text
     ): bool {
-        // Mock provider testing support
-        if (str_starts_with($accessToken, 'mock_') || str_starts_with($accessToken, 'test_') || getenv('APP_ENV') === 'testing_mock') {
-            return true;
+        $res = self::sendMessageWithResult($phoneNumberId, $accessToken, $recipientPhone, $text);
+        return !empty($res['success']);
+    }
+
+    /**
+     * Send outgoing WhatsApp message and return structured status + external message ID + retry classification.
+     *
+     * @return array{success:bool, external_message_id:?string, error:?string, retryable:bool, mark_token_expired?:bool, retry_after?:?int, http_code?:int}
+     */
+    public static function sendMessageWithResult(
+        string $phoneNumberId,
+        string $accessToken,
+        string $recipientPhone,
+        string $text
+    ): array {
+        // Mock provider testing support (bypassed when an explicit HTTP test transport is injected)
+        if (
+            self::$httpTransport === null
+            && (str_starts_with($accessToken, 'mock_') || str_starts_with($accessToken, 'test_') || getenv('APP_ENV') === 'testing_mock')
+        ) {
+            return [
+                'success' => true,
+                'external_message_id' => 'wa_mock_' . bin2hex(random_bytes(8)),
+                'error' => null,
+                'retryable' => false,
+                'http_code' => 200,
+            ];
         }
 
-        $url = "https://graph.facebook.com/v21.0/{$phoneNumberId}/messages";
+        $url = 'https://graph.facebook.com/v21.0/' . rawurlencode($phoneNumberId) . '/messages';
 
         $payload = [
             'messaging_product' => 'whatsapp',
@@ -88,24 +123,68 @@ class WhatsAppService
                 'body' => $text
             ]
         ];
+        $bodyJson = json_encode($payload) ?: '{}';
 
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => json_encode($payload),
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json',
-                "Authorization: Bearer {$accessToken}"
-            ],
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 15
-        ]);
+        if (self::$httpTransport !== null) {
+            $tRes = (self::$httpTransport)('POST', $url, ['body' => $bodyJson]);
+            $httpCode = (int) ($tRes['code'] ?? 0);
+            $response = (string) ($tRes['body'] ?? '');
+            $curlErr = (string) ($tRes['error'] ?? '');
+        } else {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $bodyJson,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/json',
+                    "Authorization: Bearer {$accessToken}"
+                ],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 15
+            ]);
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+            $rawResp = curl_exec($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = $rawResp === false ? (string) curl_error($ch) : '';
+            $response = $rawResp === false ? '' : (string) $rawResp;
+            curl_close($ch);
+        }
 
-        return $httpCode >= 200 && $httpCode < 300;
+        $decoded = $response !== '' ? json_decode($response, true) : null;
+        if ($httpCode >= 200 && $httpCode < 300) {
+            $extId = is_array($decoded) && !empty($decoded['messages'][0]['id'])
+                ? (string) $decoded['messages'][0]['id']
+                : null;
+            return [
+                'success' => true,
+                'external_message_id' => $extId,
+                'error' => null,
+                'retryable' => false,
+                'http_code' => $httpCode,
+            ];
+        }
+
+        $err = is_array($decoded['error'] ?? null) ? $decoded['error'] : [];
+        $metaCode = isset($err['code']) ? (int) $err['code'] : 0;
+        $rawErrMsg = (string) ($err['message'] ?? ($curlErr !== '' ? $curlErr : "WhatsApp Graph API HTTP {$httpCode}"));
+        $safeErr = ChannelErrorSanitizer::sanitize($rawErrMsg, [$accessToken], 500);
+        if ($safeErr === '') {
+            $safeErr = 'WhatsApp Graph API send failed.';
+        }
+
+        $isTokenExpired = ($metaCode === 190 || $httpCode === 401);
+        $isRateLimit = ($httpCode === 429 || in_array($metaCode, [4, 17, 613, 130429, 131048, 131056], true));
+        $isServerOrNet = ($httpCode >= 500 || $httpCode === 0);
+        $isPermanent = $isTokenExpired || ($httpCode >= 400 && $httpCode < 500 && !$isRateLimit);
+
+        return [
+            'success' => false,
+            'external_message_id' => null,
+            'error' => $safeErr,
+            'retryable' => (!$isPermanent && ($isRateLimit || $isServerOrNet)),
+            'mark_token_expired' => $isTokenExpired,
+            'http_code' => $httpCode,
+        ];
     }
 
     /**

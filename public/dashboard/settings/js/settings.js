@@ -603,6 +603,9 @@
                     applyProfileToUI(data.profile);
                     const topName = document.getElementById('userName');
                     if (topName) topName.textContent = data.profile.name;
+                    if (typeof window.__invalidateSaasCache === 'function') {
+                        window.__invalidateSaasCache('session');
+                    }
                     if (typeof window.refreshSharedTopbar === 'function') {
                         window.refreshSharedTopbar();
                     }
@@ -1083,6 +1086,9 @@
                         throw new Error((data && data.error) || 'Failed to save workspace settings.');
                     }
                     applyOrganizationToUI(data.settings);
+                    if (typeof window.__invalidateSaasCache === 'function') {
+                        window.__invalidateSaasCache('org');
+                    }
                     showToast('Workspace settings saved.', 'success');
                     showInlineStatus('orgStatusMsg', 'Saved successfully', true);
                 } catch (err) {
